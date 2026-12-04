@@ -16,7 +16,6 @@ import (
 	"github.com/gabehf/koito/internal/cfg"
 	"github.com/gabehf/koito/internal/logger"
 	"github.com/gabehf/koito/internal/mbz"
-	"github.com/gabehf/koito/internal/utils"
 	"github.com/google/uuid"
 )
 
@@ -82,17 +81,7 @@ func ImportListenBrainzFile(ctx context.Context, store importStore, mbzc mbz.Mus
 			l.Debug().Msgf("Skipping import due to import time rules")
 			continue
 		}
-		artistMbzIDs, err := utils.ParseUUIDSlice(payload.TrackMeta.AdditionalInfo.ArtistMBIDs)
-		if err != nil {
-			l.Debug().AnErr("error", err).Msg("ImportListenBrainzFile: Failed to parse one or more UUIDs")
-		}
-		if len(artistMbzIDs) < 1 {
-			l.Debug().AnErr("error", err).Msg("ImportListenBrainzFile: Attempting to parse artist UUIDs from mbid_mapping")
-			utils.ParseUUIDSlice(payload.TrackMeta.MBIDMapping.ArtistMBIDs)
-			if err != nil {
-				l.Debug().AnErr("error", err).Msg("ImportListenBrainzFile: Failed to parse one or more UUIDs")
-			}
-		}
+		artistMbzIDs := handlers.ArtistMbzIDsFromTrackMeta(payload.TrackMeta)
 		rgMbzID, err := uuid.Parse(payload.TrackMeta.AdditionalInfo.ReleaseGroupMBID)
 		if err != nil {
 			rgMbzID = uuid.Nil

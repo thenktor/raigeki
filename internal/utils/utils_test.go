@@ -47,3 +47,19 @@ func TestRemoveInBoth(t *testing.T) {
 		assert.EqualValues(t, expected[i+2], r)
 	}
 }
+
+func TestParseUUIDSlice(t *testing.T) {
+	a := "a74b1b7f-71a5-4011-9441-d0b5e4122711"
+	b := "69158f97-4c07-4c4e-baf8-4e4ab1ed666e"
+
+	got := utils.ParseUUIDSlice([]string{a, "not-a-uuid", "", b})
+	if len(got) != 2 {
+		t.Fatalf("got %v, want 2 valid UUIDs", got)
+	}
+	if got[0].String() != a || got[1].String() != b {
+		t.Fatalf("got %v", got)
+	}
+	if ids := utils.ParseUUIDSlice(nil); len(ids) != 0 {
+		t.Fatalf("got %v, want empty slice", ids)
+	}
+}
