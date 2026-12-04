@@ -80,7 +80,7 @@ func GetArtistImage(ctx context.Context, opts ArtistImageOpts) (string, error) {
 		l.Warn().Msg("GetArtistImage: No image providers are enabled")
 		return "", nil
 	}
-	if imgsrc.subsonicEnabled {
+	if imgsrc.subsonicEnabled && len(opts.Aliases) > 0 {
 		img, err := imgsrc.subsonicC.GetArtistImage(ctx, opts.MBID, opts.Aliases[0])
 		if err != nil {
 			l.Debug().Err(err).Msg("GetArtistImage: Could not find artist image from Subsonic")
@@ -100,7 +100,7 @@ func GetArtistImage(ctx context.Context, opts ArtistImageOpts) (string, error) {
 	} else {
 		l.Debug().Msg("GetArtistImage: Deezer image fetching is disabled")
 	}
-	if imgsrc.lastfmEnabled {
+	if imgsrc.lastfmEnabled && len(opts.Aliases) > 0 {
 		img, err := imgsrc.lastfmC.GetArtistImage(ctx, opts.MBID, opts.Aliases[0])
 		if err != nil {
 			l.Debug().Err(err).Msg("GetArtistImage: Could not find artist image from LastFM")
@@ -115,7 +115,7 @@ func GetArtistImage(ctx context.Context, opts ArtistImageOpts) (string, error) {
 
 func GetAlbumImage(ctx context.Context, opts AlbumImageOpts) (string, error) {
 	l := logger.FromContext(ctx)
-	if imgsrc.subsonicEnabled {
+	if imgsrc.subsonicEnabled && len(opts.Artists) > 0 {
 		img, err := imgsrc.subsonicC.GetAlbumImage(ctx, opts.ReleaseMbzID, opts.Artists[0], opts.Album)
 		if err != nil {
 			l.Debug().Err(err).Msg("GetAlbumImage: Could not find artist image from Subsonic")
@@ -151,7 +151,7 @@ func GetAlbumImage(ctx context.Context, opts AlbumImageOpts) (string, error) {
 			}
 		}
 	}
-	if imgsrc.lastfmEnabled {
+	if imgsrc.lastfmEnabled && len(opts.Artists) > 0 {
 		img, err := imgsrc.lastfmC.GetAlbumImage(ctx, opts.ReleaseMbzID, opts.Artists[0], opts.Album)
 		if err != nil {
 			l.Debug().Err(err).Msg("GetAlbumImage: Could not find artist image from Subsonic")

@@ -1,6 +1,7 @@
 package catalog_test
 
 import (
+	"context"
 	"log"
 	"os"
 	"regexp"
@@ -378,4 +379,23 @@ func TestArtistStringParse(t *testing.T) {
 		artists := catalog.ParseArtists(in.Name, in.Title, []*regexp.Regexp{regexp.MustCompile(`\s*//\s*`), regexp.MustCompile(`\s+·\s+`)})
 		assert.ElementsMatch(t, out, artists)
 	}
+}
+
+// An album without any artist association used to reach the image providers
+// with an empty artist list; the backfill must skip it instead.
+func TestFetchMissingAlbumImagesSkipsAlbumWithoutArtists(t *testing.T) {
+	store := newTestDB()
+
+	// releases.created normally always has artist_releases rows; insert one
+	// without them to mimic data migrated from older versions.
+	require.NoError(t, store.Exec(`INSERT INTO releases (id) VALUES (1)`))
+	require.NoError(t, store.Exec(
+		`INSERT INTO release_aliases (release_id, alias, source, is_primary) VALUES (1, 'Orphan', 'Canonical', 1)`))
+
+	err := catalog.FetchMissingAlbumImages(context.Background(), store)
+	require.NoError(t, err)
+
+	count, err := store.Count(`SELECT COUNT(*) FROM releases WHERE id = 1 AND image IS NULL`)
+	require.NoError(t, err)
+	require.Equal(t, 1, count, "album should be left untouched")
 }
