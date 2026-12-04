@@ -17,16 +17,6 @@ import (
 	"github.com/gabehf/koito/internal/utils"
 )
 
-type RequestIDHook struct{}
-
-func (h RequestIDHook) Run(e *zerolog.Event, level zerolog.Level, msg string) {
-	if ctx := e.GetCtx(); ctx != nil {
-		if reqID, ok := ctx.Value("requestID").(string); ok {
-			e.Str("request_id", reqID)
-		}
-	}
-}
-
 const requestIDKey MiddlwareContextKey = "requestID"
 
 const base62Chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"

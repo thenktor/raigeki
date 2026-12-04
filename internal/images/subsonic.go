@@ -51,6 +51,15 @@ const (
 	subsonicCoverArtFmtStr     = "/rest/getCoverArt?%s&id=%s&v=1.13.0&c=koito"
 )
 
+// Shutdown stops the client's request queue. It is safe to call on a client
+// that was never initialised.
+func (c *SubsonicClient) Shutdown() {
+	if c == nil || c.requestQueue == nil {
+		return
+	}
+	c.requestQueue.Shutdown()
+}
+
 func NewSubsonicClient() *SubsonicClient {
 	ret := new(SubsonicClient)
 	ret.url = cfg.SubsonicUrl()

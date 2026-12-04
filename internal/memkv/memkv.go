@@ -104,7 +104,3 @@ func (s *InMemoryStore) cleanup() {
 		}
 	}
 }
-
-func (s *InMemoryStore) Close() {
-	close(s.stopJanitor)
-}

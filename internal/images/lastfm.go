@@ -53,6 +53,15 @@ const (
 	lastFMApiBaseUrl = "http://ws.audioscrobbler.com/2.0/"
 )
 
+// Shutdown stops the client's request queue. It is safe to call on a client
+// that was never initialised.
+func (c *LastFMClient) Shutdown() {
+	if c == nil || c.requestQueue == nil {
+		return
+	}
+	c.requestQueue.Shutdown()
+}
+
 func NewLastFMClient() *LastFMClient {
 	ret := new(LastFMClient)
 	ret.apiKey = cfg.LastFMApiKey()

@@ -79,7 +79,6 @@ type config struct {
 	skipImport             bool
 	fetchImageDuringImport bool
 	allowedHosts           []string
-	allowAllHosts          bool
 	allowedOrigins         []string
 	disableRateLimit       bool
 	importThrottleMs       int
@@ -199,7 +198,6 @@ func loadConfig(getenv func(string) string, version string) (*config, error) {
 
 	rawHosts := getenv(ALLOWED_HOSTS_ENV)
 	cfg.allowedHosts = strings.Split(rawHosts, ",")
-	cfg.allowAllHosts = cfg.allowedHosts[0] == "*"
 
 	rawCors := getenv(CORS_ORIGINS_ENV)
 	cfg.allowedOrigins = strings.Split(rawCors, ",")
