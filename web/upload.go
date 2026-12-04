@@ -2,7 +2,6 @@ package web
 
 import (
 	"errors"
-	"io"
 	"net/http"
 	"strings"
 
@@ -16,13 +15,8 @@ import (
 	"github.com/google/uuid"
 )
 
-// maxImageUpload is the hard limit for artwork uploads. mulipart parsing uses a
-// smaller in-memory buffer, so larger files are spilled to disk first.
-const (
-	maxImageUpload     = 8 << 20
-	maxImageInMemory   = 4 << 20
-	imageUploadFormKey = "image"
-)
+// imageUploadFormKey is the multipart field name of the artwork upload input.
+const imageUploadFormKey = "image"
 
 // uploadArtistImage is the target of the artwork upload form on artist pages.
 func (s *Server) uploadArtistImage(w http.ResponseWriter, r *http.Request) {
@@ -91,44 +85,9 @@ func (s *Server) uploadAlbumImage(w http.ResponseWriter, r *http.Request) {
 }
 
 // saveUploadedImage validates an uploaded file and stores it in the image cache.
+// The size limit and image sniffing live in imagecache.SaveUpload.
 func (s *Server) saveUploadedImage(w http.ResponseWriter, r *http.Request) (uuid.UUID, error) {
-	l := logger.FromContext(r.Context())
-
-	r.Body = http.MaxBytesReader(w, r.Body, maxImageUpload)
-	if err := r.ParseMultipartForm(maxImageInMemory); err != nil {
-		l.Debug().AnErr("error", err).Msg("web: parse image upload")
-		return uuid.Nil, errors.New("file is too large or not a valid form upload")
-	}
-
-	file, header, err := r.FormFile(imageUploadFormKey)
-	if err != nil {
-		return uuid.Nil, errors.New("please choose an image file")
-	}
-	defer file.Close()
-
-	if header.Size > maxImageUpload {
-		return uuid.Nil, errors.New("image must be smaller than 8 MB")
-	}
-
-	head := make([]byte, 512)
-	n, err := file.Read(head)
-	if err != nil && err != io.EOF {
-		return uuid.Nil, errors.New("could not read the uploaded file")
-	}
-	contentType := http.DetectContentType(head[:n])
-	if !strings.HasPrefix(contentType, "image/") {
-		return uuid.Nil, errors.New("only PNG, JPEG, WebP and GIF images are supported")
-	}
-	if _, err := file.Seek(0, io.SeekStart); err != nil {
-		return uuid.Nil, errors.New("could not read the uploaded file")
-	}
-
-	imgID := uuid.New()
-	if err := imagecache.SaveImage(imgID, file); err != nil {
-		l.Debug().AnErr("error", err).Msg("web: could not process uploaded image")
-		return uuid.Nil, errors.New("the uploaded file could not be processed as an image")
-	}
-	return imgID, nil
+	return imagecache.SaveUpload(w, r, imageUploadFormKey)
 }
 
 // deleteOldImage removes the cached files of a replaced image. Errors are not

@@ -271,3 +271,55 @@ func ForEachCachedImageID(foreach func(imageID uuid.UUID)) error {
 	}
 	return nil
 }
+
+// MaxUploadSize is the upper bound for artwork uploads accepted by SaveUpload.
+const MaxUploadSize = 8 << 20
+
+var (
+	ErrUploadMissing    = errors.New("please choose an image file")
+	ErrUploadTooLarge   = errors.New("image must be smaller than 8 MB")
+	ErrUploadNotAnImage = errors.New("only PNG, JPEG, WebP and GIF images are supported")
+	ErrUploadUnreadable = errors.New("the uploaded file could not be processed as an image")
+)
+
+// SaveUpload reads a multipart file upload from the request, verifies that it
+// is an image and stores it in the cache at source quality. The request body is
+// capped at MaxUploadSize, so callers do not need their own limit.
+func SaveUpload(w http.ResponseWriter, r *http.Request, field string) (uuid.UUID, error) {
+	r.Body = http.MaxBytesReader(w, r.Body, MaxUploadSize)
+	if err := r.ParseMultipartForm(4 << 20); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			return uuid.Nil, ErrUploadTooLarge
+		}
+		return uuid.Nil, ErrUploadMissing
+	}
+
+	file, header, err := r.FormFile(field)
+	if err != nil {
+		return uuid.Nil, ErrUploadMissing
+	}
+	defer file.Close()
+
+	if header.Size > MaxUploadSize {
+		return uuid.Nil, ErrUploadTooLarge
+	}
+
+	head := make([]byte, 512)
+	n, err := file.Read(head)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return uuid.Nil, ErrUploadUnreadable
+	}
+	if !strings.HasPrefix(http.DetectContentType(head[:n]), "image/") {
+		return uuid.Nil, ErrUploadNotAnImage
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return uuid.Nil, ErrUploadUnreadable
+	}
+
+	id := uuid.New()
+	if err := SaveImage(id, file); err != nil {
+		return uuid.Nil, ErrUploadUnreadable
+	}
+	return id, nil
+}

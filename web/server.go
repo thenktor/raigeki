@@ -24,6 +24,7 @@ import (
 	"github.com/gabehf/koito/internal/logger"
 	"github.com/gabehf/koito/internal/models"
 	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/httprate"
 	"github.com/google/uuid"
 )
 
@@ -78,7 +79,20 @@ func New(store db.DB) http.Handler {
 	})
 
 	r.Get("/login", s.loginPage)
-	r.Post("/login", s.loginSubmit)
+	if cfg.RateLimitDisabled() {
+		r.Post("/login", s.loginSubmit)
+	} else {
+		// Same limit as the JSON login endpoint in engine/routes.go.
+		r.With(httprate.Limit(10, time.Minute,
+			httprate.WithLimitHandler(func(w http.ResponseWriter, r *http.Request) {
+				s.renderStatus(w, http.StatusTooManyRequests, "login", loginPage{
+					base:  s.newBase(r, "Login - Koito", ""),
+					Error: "Too many login attempts. Please try again in a minute.",
+					Next:  safeNext(r.URL.Query().Get("next")),
+				})
+			}),
+		)).Post("/login", s.loginSubmit)
+	}
 	r.Post("/logout", s.logout)
 
 	// a theme is just a UI preference, so it does not require an account
@@ -161,6 +175,22 @@ func (s *Server) currentUser(r *http.Request) *models.User {
 		return nil
 	}
 	return u
+}
+
+// safeNext only allows same-origin, absolute-path redirects. Anything that
+// could leave the site ("//host", "/\host") falls back to the home page, so a
+// crafted /login?next= link cannot be used for phishing.
+func safeNext(next string) string {
+	if next == "" || !strings.HasPrefix(next, "/") {
+		return "/"
+	}
+	if strings.HasPrefix(next, "//") || strings.HasPrefix(next, `/\`) {
+		return "/"
+	}
+	if strings.ContainsAny(next, "\r\n\\") {
+		return "/"
+	}
+	return next
 }
 
 // canEdit reports whether the request is authenticated and may modify data.

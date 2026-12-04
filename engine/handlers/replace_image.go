@@ -1,8 +1,6 @@
 package handlers
 
 import (
-	"fmt"
-	"io"
 	"net/http"
 	"strings"
 
@@ -12,7 +10,6 @@ import (
 	"github.com/gabehf/koito/internal/logger"
 	"github.com/gabehf/koito/internal/utils"
 	"github.com/google/uuid"
-	"github.com/rs/zerolog"
 )
 
 type ReplaceImageResponse struct {
@@ -41,7 +38,7 @@ func ReplaceArtistImageHandler(store db.ArtistStore) http.HandlerFunc {
 			return
 		}
 
-		id, imgsrc, err := resolveImage(r, l)
+		id, imgsrc, err := resolveImage(w, r)
 		if err != nil {
 			utils.WriteError(w, err.Error(), http.StatusBadRequest)
 			return
@@ -57,8 +54,8 @@ func ReplaceArtistImageHandler(store db.ArtistStore) http.HandlerFunc {
 			return
 		}
 
-		if artist.Image.Small != "" {
-			if err = imagecache.DeleteImage(*parseOldImage(artist.Image.Small)); err != nil {
+		if old := parseOldImage(artist.Image.Small); old != nil {
+			if err = imagecache.DeleteImage(*old); err != nil {
 				l.Err(err).Msg("ReplaceArtistImageHandler: Failed to delete old image file")
 				utils.WriteError(w, "could not delete old image file", http.StatusInternalServerError)
 				return
@@ -89,7 +86,7 @@ func ReplaceAlbumImageHandler(store db.AlbumStore) http.HandlerFunc {
 			return
 		}
 
-		id, imgsrc, err := resolveImage(r, l)
+		id, imgsrc, err := resolveImage(w, r)
 		if err != nil {
 			utils.WriteError(w, err.Error(), http.StatusBadRequest)
 			return
@@ -105,8 +102,8 @@ func ReplaceAlbumImageHandler(store db.AlbumStore) http.HandlerFunc {
 			return
 		}
 
-		if album.Image.Small != "" {
-			if err = imagecache.DeleteImage(*parseOldImage(album.Image.Small)); err != nil {
+		if old := parseOldImage(album.Image.Small); old != nil {
+			if err = imagecache.DeleteImage(*old); err != nil {
 				l.Err(err).Msg("ReplaceAlbumImageHandler: Failed to delete old image file")
 				utils.WriteError(w, "could not delete old image file", http.StatusInternalServerError)
 				return
@@ -121,35 +118,10 @@ func ReplaceAlbumImageHandler(store db.AlbumStore) http.HandlerFunc {
 // image UUID and its source string. Only file uploads are accepted: fetching a
 // user-supplied URL would let an authenticated user make the server issue
 // requests to arbitrary (including internal) hosts.
-func resolveImage(r *http.Request, l *zerolog.Logger) (uuid.UUID, string, error) {
-	id := uuid.New()
-
-	l.Debug().Msg("resolveImage: Image identified as uploaded file")
-	file, _, err := r.FormFile("image")
+func resolveImage(w http.ResponseWriter, r *http.Request) (uuid.UUID, string, error) {
+	id, err := imagecache.SaveUpload(w, r, "image")
 	if err != nil {
-		l.Err(err).Msg("resolveImage: Invalid file upload")
-		return uuid.UUID{}, "", fmt.Errorf("invalid file")
-	}
-	defer file.Close()
-
-	buf := make([]byte, 512)
-	if _, err := file.Read(buf); err != nil {
-		l.Err(err).Msg("resolveImage: Could not read file")
-		return uuid.UUID{}, "", fmt.Errorf("could not read file")
-	}
-	if !strings.HasPrefix(http.DetectContentType(buf), "image/") {
-		l.Debug().Msg("resolveImage: Uploaded file is not an image")
-		return uuid.UUID{}, "", fmt.Errorf("only image uploads are allowed")
-	}
-	if _, err := file.Seek(0, io.SeekStart); err != nil {
-		l.Err(err).Msg("resolveImage: Could not seek file")
-		return uuid.UUID{}, "", fmt.Errorf("could not seek file")
-	}
-
-	l.Debug().Msg("resolveImage: Saving image to cache")
-	if err := imagecache.SaveImage(id, file); err != nil {
-		l.Err(err).Msg("resolveImage: Could not save file")
-		return uuid.UUID{}, "", fmt.Errorf("could not save file")
+		return uuid.Nil, "", err
 	}
 	return id, catalog.ImageSourceUserUpload, nil
 }
@@ -160,6 +132,7 @@ func parseOldImage(link string) *uuid.UUID {
 	if len(ss) < 4 {
 		return nil
 	}
+
 	if parsed, err := uuid.Parse(ss[2]); err != nil {
 		return nil
 	} else {

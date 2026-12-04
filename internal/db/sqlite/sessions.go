@@ -46,6 +46,19 @@ func (s *Sqlite) DeleteSession(ctx context.Context, sessionId uuid.UUID) error {
 	return err
 }
 
+func (s *Sqlite) DeleteUserSessions(ctx context.Context, userID int32, except uuid.UUID) error {
+	if userID == 0 {
+		return errors.New("DeleteUserSessions: user id is required")
+	}
+	_, err := s.db.ExecContext(ctx,
+		`DELETE FROM sessions WHERE user_id = ? AND id != ?`,
+		userID, except.String())
+	if err != nil {
+		return fmt.Errorf("DeleteUserSessions: %w", err)
+	}
+	return nil
+}
+
 func (s *Sqlite) GetUserBySession(ctx context.Context, sessionId uuid.UUID) (*models.User, error) {
 	var u models.User
 	var role string

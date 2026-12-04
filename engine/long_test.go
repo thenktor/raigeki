@@ -45,6 +45,21 @@ func login(t *testing.T) {
 	})
 }
 
+// refreshLogin logs in again with the current credentials. Needed after a
+// password change, which intentionally invalidates existing sessions.
+func refreshLogin(t *testing.T) {
+	resp, err := http.DefaultClient.Post(
+		host()+"/apis/web/v1/login",
+		"application/json",
+		strings.NewReader(`{"username":"`+cfg.DefaultUsername()+`","password":"`+cfg.DefaultPassword()+`"}`))
+	respBytes, _ := io.ReadAll(resp.Body)
+	t.Logf("Login request response: %s - %s", resp.Status, respBytes)
+	require.NoError(t, err)
+	require.Len(t, resp.Cookies(), 1)
+	session = resp.Cookies()[0].Value
+	require.NotEmpty(t, session)
+}
+
 func makeAuthRequest(t *testing.T, session, method, endpoint string, body io.Reader) (*http.Response, error) {
 	req, err := http.NewRequest(method, host()+endpoint, body)
 	require.NoError(t, err)
@@ -738,6 +753,10 @@ func TestAuth(t *testing.T) {
 	resp, err = http.DefaultClient.Do(req)
 	require.NoError(t, err)
 	require.Equal(t, 204, resp.StatusCode)
+
+	// the credential changes above invalidated the session the other tests
+	// share, so start a fresh one
+	refreshLogin(t)
 
 	// attempts to create an api key - unauthorized
 	req, err = http.NewRequest("POST", host()+"/apis/web/v1/user/apikeys", strings.NewReader(`{"label":"testing"}`))

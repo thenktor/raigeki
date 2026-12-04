@@ -167,6 +167,24 @@ func UpdateUserHandler(store db.UserStore) http.HandlerFunc {
 			return
 		}
 
+		// A password change must invalidate existing sessions, otherwise a
+		// stolen cookie survives the change. The session that performed the
+		// change is kept so the caller does not lock itself out; clients
+		// authenticating with an API key have no session and drop all of them.
+		if body.Password != nil {
+			var keep uuid.UUID
+			if c, err := r.Cookie("koito_session"); err == nil {
+				if sid, err := uuid.Parse(c.Value); err == nil {
+					keep = sid
+				}
+			}
+			if err := store.DeleteUserSessions(ctx, user.ID, keep); err != nil {
+				l.Error().Err(err).Msg("UpdateUserHandler: Failed to invalidate sessions")
+				utils.WriteError(w, "password updated, but sessions could not be invalidated", http.StatusInternalServerError)
+				return
+			}
+		}
+
 		l.Debug().Msgf("UpdateUserHandler: User %d updated", user.ID)
 		w.WriteHeader(http.StatusNoContent)
 	}

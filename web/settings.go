@@ -73,7 +73,7 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 	}
 	s.renderStatus(w, http.StatusOK, "login", loginPage{
 		base:  s.newBase(r, "Login - Koito", ""),
-		Next:  r.URL.Query().Get("next"),
+		Next:  safeNext(r.URL.Query().Get("next")),
 		Error: r.URL.Query().Get("err"),
 	})
 }
@@ -89,10 +89,7 @@ func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 	username := strings.TrimSpace(r.PostFormValue("username"))
 	password := r.PostFormValue("password")
 	remember := r.PostFormValue("remember") != ""
-	next := r.PostFormValue("next")
-	if next == "" || !strings.HasPrefix(next, "/") {
-		next = "/"
-	}
+	next := safeNext(r.PostFormValue("next"))
 
 	user, err := s.store.GetUserByUsername(ctx, username)
 	if err != nil {
@@ -166,7 +163,7 @@ func (s *Server) setPassword(w http.ResponseWriter, r *http.Request) {
 	l := logger.FromContext(ctx)
 	user := middleware.GetUserFromContext(ctx)
 
-	current := r.PostFormValue("current_password")
+	currentPw := r.PostFormValue("current_password")
 	newPw := r.PostFormValue("new_password")
 	confirm := r.PostFormValue("confirm_password")
 
@@ -174,7 +171,7 @@ func (s *Server) setPassword(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, "/settings", "err", "New passwords do not match")
 		return
 	}
-	if bcrypt.CompareHashAndPassword(user.Password, []byte(current)) != nil {
+	if bcrypt.CompareHashAndPassword(user.Password, []byte(currentPw)) != nil {
 		redirectWith(w, r, "/settings", "err", "Current password is incorrect")
 		return
 	}
@@ -183,7 +180,21 @@ func (s *Server) setPassword(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, "/settings", "err", "Could not update password: "+err.Error())
 		return
 	}
-	redirectWith(w, r, "/settings", "msg", "Password updated")
+
+	// Invalidate every other session so a stolen cookie stops working; the
+	// session that performed the change stays valid.
+	var current uuid.UUID
+	if c, err := r.Cookie("koito_session"); err == nil {
+		if sid, err := uuid.Parse(c.Value); err == nil {
+			current = sid
+		}
+	}
+	if err := s.store.DeleteUserSessions(ctx, user.ID, current); err != nil {
+		l.Err(err).Msg("web: delete other sessions after password change")
+		redirectWith(w, r, "/settings", "msg", "Password updated, but other sessions could not be signed out")
+		return
+	}
+	redirectWith(w, r, "/settings", "msg", "Password updated. Other sessions were signed out.")
 }
 
 func (s *Server) createAPIKey(w http.ResponseWriter, r *http.Request) {

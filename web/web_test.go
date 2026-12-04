@@ -3,6 +3,7 @@ package web_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gabehf/koito/imagecache"
 	"github.com/gabehf/koito/internal/cfg"
 	"github.com/gabehf/koito/internal/db"
 	"github.com/gabehf/koito/internal/db/sqlite"
@@ -24,6 +26,7 @@ import (
 var (
 	setupOnce sync.Once
 	handler   http.Handler
+	testStore *sqlite.Sqlite
 	setupErr  error
 )
 
@@ -87,6 +90,7 @@ func handlerFor(t *testing.T) http.Handler {
 				return
 			}
 		}
+		testStore = store
 		handler = web.New(store)
 	})
 	if setupErr != nil {
@@ -248,18 +252,39 @@ func TestStaticAssets(t *testing.T) {
 	}
 }
 
-func loginCookie(t *testing.T, h http.Handler) *http.Cookie {
+var (
+	sessionOnce sync.Once
+	session     *http.Cookie
+	sessionErr  error
+)
+
+// sessionCookie logs in once and reuses the session for all tests: the login
+// endpoint is rate limited, so every test must not create its own session.
+func sessionCookie(t *testing.T, h http.Handler) *http.Cookie {
 	t.Helper()
-	form := url.Values{"username": {"admin"}, "password": {"hunter2hunter2"}}
+	sessionOnce.Do(func() {
+		session, sessionErr = doLogin(h, "admin", "hunter2hunter2", "")
+	})
+	if sessionErr != nil {
+		t.Fatalf("login: %v", sessionErr)
+	}
+	return session
+}
+
+func doLogin(h http.Handler, user, password, next string) (*http.Cookie, error) {
+	form := url.Values{"username": {user}, "password": {password}}
+	if next != "" {
+		form.Set("next", next)
+	}
 	req := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	cookies := rec.Result().Cookies()
 	if len(cookies) == 0 {
-		t.Fatalf("login failed: %d %q", rec.Code, rec.Header().Get("Location"))
+		return nil, fmt.Errorf("no session cookie (status %d, location %q)", rec.Code, rec.Header().Get("Location"))
 	}
-	return cookies[0]
+	return cookies[0], nil
 }
 
 func multipartImage(t *testing.T, field, filename string) (*bytes.Buffer, string) {
@@ -285,7 +310,7 @@ func multipartImage(t *testing.T, field, filename string) (*bytes.Buffer, string
 
 func TestUploadArtistImage(t *testing.T) {
 	h := handlerFor(t)
-	cookie := loginCookie(t, h)
+	cookie := sessionCookie(t, h)
 
 	body, contentType := multipartImage(t, "image", "yuu.jpg")
 	req := httptest.NewRequest(http.MethodPost, "/artist/1/image", body)
@@ -323,7 +348,7 @@ func TestUploadArtistImage(t *testing.T) {
 
 func TestUploadRejectsNonImage(t *testing.T) {
 	h := handlerFor(t)
-	cookie := loginCookie(t, h)
+	cookie := sessionCookie(t, h)
 
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
@@ -348,7 +373,7 @@ func TestUploadRejectsNonImage(t *testing.T) {
 // Fetching user-supplied URLs was removed: only file uploads are accepted.
 func TestImageURLIsRejected(t *testing.T) {
 	h := handlerFor(t)
-	cookie := loginCookie(t, h)
+	cookie := sessionCookie(t, h)
 
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
@@ -373,7 +398,7 @@ func TestImageURLIsRejected(t *testing.T) {
 // tests nothing new can be fetched, so the page falls back to the placeholder.
 func TestResetArtistImage(t *testing.T) {
 	h := handlerFor(t)
-	cookie := loginCookie(t, h)
+	cookie := sessionCookie(t, h)
 
 	// make sure there is artwork to reset
 	body, contentType := multipartImage(t, "image", "yuu.jpg")
@@ -407,5 +432,146 @@ func TestResetArtistImage(t *testing.T) {
 	}
 	if !strings.Contains(page, `class="ph xl"`) {
 		t.Errorf("artist page does not fall back to the initial placeholder")
+	}
+}
+
+// A crafted ?next= must not be able to send the user to another site.
+func TestLoginNextIsSameOriginOnly(t *testing.T) {
+	h := handlerFor(t)
+
+	cases := map[string]string{
+		"//example.com":   "/",
+		`/\example.com`:   "/",
+		"https://evil.io": "/",
+		"":                "/",
+		"/settings":       "/settings",
+	}
+	for next, want := range cases {
+		form := url.Values{
+			"username": {"admin"},
+			"password": {"hunter2hunter2"},
+			"next":     {next},
+		}
+		req := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("next=%q: status = %d", next, rec.Code)
+		}
+		if got := rec.Header().Get("Location"); got != want {
+			t.Errorf("next=%q: Location = %q, want %q", next, got, want)
+		}
+	}
+}
+
+func TestUploadTooLargeIsRejected(t *testing.T) {
+	h := handlerFor(t)
+	cookie := sessionCookie(t, h)
+
+	huge := bytes.Repeat([]byte("a"), imagecache.MaxUploadSize+1024)
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	fw, _ := mw.CreateFormFile("image", "huge.jpg")
+	fw.Write(huge)
+	mw.Close()
+
+	req := httptest.NewRequest(http.MethodPost, "/artist/1/image", &buf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d, want 303", rec.Code)
+	}
+	if loc := rec.Header().Get("Location"); !strings.Contains(loc, "err=") {
+		t.Fatalf("Location = %q, want an err= redirect", loc)
+	}
+}
+
+// Changing the password must invalidate every other session, but keep the one
+// that performed the change.
+func TestPasswordChangeInvalidatesOtherSessions(t *testing.T) {
+	h := handlerFor(t)
+	cookie := sessionCookie(t, h)
+	ctx := context.Background()
+
+	admin, err := testStore.GetAdminUser(ctx)
+	if err != nil || admin == nil {
+		t.Fatalf("GetAdminUser: %v", err)
+	}
+
+	// a second session, e.g. from another browser
+	other, err := testStore.SaveSession(ctx, admin.ID, time.Now().Add(24*time.Hour), false)
+	if err != nil {
+		t.Fatalf("SaveSession: %v", err)
+	}
+	if u, err := testStore.GetUserBySession(ctx, other.ID); err != nil || u == nil {
+		t.Fatalf("other session is not valid before the change: %v", err)
+	}
+
+	changePassword := func(from, to string) *httptest.ResponseRecorder {
+		form := url.Values{
+			"current_password": {from},
+			"new_password":     {to},
+			"confirm_password": {to},
+		}
+		req := httptest.NewRequest(http.MethodPost, "/settings/password", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.AddCookie(cookie)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+
+	rec := changePassword("hunter2hunter2", "temporary-password-1")
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("password change: status = %d", rec.Code)
+	}
+	if loc := rec.Header().Get("Location"); !strings.HasPrefix(loc, "/settings?msg=") {
+		t.Fatalf("password change: Location = %q", loc)
+	}
+
+	if u, err := testStore.GetUserBySession(ctx, other.ID); err != nil || u != nil {
+		t.Errorf("other session still valid after password change")
+	}
+
+	// the acting session keeps working
+	settings := httptest.NewRequest(http.MethodGet, "/settings", nil)
+	settings.AddCookie(cookie)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, settings)
+	if rec.Code != http.StatusOK {
+		t.Errorf("acting session invalidated: status = %d", rec.Code)
+	}
+
+	// restore the original password for the remaining tests
+	if rec := changePassword("temporary-password-1", "hunter2hunter2"); rec.Code != http.StatusSeeOther {
+		t.Fatalf("restoring the password failed: status = %d", rec.Code)
+	}
+}
+
+// Keep this test last: it deliberately exhausts the login rate limit budget.
+func TestLoginRateLimited(t *testing.T) {
+	h := handlerFor(t)
+
+	var limited bool
+	for i := 0; i < 20; i++ {
+		form := url.Values{"username": {"admin"}, "password": {"wrong"}}
+		req := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code == http.StatusTooManyRequests {
+			limited = true
+			if !strings.Contains(rec.Body.String(), "Too many login attempts") {
+				t.Errorf("429 body does not explain the limit")
+			}
+			break
+		}
+	}
+	if !limited {
+		t.Errorf("no 429 after 20 failed login attempts")
 	}
 }

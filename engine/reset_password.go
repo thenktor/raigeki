@@ -7,6 +7,7 @@ import (
 
 	"github.com/gabehf/koito/internal/db"
 	"github.com/gabehf/koito/internal/utils"
+	"github.com/google/uuid"
 )
 
 func ResetPassword(getenv func(string) string, w io.Writer, version string) error {
@@ -36,6 +37,11 @@ func ResetPassword(getenv func(string) string, w io.Writer, version string) erro
 		Password: newPassword,
 	}); err != nil {
 		return fmt.Errorf("ResetPassword: failed to update password: %w", err)
+	}
+	// A reset is what you do when you lost control of the account, so every
+	// existing session has to go.
+	if err := store.DeleteUserSessions(ctx, user.ID, uuid.Nil); err != nil {
+		return fmt.Errorf("ResetPassword: failed to invalidate sessions: %w", err)
 	}
 
 	l.Info().Msgf("Password for '%s' has been reset. New password: %s", user.Username, newPassword)
