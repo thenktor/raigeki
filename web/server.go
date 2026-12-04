@@ -41,8 +41,8 @@ const (
 
 // themes must stay in sync with the [data-theme=...] blocks in static/koito.css
 var themes = []string{
-	"yuu", "varia", "midnight", "catppuccin", "autumn", "black",
-	"wine", "pearl", "rosebud", "urim", "match", "lemon",
+	"unto-others", "yuu", "varia", "midnight", "catppuccin", "autumn",
+	"black", "wine", "pearl", "rosebud", "urim", "match", "lemon",
 }
 
 type Server struct {

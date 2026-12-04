@@ -732,3 +732,75 @@ func TestListenRowsShowTime(t *testing.T) {
 		t.Error("listen rows do not show the date")
 	}
 }
+
+// The unto-others theme is derived from an album cover: near-black green
+// backgrounds, blossom mauve as primary and a muted teal accent.
+func TestUntoOthersTheme(t *testing.T) {
+	h := handlerFor(t)
+	cookie := sessionCookie(t, h)
+
+	// offered in the settings theme picker
+	settings := httptest.NewRequest(http.MethodGet, "/settings", nil)
+	settings.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, settings)
+	if !strings.Contains(rec.Body.String(), `<option value="unto-others"`) {
+		t.Error("settings do not offer the unto-others theme")
+	}
+
+	// defined in the stylesheet, with all variables the other themes set
+	css := get(t, h, "/static/koito.css", nil).Body.String()
+	start := strings.Index(css, `[data-theme="unto-others"]`)
+	if start < 0 {
+		t.Fatal("stylesheet has no unto-others block")
+	}
+	block := css[start : strings.Index(css[start:], "}\n")+start]
+	for _, variable := range []string{"--bg:", "--bg-2:", "--bg-3:", "--fg:", "--primary:", "--primary-dim:", "--accent:", "--accent-dim:", "--error:", "--warning:", "--success:", "--info:"} {
+		if !strings.Contains(block, variable) {
+			t.Errorf("unto-others block is missing %s", variable)
+		}
+	}
+
+	// selecting it is reflected in the rendered document
+	form := url.Values{"theme": {"unto-others"}}
+	req := httptest.NewRequest(http.MethodPost, "/settings/theme", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	cookies := rec.Result().Cookies()
+	if len(cookies) == 0 {
+		t.Fatal("theme switch did not set a cookie")
+	}
+
+	page := httptest.NewRequest(http.MethodGet, "/", nil)
+	page.AddCookie(cookies[0])
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, page)
+	if !strings.Contains(rec.Body.String(), `data-theme="unto-others"`) {
+		t.Error("theme is not applied to the document")
+	}
+}
+
+// unto-others is the default theme and the first entry of the picker.
+func TestUntoOthersIsDefault(t *testing.T) {
+	h := handlerFor(t)
+
+	// no cookie: the default theme is applied
+	body := get(t, h, "/", nil).Body.String()
+	if !strings.Contains(body, `data-theme="unto-others"`) {
+		t.Error("default theme is not unto-others")
+	}
+
+	// and it is listed first in the settings picker
+	cookie := sessionCookie(t, h)
+	req := httptest.NewRequest(http.MethodGet, "/settings", nil)
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	settings := rec.Body.String()
+	unto := strings.Index(settings, `<option value="unto-others"`)
+	yuu := strings.Index(settings, `<option value="yuu"`)
+	if unto < 0 || yuu < 0 || unto > yuu {
+		t.Errorf("theme order is wrong: unto-others at %d, yuu at %d", unto, yuu)
+	}
+}
