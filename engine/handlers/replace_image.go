@@ -9,7 +9,6 @@ import (
 	"github.com/gabehf/koito/imagecache"
 	"github.com/gabehf/koito/internal/catalog"
 	"github.com/gabehf/koito/internal/db"
-	"github.com/gabehf/koito/internal/images"
 	"github.com/gabehf/koito/internal/logger"
 	"github.com/gabehf/koito/internal/utils"
 	"github.com/google/uuid"
@@ -118,25 +117,12 @@ func ReplaceAlbumImageHandler(store db.AlbumStore) http.HandlerFunc {
 	}
 }
 
-// resolveImage extracts and caches an image from either a URL or file upload in the request.
-// Returns the new image UUID and source string.
+// resolveImage caches an image uploaded in the request and returns the new
+// image UUID and its source string. Only file uploads are accepted: fetching a
+// user-supplied URL would let an authenticated user make the server issue
+// requests to arbitrary (including internal) hosts.
 func resolveImage(r *http.Request, l *zerolog.Logger) (uuid.UUID, string, error) {
 	id := uuid.New()
-
-	fileUrl := r.FormValue("image_url")
-	if fileUrl != "" {
-		l.Debug().Msg("resolveImage: Image identified as remote file")
-		if err := images.ValidateImageURL(fileUrl); err != nil {
-			l.Debug().AnErr("error", err).Msg("resolveImage: Invalid image URL")
-			return uuid.UUID{}, "", fmt.Errorf("url is invalid or not an image file")
-		}
-		l.Debug().Msg("resolveImage: Downloading image from source")
-		if err := imagecache.DownloadImage(id, fileUrl); err != nil {
-			l.Err(err).Msg("resolveImage: Failed to cache image")
-			return uuid.UUID{}, "", fmt.Errorf("failed to cache image")
-		}
-		return id, fileUrl, nil
-	}
 
 	l.Debug().Msg("resolveImage: Image identified as uploaded file")
 	file, _, err := r.FormFile("image")
