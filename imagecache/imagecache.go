@@ -12,6 +12,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 
 	"github.com/gabehf/koito/internal/cfg"
 	"github.com/gabehf/koito/internal/images"
@@ -89,12 +90,19 @@ type ImageInfo struct {
 	Mime string
 }
 
+// resizeGroup coalesces concurrent rasterisations of the same image and size.
+// It has to live at package level: a group created inside GetImage would be
+// fresh (and therefore empty) for every caller and never coalesce anything.
+var resizeGroup singleflight.Group
+
+// rasterisations counts how often an image was converted. It only exists so
+// tests can verify that concurrent requests are coalesced.
+var rasterisations atomic.Int64
+
 // GetImage takes the UUID image id and image filename e.g. "128x128.webp" and returns the path and mime type of the
 // image in the cache. If the image does not exist in the cache in either the desired or source sizes,
 // returns a fs.ErrNotExist error.
 func GetImage(imgid uuid.UUID, image string) (*ImageInfo, error) {
-
-	var resizeGroup singleflight.Group
 
 	imageSize, err := ParseImageSize(strings.Split(image, ".")[0])
 	if err != nil {
@@ -109,13 +117,14 @@ func GetImage(imgid uuid.UUID, image string) (*ImageInfo, error) {
 			return nil, fmt.Errorf("GetImage: image does not exist in cache: %w", err)
 		}
 
-		imageBuf, err := os.ReadFile(sourcePath)
-		if err != nil {
-			return nil, fmt.Errorf("GetImage: failed to read source file: %w", err)
-		}
-
+		// Reading the source happens inside the group as well, so that
+		// concurrent callers do not all decode the same file.
 		resizeKey := imgid.String() + "/" + imageSize.String()
 		_, err, _ = resizeGroup.Do(resizeKey, func() (any, error) {
+			imageBuf, err := os.ReadFile(sourcePath)
+			if err != nil {
+				return nil, fmt.Errorf("read source file: %w", err)
+			}
 			return nil, compressAndSaveImage(imgid, imageSize, bytes.NewReader(imageBuf))
 		})
 		if err != nil {
@@ -144,6 +153,7 @@ func ParseImageSize(s string) (ImageSize, error) {
 }
 
 func compressAndSaveImage(imgid uuid.UUID, size ImageSize, image io.Reader) error {
+	rasterisations.Add(1)
 	compressed, err := compressImage(size, image)
 	if err != nil {
 		return fmt.Errorf("CompressAndSaveImage: %w", err)
@@ -161,22 +171,29 @@ func saveImage(imgid uuid.UUID, size ImageSize, data io.Reader) error {
 	imagePath := BuildImagePath(imgid, size)
 
 	// Ensure the cache directory exists
-	err := os.MkdirAll(path.Dir(imagePath), 0744)
-	if err != nil {
+	dir := path.Dir(imagePath)
+	if err := os.MkdirAll(dir, 0744); err != nil {
 		return fmt.Errorf("saveImage: failed to create full image cache directory: %w", err)
 	}
 
-	// Create a file in the cache directory
-	file, err := os.Create(imagePath)
+	// Write to a temporary file in the same directory and rename it into place,
+	// so a concurrent reader can never see a half-written image.
+	tmp, err := os.CreateTemp(dir, size.String()+"-*.tmp")
 	if err != nil {
 		return fmt.Errorf("saveImage: failed to create image file: %w", err)
 	}
-	defer file.Close()
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
 
-	// Save the image to the file
-	_, err = io.Copy(file, data)
-	if err != nil {
+	if _, err := io.Copy(tmp, data); err != nil {
+		tmp.Close()
 		return fmt.Errorf("saveImage: failed to save image: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("saveImage: failed to close image file: %w", err)
+	}
+	if err := os.Rename(tmpName, imagePath); err != nil {
+		return fmt.Errorf("saveImage: failed to move image into place: %w", err)
 	}
 
 	return nil
