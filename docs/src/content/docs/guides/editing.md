@@ -24,11 +24,11 @@ For artists and albums, similar editing options will be shown.
 
 #### Editing Images
 
-The easiest way to replace an image is to simply drag an image file from your computer onto the page of the artist, album, or track you want to change the image for. This only works when you are logged in.
+When you are logged in, artist and album pages have a collapsed "Edit" section at the very bottom of the page. Open it, drag an image file onto the drop area or pick one with the file chooser. Once a file is selected the drop area shows its name and size; press "Upload" to save it.
 
-The other way to replace images is using the Replace Image option, which is the second editing option in the list, to provide a URL to the image you want to use.
+The "Reset image" button next to it removes the current artwork and asks the enabled image sources (Deezer, Cover Art Archive, Last.fm, Subsonic) for a fresh one. If none of them returns an image, the item falls back to the placeholder artwork. PNG, JPEG, WebP and GIF up to 8 MB are accepted; Koito converts the upload to WebP and stores it in the local image cache.
 
-Note that you can only edit images on an artist or album page, as the image shown for a track is the same as the image of the album it belongs to.
+Images can only be replaced on artist and album pages, as the image shown for a track is the image of the album it belongs to.
 
 #### Merging Items
 

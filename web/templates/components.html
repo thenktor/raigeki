@@ -130,3 +130,74 @@
   {{end}}
 </div>
 {{end}}
+
+{{define "imageUpload"}}
+{{if .CanEdit}}
+<details class="upload-details" id="artwork"{{if or .Message .Error}} open{{end}}>
+  <summary>Edit</summary>
+  <div class="upload">
+    <form class="upload-form" method="post" action="{{.UploadURL}}" enctype="multipart/form-data">
+      <label class="drop" id="drop-zone">
+        <input type="file" name="image" id="image-input" accept="image/png,image/jpeg,image/webp,image/gif" required>
+        <span class="drop-title" id="drop-title">Drop an image or choose a file</span>
+        <span class="drop-hint" id="drop-hint">PNG, JPEG, WebP or GIF · max 8 MB</span>
+      </label>
+      <button class="btn primary" type="submit">Upload</button>
+    </form>
+    <form method="post" action="{{.ResetURL}}">
+      <button class="btn" type="submit" title="Remove the current artwork and fetch a new one from the image sources">Reset image</button>
+    </form>
+  </div>
+</details>
+<script>
+  // Progressive enhancement on top of the plain file input: dragging a file in
+  // and showing which file is selected. Uploading itself works without JS.
+  (function () {
+    var zone = document.getElementById("drop-zone");
+    var input = document.getElementById("image-input");
+    var title = document.getElementById("drop-title");
+    var hint = document.getElementById("drop-hint");
+    if (!zone || !input || !title || !hint) return;
+
+    var defaultTitle = title.textContent;
+    var defaultHint = hint.textContent;
+
+    function fileSize(bytes) {
+      if (bytes >= 1024 * 1024) return (bytes / 1024 / 1024).toFixed(1) + " MB";
+      return Math.max(1, Math.round(bytes / 1024)) + " KB";
+    }
+
+    function showSelection() {
+      var file = input.files && input.files[0];
+      if (!file) {
+        zone.classList.remove("has-file");
+        title.textContent = defaultTitle;
+        hint.textContent = defaultHint;
+        return;
+      }
+      zone.classList.add("has-file");
+      title.textContent = file.name;
+      hint.textContent = fileSize(file.size) + " selected · press Upload to save";
+    }
+
+    input.addEventListener("change", showSelection);
+
+    if (!window.DataTransfer) return;
+    ["dragenter", "dragover"].forEach(function (ev) {
+      zone.addEventListener(ev, function (e) { e.preventDefault(); zone.classList.add("over"); });
+    });
+    ["dragleave", "drop"].forEach(function (ev) {
+      zone.addEventListener(ev, function (e) { e.preventDefault(); zone.classList.remove("over"); });
+    });
+    zone.addEventListener("drop", function (e) {
+      var files = e.dataTransfer && e.dataTransfer.files;
+      if (!files || !files.length) return;
+      var dt = new DataTransfer();
+      dt.items.add(files[0]);
+      input.files = dt.files;
+      showSelection();
+    });
+  })();
+</script>
+{{end}}
+{{end}}

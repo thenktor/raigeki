@@ -96,13 +96,19 @@ type UpdateArtistOpts struct {
 	MusicBrainzID uuid.UUID
 	Image         uuid.UUID
 	ImageSrc      string
+	// ClearImage removes the stored image and its source. Takes precedence
+	// unless Image is set as well.
+	ClearImage bool
 }
 
 type UpdateAlbumOpts struct {
-	ID                   int32
-	MusicBrainzID        uuid.UUID
-	Image                uuid.UUID
-	ImageSrc             string
+	ID            int32
+	MusicBrainzID uuid.UUID
+	Image         uuid.UUID
+	ImageSrc      string
+	// ClearImage removes the stored image and its source. Takes precedence
+	// unless Image is set as well.
+	ClearImage           bool
 	VariousArtistsUpdate bool
 	VariousArtistsValue  bool
 }

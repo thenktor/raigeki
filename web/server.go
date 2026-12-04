@@ -94,6 +94,10 @@ func New(store db.DB) http.Handler {
 		r.Post("/settings/apikeys", s.createAPIKey)
 		r.Post("/settings/apikeys/{id}/delete", s.deleteAPIKey)
 		r.Post("/settings/purge", s.purge)
+		r.Post("/artist/{id}/image", s.uploadArtistImage)
+		r.Post("/artist/{id}/image/reset", s.resetArtistImage)
+		r.Post("/album/{id}/image", s.uploadAlbumImage)
+		r.Post("/album/{id}/image/reset", s.resetAlbumImage)
 	})
 
 	return r
@@ -157,6 +161,11 @@ func (s *Server) currentUser(r *http.Request) *models.User {
 		return nil
 	}
 	return u
+}
+
+// canEdit reports whether the request is authenticated and may modify data.
+func canEdit(r *http.Request) bool {
+	return middleware.GetUserFromContext(r.Context()) != nil
 }
 
 func publicPath(p string) bool {

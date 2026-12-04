@@ -333,6 +333,88 @@ code {
 .meta dd { margin: 0; overflow-wrap: anywhere; }
 
 /* ---------------------------------------------------------------------------
+   artwork upload
+--------------------------------------------------------------------------- */
+.upload-details {
+  border: 1px solid var(--bg-3);
+  border-radius: 12px;
+  background: var(--bg-2);
+}
+.upload-details > summary {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .85rem 1.15rem;
+  color: var(--fg-2);
+  font-size: .9rem;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.upload-details > summary::-webkit-details-marker { display: none; }
+.upload-details > summary::before {
+  content: "+";
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 4px;
+  background: var(--bg-3);
+  color: var(--fg-3);
+  font-weight: 700;
+}
+.upload-details[open] > summary::before { content: "−"; }
+.upload-details[open] > summary { border-bottom: 1px solid var(--bg-3); }
+.upload-details .upload { margin: 0; padding: 1rem 1.15rem 1.15rem; }
+
+/* The drop area is taller than a button, so both the upload form and the
+   reset form are centred on the same axis to keep the buttons aligned. */
+.upload {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  flex-wrap: wrap;
+}
+.upload-form {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  flex-wrap: wrap;
+}
+.upload > form {
+  display: flex;
+  align-items: center;
+}
+
+.drop {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: .15rem;
+  padding: .8rem 1rem;
+  border: 1px dashed var(--bg-3);
+  border-radius: 10px;
+  background: var(--bg-2);
+  color: var(--fg-2);
+  cursor: pointer;
+  min-width: 260px;
+}
+.drop:hover, .drop.over { border-color: var(--primary); background: var(--bg-3); }
+.drop.has-file { border-color: var(--success); border-style: solid; }
+.drop.has-file .drop-title { color: var(--success); }
+.drop input[type=file] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.drop-title { font-weight: 600; font-size: .9rem; }
+.drop-hint { font-size: .78rem; color: var(--fg-3); }
+
+/* ---------------------------------------------------------------------------
    forms
 --------------------------------------------------------------------------- */
 label { display: flex; flex-direction: column; gap: .3rem; font-size: .85rem; color: var(--fg-2); }

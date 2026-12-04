@@ -214,6 +214,13 @@ func (s *Sqlite) UpdateArtist(ctx context.Context, opts db.UpdateArtistOpts) err
 			return fmt.Errorf("UpdateArtist: mbzid: %w", err)
 		}
 	}
+	if opts.ClearImage && opts.Image == uuid.Nil {
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE artists SET image = NULL, image_source = NULL WHERE id = ?`,
+			opts.ID); err != nil {
+			return fmt.Errorf("UpdateArtist: clear image: %w", err)
+		}
+	}
 	if opts.Image != uuid.Nil {
 		if opts.ImageSrc == "" {
 			return errors.New("UpdateArtist: image source must be provided when updating an image")
