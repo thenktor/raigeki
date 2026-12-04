@@ -76,7 +76,7 @@ func ImportListenBrainzFile(ctx context.Context, store importStore, mbzc mbz.Mus
 			l.Err(err).Msg("Error unmarshaling JSON")
 			continue
 		}
-		ts := time.Unix(payload.ListenedAt, 0)
+		ts := time.Unix(int64(payload.ListenedAt), 0)
 		if !inImportTimeWindow(ts) {
 			l.Debug().Msgf("Skipping import due to import time rules")
 			continue
@@ -108,12 +108,7 @@ func ImportListenBrainzFile(ctx context.Context, store importStore, mbzc mbz.Mus
 			client = payload.TrackMeta.AdditionalInfo.SubmissionClient
 		}
 
-		var duration int32
-		if payload.TrackMeta.AdditionalInfo.Duration != 0 {
-			duration = payload.TrackMeta.AdditionalInfo.Duration
-		} else if payload.TrackMeta.AdditionalInfo.DurationMs != 0 {
-			duration = payload.TrackMeta.AdditionalInfo.DurationMs / 1000
-		}
+		duration := handlers.DurationSeconds(payload.TrackMeta.AdditionalInfo)
 
 		var artistMbidMap []catalog.ArtistMbidMap
 		for _, a := range payload.TrackMeta.MBIDMapping.Artists {
