@@ -208,6 +208,35 @@ func (s *Sqlite) GetListenStreak(ctx context.Context, opts db.ListenActivityOpts
 	return streak, nil
 }
 
+// GetListenYears returns every calendar year that has listens, newest first.
+func (s *Sqlite) GetListenYears(ctx context.Context, tz *time.Location) ([]int, error) {
+	// a fixed current offset is enough to decide which year a listen belongs to
+	offset := 0
+	if tz != nil {
+		_, offset = time.Now().In(tz).Zone()
+	}
+
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT DISTINCT CAST(strftime('%Y', listened_at + ?, 'unixepoch') AS INTEGER) AS year
+		FROM listens
+		WHERE listened_at > 0
+		ORDER BY year DESC`, offset)
+	if err != nil {
+		return nil, fmt.Errorf("GetListenYears: %w", err)
+	}
+	defer rows.Close()
+
+	years := make([]int, 0, 16)
+	for rows.Next() {
+		var year int
+		if err := rows.Scan(&year); err != nil {
+			return nil, fmt.Errorf("GetListenYears: %w", err)
+		}
+		years = append(years, year)
+	}
+	return years, rows.Err()
+}
+
 func (s *Sqlite) GetActiveDays(ctx context.Context, tz *time.Location) (int, error) {
 
 	now := time.Now()
