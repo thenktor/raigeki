@@ -239,7 +239,17 @@ code {
 .listen:hover { background: var(--bg-3); }
 .listen-body { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .listen-track { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.listen-time { color: var(--fg-3); font-size: .8rem; flex: none; }
+.listen-time {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex: none;
+  color: var(--fg-2);
+  font-size: .8rem;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.listen-clock { color: var(--fg-3); font-variant-numeric: tabular-nums; }
 
 /* ---------------------------------------------------------------------------
    period chips / buttons / pager

@@ -376,6 +376,7 @@ var funcs = template.FuncMap{
 	"duration": fmtDuration,
 	"date":     fmtDate,
 	"datetime": fmtDateTime,
+	"clock":    fmtClock,
 	"ago":      fmtAgo,
 	"unixDate": fmtUnixDate,
 	"mins":     func(m int) string { return fmtDuration(int64(m) * 60) },
@@ -446,6 +447,14 @@ func fmtDateTime(t time.Time, loc *time.Location) string {
 		return "—"
 	}
 	return t.In(loc).Format("Jan 2, 2006 15:04")
+}
+
+// fmtClock renders the time of day in 24h format.
+func fmtClock(t time.Time, loc *time.Location) string {
+	if t.IsZero() || t.Unix() < 0 {
+		return "—"
+	}
+	return t.In(loc).Format("15:04")
 }
 
 func fmtAgo(t time.Time, loc *time.Location) string {

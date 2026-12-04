@@ -48,7 +48,10 @@
       <a class="listen-track" href="/track/{{.TrackID}}">{{.Track}}</a>
       <span class="item-sub">{{.Artists}}</span>
     </div>
-    <time class="listen-time" title="{{datetime .When .Loc}}">{{ago .When .Loc}}</time>
+    <time class="listen-time" datetime="{{datetime .When .Loc}}" title="{{ago .When .Loc}}">
+      <span class="listen-date">{{date .When .Loc}}</span>
+      <span class="listen-clock">{{clock .When .Loc}}</span>
+    </time>
   </li>
   {{end}}
 </ul>
