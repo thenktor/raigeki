@@ -16,6 +16,8 @@ type mediaLink struct {
 type metaPair struct {
 	Label string
 	Value string
+	// URL turns the value into a link (e.g. the MusicBrainz entity page).
+	URL string
 }
 
 type mediaPage struct {
@@ -86,7 +88,11 @@ func (s *Server) artistPage(w http.ResponseWriter, r *http.Request) {
 		page.Aliases = al
 	}
 	if artist.MbzID != nil {
-		page.Meta = append(page.Meta, metaPair{"MusicBrainz", artist.MbzID.String()})
+		page.Meta = append(page.Meta, metaPair{
+			Label: "MusicBrainz",
+			Value: artist.MbzID.String(),
+			URL:   "https://musicbrainz.org/artist/" + artist.MbzID.String(),
+		})
 	}
 
 	tf := db.Timeframe{Period: db.PeriodAllTime, Timezone: loc}
@@ -144,10 +150,14 @@ func (s *Server) albumPage(w http.ResponseWriter, r *http.Request) {
 		page.Links = append(page.Links, mediaLink{Name: a.Name, URL: "/artist/" + itoa(a.ID)})
 	}
 	if album.MbzID != nil {
-		page.Meta = append(page.Meta, metaPair{"MusicBrainz", album.MbzID.String()})
+		page.Meta = append(page.Meta, metaPair{
+			Label: "MusicBrainz",
+			Value: album.MbzID.String(),
+			URL:   "https://musicbrainz.org/release/" + album.MbzID.String(),
+		})
 	}
 	if album.VariousArtists {
-		page.Meta = append(page.Meta, metaPair{"Various artists", "Yes"})
+		page.Meta = append(page.Meta, metaPair{Label: "Various artists", Value: "Yes"})
 	}
 	if al, err := s.store.GetAllAlbumAliases(ctx, id); err == nil {
 		page.Aliases = al
@@ -199,10 +209,14 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request) {
 		page.Links = append(page.Links, mediaLink{Name: a.Name, URL: "/artist/" + itoa(a.ID)})
 	}
 	if track.MbzID != nil {
-		page.Meta = append(page.Meta, metaPair{"MusicBrainz", track.MbzID.String()})
+		page.Meta = append(page.Meta, metaPair{
+			Label: "MusicBrainz",
+			Value: track.MbzID.String(),
+			URL:   "https://musicbrainz.org/recording/" + track.MbzID.String(),
+		})
 	}
 	if track.Duration > 0 {
-		page.Meta = append(page.Meta, metaPair{"Duration", fmtDuration(int64(track.Duration))})
+		page.Meta = append(page.Meta, metaPair{Label: "Duration", Value: fmtDuration(int64(track.Duration))})
 	}
 	if al, err := s.store.GetAllTrackAliases(ctx, id); err == nil {
 		page.Aliases = al

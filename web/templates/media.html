@@ -28,7 +28,10 @@
 
       {{if .Meta}}
       <dl class="meta">
-        {{range .Meta}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}
+        {{range .Meta}}
+        <dt>{{.Label}}</dt>
+        <dd>{{if .URL}}<a class="external" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Value}}</a>{{else}}{{.Value}}{{end}}</dd>
+        {{end}}
       </dl>
       {{end}}
 

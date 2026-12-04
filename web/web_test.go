@@ -21,6 +21,7 @@ import (
 	"github.com/gabehf/koito/internal/db/sqlite"
 	"github.com/gabehf/koito/internal/models"
 	"github.com/gabehf/koito/web"
+	"github.com/google/uuid"
 )
 
 var (
@@ -64,17 +65,29 @@ func handlerFor(t *testing.T) http.Handler {
 			setupErr = err
 			return
 		}
-		artist, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Test Artist"})
+		artist, err := store.SaveArtist(ctx, db.SaveArtistOpts{
+			Name:          "Test Artist",
+			MusicBrainzID: uuid.MustParse("11111111-1111-1111-1111-111111111111"),
+		})
 		if err != nil {
 			setupErr = err
 			return
 		}
-		album, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "Test Album", ArtistIDs: []int32{artist.ID}})
+		album, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{
+			Title:         "Test Album",
+			ArtistIDs:     []int32{artist.ID},
+			MusicBrainzID: uuid.MustParse("22222222-2222-2222-2222-222222222222"),
+		})
 		if err != nil {
 			setupErr = err
 			return
 		}
-		track, err := store.SaveTrack(ctx, db.SaveTrackOpts{Title: "Test Track", AlbumID: album.ID, ArtistIDs: []int32{artist.ID}})
+		track, err := store.SaveTrack(ctx, db.SaveTrackOpts{
+			Title:          "Test Track",
+			AlbumID:        album.ID,
+			ArtistIDs:      []int32{artist.ID},
+			RecordingMbzID: uuid.MustParse("33333333-3333-3333-3333-333333333333"),
+		})
 		if err != nil {
 			setupErr = err
 			return
@@ -123,10 +136,10 @@ func TestPagesRender(t *testing.T) {
 		{"/chart/top/albums", []string{"Top albums", "Test Album"}},
 		{"/chart/top/tracks", []string{"Top tracks", "Test Track"}},
 		{"/rewind", []string{"Rewind"}},
-		{"/artist/1", []string{"Test Artist", "listens"}},
+		{"/artist/1", []string{"Test Artist", "listens", `href="https://musicbrainz.org/artist/11111111-1111-1111-1111-111111111111"`}},
 		// albums/tracks without artwork fall back to the disc placeholder
-		{"/album/1", []string{"Test Album", "Test Track", `class="ph xl disc"`}},
-		{"/track/1", []string{"Test Track", "Test Artist", `class="ph xl disc"`}},
+		{"/album/1", []string{"Test Album", "Test Track", `class="ph xl disc"`, `href="https://musicbrainz.org/release/22222222-2222-2222-2222-222222222222"`}},
+		{"/track/1", []string{"Test Track", "Test Artist", `class="ph xl disc"`, `href="https://musicbrainz.org/recording/33333333-3333-3333-3333-333333333333"`}},
 		{"/login", []string{"Log in"}},
 	}
 
