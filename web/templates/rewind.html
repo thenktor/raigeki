@@ -30,5 +30,12 @@
     {{template "itemList" .Albums}}
     {{template "itemList" .Tracks}}
   </div>
+
+  <section class="card">
+    <header class="card-head"><h2>Listens</h2></header>
+    {{if .Rows}}{{template "listenRows" .Rows}}{{else}}<p class="empty">No listens in {{.Year}}</p>{{end}}
+  </section>
+
+  {{if .Pager}}{{template "pager" .Pager}}{{end}}
 </div>
 {{end}}
