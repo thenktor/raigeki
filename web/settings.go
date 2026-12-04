@@ -88,7 +88,6 @@ func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	username := strings.TrimSpace(r.PostFormValue("username"))
 	password := r.PostFormValue("password")
-	remember := r.PostFormValue("remember") != ""
 	next := safeNext(r.PostFormValue("next"))
 
 	user, err := s.store.GetUserByUsername(ctx, username)
@@ -102,11 +101,10 @@ func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The sliding session refresh in engine/middleware extends any session to 30
+	// days on use, so a "remember me" switch would not change anything.
 	expiresAt := time.Now().Add(24 * time.Hour)
-	if remember {
-		expiresAt = time.Now().Add(30 * 24 * time.Hour)
-	}
-	session, err := s.store.SaveSession(ctx, user.ID, expiresAt, remember)
+	session, err := s.store.SaveSession(ctx, user.ID, expiresAt, false)
 	if err != nil {
 		l.Err(err).Msg("web: login: save session")
 		http.Redirect(w, r, "/login?err=Login+failed", http.StatusSeeOther)

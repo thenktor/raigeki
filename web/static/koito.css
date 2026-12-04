@@ -432,7 +432,6 @@ input:focus, select:focus { outline: 2px solid var(--primary-dim); outline-offse
 .form-row { display: flex; align-items: flex-end; gap: .75rem; flex-wrap: wrap; padding: .5rem 1.15rem 1rem; }
 .form-row label { flex-direction: row; align-items: center; gap: .4rem; }
 .form-col { display: flex; flex-direction: column; gap: .75rem; padding: .5rem 1.15rem 1.15rem; max-width: 340px; }
-.check { flex-direction: row; align-items: center; gap: .5rem; }
 .danger-zone { border-top: 1px solid var(--bg-3); margin-top: .5rem; padding-top: 1rem; }
 
 .notice { margin: .5rem 1.15rem; padding: .55rem .8rem; border-radius: 8px; background: var(--bg-3); font-size: .9rem; }
