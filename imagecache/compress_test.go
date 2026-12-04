@@ -7,10 +7,14 @@ import (
 	"image"
 	"image/color"
 	"image/jpeg"
+	"math"
 	"os"
+	"path/filepath"
 	"testing"
 
+	"github.com/disintegration/imaging"
 	"github.com/google/uuid"
+	"github.com/kolesa-team/go-webp/v2/encoder"
 	"github.com/kolesa-team/go-webp/v2/webp"
 )
 
@@ -115,5 +119,106 @@ func TestDecodeAcceptsWebP(t *testing.T) {
 	}
 	if cfg.Width != ImageSizeSmall.Width() || cfg.Height != ImageSizeSmall.Width() {
 		t.Fatalf("resized image is %dx%d, want %d", cfg.Width, cfg.Height, ImageSizeSmall.Width())
+	}
+}
+
+// psnr compares two images, in decibels. Higher is closer; 40 dB is visually
+// indistinguishable, 30 dB is a slightly soft but acceptable copy.
+func psnr(a, b image.Image) float64 {
+	bounds := a.Bounds()
+	var mse float64
+	var n int
+	for y := 0; y < bounds.Dy(); y++ {
+		for x := 0; x < bounds.Dx(); x++ {
+			r1, g1, b1, _ := a.At(x, y).RGBA()
+			r2, g2, b2, _ := b.At(x, y).RGBA()
+			for _, d := range []int{int(r1>>8) - int(r2>>8), int(g1>>8) - int(g2>>8), int(b1>>8) - int(b2>>8)} {
+				mse += float64(d * d)
+			}
+			n += 3
+		}
+	}
+	mse /= float64(n)
+	if mse == 0 {
+		return 99
+	}
+	return 10 * math.Log10(255*255/mse)
+}
+
+func encodeLossless(img image.Image) ([]byte, error) {
+	opts, err := encoder.NewLosslessEncoderOptions(encoder.PresetDefault, 0)
+	if err != nil {
+		return nil, err
+	}
+	var buf bytes.Buffer
+	if err := webp.Encode(&buf, img, opts); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// Encoding is the one part of this package whose behaviour comes from a third
+// party, and it is the part that decides how the artwork looks and how much it
+// costs. Pinning the version in go.mod is not enough: a reviewer bumping it
+// should be forced to look at the numbers, so this test fails when the encoder
+// degrades or when the pipeline stops producing lossy WebP.
+//
+// Baselines measured with kolesa-team/go-webp v2.0.3 on test_assets/yuu.jpg:
+// 10,370 bytes at 38.9 dB (lossless would be 86,658 bytes).
+func TestEncodeQualityRegression(t *testing.T) {
+	const (
+		minPSNR   = 36.0
+		minSize   = 7_000
+		maxSize   = 14_000
+		reference = 85
+	)
+
+	data, err := os.ReadFile(filepath.Join("..", "test_assets", "yuu.jpg"))
+	if err != nil {
+		t.Fatalf("read test asset: %v", err)
+	}
+	src, err := imaging.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatalf("decode test asset: %v", err)
+	}
+
+	// The image the encoder is supposed to reproduce: already scaled, so only
+	// the lossy step is measured.
+	ref := imaging.Fill(src, ImageSizeMedium.Width(), ImageSizeMedium.Width(), imaging.Center, imaging.Lanczos)
+
+	out, err := encodeWebP(ref, reference)
+	if err != nil {
+		t.Fatalf("encodeWebP: %v", err)
+	}
+	decoded, err := webp.Decode(bytes.NewReader(out), nil)
+	if err != nil {
+		t.Fatalf("encoded image is not decodable: %v", err)
+	}
+	if got := psnr(ref, decoded); got < minPSNR {
+		t.Errorf("quality dropped to %.1f dB, want at least %.1f dB", got, minPSNR)
+	}
+	if len(out) < minSize || len(out) > maxSize {
+		t.Errorf("encoded %d bytes, want between %d and %d - did the quality or the codec change?", len(out), minSize, maxSize)
+	}
+
+	// Lossless output would triple the cache and download size.
+	lossless, err := encodeLossless(ref)
+	if err != nil {
+		t.Fatalf("encodeLossless: %v", err)
+	}
+	if len(out)*3 > len(lossless) {
+		t.Errorf("lossy output (%d bytes) is not meaningfully smaller than lossless (%d bytes), is it still lossy?", len(out), len(lossless))
+	}
+
+	// The pipeline as a whole, so a changed quality, an extra resampling step or
+	// a different size handling shows up here as well.
+	whole, err := compressImage(ImageSizeMedium, bytes.NewReader(data))
+	if err != nil {
+		t.Fatalf("compressImage: %v", err)
+	}
+	pipe := new(bytes.Buffer)
+	pipe.ReadFrom(whole)
+	if pipe.Len() < minSize || pipe.Len() > maxSize {
+		t.Errorf("compressImage produced %d bytes, want between %d and %d", pipe.Len(), minSize, maxSize)
 	}
 }
