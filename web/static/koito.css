@@ -281,6 +281,18 @@ code {
 .btn.disabled { opacity: .4; cursor: default; }
 
 .pager { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.pager-nav { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.pager-jump { display: flex; align-items: center; gap: .45rem; font-size: .85rem; color: var(--fg-2); }
+.pager-jump label { flex-direction: row; align-items: center; gap: .45rem; color: var(--fg-2); }
+.pager-jump input[type=number] {
+  width: 5rem;
+  padding: .4rem .5rem;
+  border-radius: 8px;
+  border: 1px solid var(--bg-3);
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+}
 .pager-info { color: var(--fg-3); font-size: .85rem; }
 
 /* ---------------------------------------------------------------------------

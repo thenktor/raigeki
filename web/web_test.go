@@ -627,6 +627,23 @@ func TestRewindListenPagination(t *testing.T) {
 		t.Error("page 2 does not show the pager")
 	}
 
+	// first/last buttons and the jump-to-page field
+	for _, want := range []string{"« First", "Last »", `type="number" name="page"`, `name="year" value="2005"`} {
+		if !strings.Contains(first, want) {
+			t.Errorf("pager is missing %q", want)
+		}
+	}
+	if !strings.Contains(first, `href="/rewind?page=2&amp;year=2005"`) {
+		t.Error("last-page link is missing on page 1")
+	}
+	// on the last page first/previous are offered and next/last are disabled
+	if !strings.Contains(second, `href="/rewind?year=2005"`) {
+		t.Error("first-page link is missing on page 2")
+	}
+	if !strings.Contains(second, `<span class="btn disabled">Last »</span>`) {
+		t.Error("last page still offers a next/last link")
+	}
+
 	// HTMX only gets the page body
 	fragment := get(t, h, "/rewind?year=2005&page=2", map[string]string{"HX-Request": "true"}).Body.String()
 	if strings.Contains(fragment, "<html") || !strings.Contains(fragment, "Page 2 of 2") {

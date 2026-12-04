@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -173,8 +174,20 @@ type pager struct {
 	Page       int
 	TotalPages int
 	Total      int64
+	FirstURL   string
 	PrevURL    string
 	NextURL    string
+	LastURL    string
+
+	// Path and Params describe the current view without the page parameter, so
+	// a plain GET form can jump to a page without any JavaScript.
+	Path   string
+	Params []pagerParam
+}
+
+type pagerParam struct {
+	Key   string
+	Value string
 }
 
 func newPager(r *http.Request, page, limit int, total int64) *pager {
@@ -182,13 +195,28 @@ func newPager(r *http.Request, page, limit int, total int64) *pager {
 	if totalPages < 1 {
 		totalPages = 1
 	}
-	p := &pager{Page: page, TotalPages: totalPages, Total: total}
+	p := &pager{
+		Page:       page,
+		TotalPages: totalPages,
+		Total:      total,
+		Path:       r.URL.Path,
+	}
+
+	for key, values := range r.URL.Query() {
+		if key == "page" || len(values) == 0 || values[0] == "" {
+			continue
+		}
+		p.Params = append(p.Params, pagerParam{Key: key, Value: values[0]})
+	}
+	sort.Slice(p.Params, func(i, j int) bool { return p.Params[i].Key < p.Params[j].Key })
 
 	if page > 1 {
+		p.FirstURL = urlWith(r, "page", "")
 		p.PrevURL = urlWith(r, "page", itoa(int32(page-1)))
 	}
 	if page < totalPages {
 		p.NextURL = urlWith(r, "page", itoa(int32(page+1)))
+		p.LastURL = urlWith(r, "page", itoa(int32(totalPages)))
 	}
 	return p
 }
