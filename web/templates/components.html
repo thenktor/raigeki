@@ -63,10 +63,24 @@
 
 {{define "pager"}}
 {{if gt .TotalPages 1}}
-<nav class="pager">
-  {{if .PrevURL}}<a class="btn" href="{{.PrevURL}}" hx-get="{{.PrevURL}}" hx-target="#content" hx-push-url="true">← Previous</a>{{else}}<span class="btn disabled">← Previous</span>{{end}}
+<nav class="pager" aria-label="Pagination">
+  <div class="pager-nav">
+    {{if .FirstURL}}<a class="btn" href="{{.FirstURL}}" hx-get="{{.FirstURL}}" hx-target="#content" hx-push-url="true" title="First page">« First</a>{{else}}<span class="btn disabled">« First</span>{{end}}
+    {{if .PrevURL}}<a class="btn" href="{{.PrevURL}}" hx-get="{{.PrevURL}}" hx-target="#content" hx-push-url="true">← Previous</a>{{else}}<span class="btn disabled">← Previous</span>{{end}}
+    {{if .NextURL}}<a class="btn" href="{{.NextURL}}" hx-get="{{.NextURL}}" hx-target="#content" hx-push-url="true">Next →</a>{{else}}<span class="btn disabled">Next →</span>{{end}}
+    {{if .LastURL}}<a class="btn" href="{{.LastURL}}" hx-get="{{.LastURL}}" hx-target="#content" hx-push-url="true" title="Last page">Last »</a>{{else}}<span class="btn disabled">Last »</span>{{end}}
+  </div>
+
+  <form class="pager-jump" method="get" action="{{.Path}}" hx-get="{{.Path}}" hx-target="#content" hx-push-url="true">
+    {{range .Params}}<input type="hidden" name="{{.Key}}" value="{{.Value}}">{{end}}
+    <label>
+      <span>Page</span>
+      <input type="number" name="page" value="{{.Page}}" min="1" max="{{.TotalPages}}" inputmode="numeric" required>
+    </label>
+    <button class="btn" type="submit">Go</button>
+  </form>
+
   <span class="pager-info">Page {{.Page}} of {{.TotalPages}} · {{num .Total}} total</span>
-  {{if .NextURL}}<a class="btn" href="{{.NextURL}}" hx-get="{{.NextURL}}" hx-target="#content" hx-push-url="true">Next →</a>{{else}}<span class="btn disabled">Next →</span>{{end}}
 </nav>
 {{end}}
 {{end}}
