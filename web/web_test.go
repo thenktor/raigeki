@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -714,5 +715,20 @@ func TestSettingsDoesNotPromiseSingleReveal(t *testing.T) {
 	}
 	if !strings.Contains(body, "New API key created") && !strings.Contains(body, "API keys") {
 		t.Error("settings page is missing the API key section")
+	}
+}
+
+// Listen rows show the date and the time of day (24h) on the right.
+func TestListenRowsShowTime(t *testing.T) {
+	h := handlerFor(t)
+
+	body := get(t, h, "/listens?period=all_time", nil).Body.String()
+	clock := regexp.MustCompile(`<span class="listen-clock">([01]\d|2[0-3]):[0-5]\d</span>`)
+	if !clock.MatchString(body) {
+		t.Error("listen rows do not show a 24h time")
+	}
+	date := regexp.MustCompile(`<span class="listen-date">[A-Z][a-z]{2} \d{1,2}, \d{4}</span>`)
+	if !date.MatchString(body) {
+		t.Error("listen rows do not show the date")
 	}
 }
