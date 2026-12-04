@@ -351,4 +351,11 @@ func RunImporter(l *zerolog.Logger, store db.DB, mbzc mbz.MusicBrainzCaller) {
 			l.Warn().Msgf("Importer: File %s not recognized as a valid import file; make sure it is valid and named correctly", file.Name())
 		}
 	}
+
+	// Importers skip the per-listen duration lookup to save one MusicBrainz
+	// request per track; fill the gaps afterwards in a single pass.
+	l.Info().Msg("Importer: Filling in missing track durations")
+	if err := catalog.BackfillTrackDurationsFromMusicBrainz(logger.NewContext(l), store, mbzc); err != nil {
+		l.Err(err).Msg("Importer: Failed to backfill track durations")
+	}
 }

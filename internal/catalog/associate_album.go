@@ -26,10 +26,11 @@ type AssociateAlbumOpts struct {
 	SkipCacheImage    bool
 }
 
-func AssociateAlbum(ctx context.Context, d db.AlbumStore, opts AssociateAlbumOpts) (*models.Album, error) {
+// AssociateAlbum returns the matched album and whether it had to be created.
+func AssociateAlbum(ctx context.Context, d db.AlbumStore, opts AssociateAlbumOpts) (*models.Album, bool, error) {
 	l := logger.FromContext(ctx)
 	if opts.TrackName == "" {
-		return nil, errors.New("AssociateAlbum: required parameter TrackName missing")
+		return nil, false, errors.New("AssociateAlbum: required parameter TrackName missing")
 	}
 	releaseTitle := opts.ReleaseName
 	if releaseTitle == "" {
@@ -44,7 +45,7 @@ func AssociateAlbum(ctx context.Context, d db.AlbumStore, opts AssociateAlbumOpt
 	}
 }
 
-func matchAlbumByMbzReleaseID(ctx context.Context, d db.AlbumStore, opts AssociateAlbumOpts) (*models.Album, error) {
+func matchAlbumByMbzReleaseID(ctx context.Context, d db.AlbumStore, opts AssociateAlbumOpts) (*models.Album, bool, error) {
 	l := logger.FromContext(ctx)
 	a, err := d.GetAlbum(ctx, db.GetAlbumOpts{MusicBrainzID: opts.ReleaseMbzID})
 	if err == nil {
@@ -55,20 +56,20 @@ func matchAlbumByMbzReleaseID(ctx context.Context, d db.AlbumStore, opts Associa
 			Title:          a.Title,
 			VariousArtists: a.VariousArtists,
 			Image:          a.Image,
-		}, nil
+		}, false, nil
 	} else if !errors.Is(err, db.ErrNotFound) {
-		return nil, fmt.Errorf("matchAlbumByMbzReleaseID: %w", err)
+		return nil, false, fmt.Errorf("matchAlbumByMbzReleaseID: %w", err)
 	} else {
 		l.Debug().Msgf("Album '%s' could not be found by MusicBrainz Release ID", opts.ReleaseName)
-		rg, err := createOrUpdateAlbumWithMbzReleaseID(ctx, d, opts)
+		rg, created, err := createOrUpdateAlbumWithMbzReleaseID(ctx, d, opts)
 		if err != nil {
 			return matchAlbumByTitle(ctx, d, opts)
 		}
-		return rg, nil
+		return rg, created, nil
 	}
 }
 
-func createOrUpdateAlbumWithMbzReleaseID(ctx context.Context, d db.AlbumStore, opts AssociateAlbumOpts) (*models.Album, error) {
+func createOrUpdateAlbumWithMbzReleaseID(ctx context.Context, d db.AlbumStore, opts AssociateAlbumOpts) (*models.Album, bool, error) {
 	l := logger.FromContext(ctx)
 
 	release, err := opts.Mbzc.GetRelease(ctx, opts.ReleaseMbzID)
@@ -78,6 +79,7 @@ func createOrUpdateAlbumWithMbzReleaseID(ctx context.Context, d db.AlbumStore, o
 	}
 
 	var album *models.Album
+	created := false
 	titles := []string{release.Title, opts.ReleaseName}
 	utils.Unique(&titles)
 
@@ -91,7 +93,7 @@ func createOrUpdateAlbumWithMbzReleaseID(ctx context.Context, d db.AlbumStore, o
 		})
 		if err != nil {
 			l.Err(err).Msg("createOrUpdateAlbumWithMbzReleaseID: failed to update album with MusicBrainz Release ID")
-			return nil, fmt.Errorf("createOrUpdateAlbumWithMbzReleaseID: %w", err)
+			return nil, false, fmt.Errorf("createOrUpdateAlbumWithMbzReleaseID: %w", err)
 		}
 		l.Debug().Msgf("Updated album '%s' with MusicBrainz Release ID", album.Title)
 
@@ -109,7 +111,7 @@ func createOrUpdateAlbumWithMbzReleaseID(ctx context.Context, d db.AlbumStore, o
 		}
 	} else if !errors.Is(err, db.ErrNotFound) {
 		l.Err(err).Msg("createOrUpdateAlbumWithMbzReleaseID: error while searching for album by MusicBrainz Release ID")
-		return nil, fmt.Errorf("createOrUpdateAlbumWithMbzReleaseID: %w", err)
+		return nil, false, fmt.Errorf("createOrUpdateAlbumWithMbzReleaseID: %w", err)
 	} else {
 		l.Debug().Msgf("Album %s could not be found. Creating...", release.Title)
 
@@ -153,7 +155,7 @@ func createOrUpdateAlbumWithMbzReleaseID(ctx context.Context, d db.AlbumStore, o
 			ImageSrc:       imgUrl,
 		})
 		if err != nil {
-			return nil, fmt.Errorf("createOrUpdateAlbumWithMbzReleaseID: %w", err)
+			return nil, false, fmt.Errorf("createOrUpdateAlbumWithMbzReleaseID: %w", err)
 		}
 
 		if opts.ReleaseGroupMbzID != uuid.Nil {
@@ -170,6 +172,7 @@ func createOrUpdateAlbumWithMbzReleaseID(ctx context.Context, d db.AlbumStore, o
 		}
 
 		l.Info().Msgf("Created album '%s' with MusicBrainz Release ID", album.Title)
+		created = true
 	}
 
 	return &models.Album{
@@ -177,10 +180,10 @@ func createOrUpdateAlbumWithMbzReleaseID(ctx context.Context, d db.AlbumStore, o
 		MbzID:          &opts.ReleaseMbzID,
 		Title:          album.Title,
 		VariousArtists: album.VariousArtists,
-	}, nil
+	}, created, nil
 }
 
-func matchAlbumByTitle(ctx context.Context, d db.AlbumStore, opts AssociateAlbumOpts) (*models.Album, error) {
+func matchAlbumByTitle(ctx context.Context, d db.AlbumStore, opts AssociateAlbumOpts) (*models.Album, bool, error) {
 	l := logger.FromContext(ctx)
 
 	var releaseName string
@@ -190,6 +193,7 @@ func matchAlbumByTitle(ctx context.Context, d db.AlbumStore, opts AssociateAlbum
 		releaseName = opts.TrackName
 	}
 
+	created := false
 	a, err := d.GetAlbum(ctx, db.GetAlbumOpts{
 		Title:    releaseName,
 		ArtistID: opts.Artists[0].ID,
@@ -207,7 +211,7 @@ func matchAlbumByTitle(ctx context.Context, d db.AlbumStore, opts AssociateAlbum
 			}
 		}
 	} else if !errors.Is(err, db.ErrNotFound) {
-		return nil, fmt.Errorf("matchAlbumByTitle: %w", err)
+		return nil, false, fmt.Errorf("matchAlbumByTitle: %w", err)
 	} else {
 		var imgid uuid.UUID
 		imgUrl, err := images.GetAlbumImage(ctx, images.AlbumImageOpts{
@@ -237,13 +241,14 @@ func matchAlbumByTitle(ctx context.Context, d db.AlbumStore, opts AssociateAlbum
 			ImageSrc:      imgUrl,
 		})
 		if err != nil {
-			return nil, fmt.Errorf("matchAlbumByTitle: %w", err)
+			return nil, false, fmt.Errorf("matchAlbumByTitle: %w", err)
 		}
 		l.Info().Msgf("Created album '%s' with artist and title", a.Title)
+		created = true
 	}
 
 	return &models.Album{
 		ID:    a.ID,
 		Title: a.Title,
-	}, nil
+	}, created, nil
 }

@@ -4,9 +4,12 @@ package mbz
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/gabehf/koito/internal/cfg"
 	"github.com/gabehf/koito/internal/logger"
@@ -46,6 +49,35 @@ func (c *MusicBrainzClient) Shutdown() {
 	c.requestQueue.Shutdown()
 }
 
+// statusError is returned for non-2xx responses so callers can decide whether
+// a request is worth retrying.
+type statusError struct {
+	code       int
+	status     string
+	retryAfter time.Duration
+}
+
+func (e *statusError) Error() string {
+	return fmt.Sprintf("received non-ok status from MusicBrainz: %s", e.status)
+}
+
+// retryable reports whether MusicBrainz asked us to come back later (it
+// answers 503 with a Retry-After when it is under load).
+func (e *statusError) retryable() bool {
+	switch e.code {
+	case http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		return true
+	default:
+		return false
+	}
+}
+
+const (
+	maxAttempts    = 3
+	retryBaseDelay = 500 * time.Millisecond
+	retryMaxDelay  = 5 * time.Second
+)
+
 func (c *MusicBrainzClient) getEntity(ctx context.Context, fmtStr string, id uuid.UUID, result any) error {
 	l := logger.FromContext(ctx)
 	url := fmt.Sprintf(fmtStr, c.url, id.String())
@@ -54,11 +86,33 @@ func (c *MusicBrainzClient) getEntity(ctx context.Context, fmtStr string, id uui
 		l.Err(err).Msg("Failed to build MusicBrainz request")
 		return fmt.Errorf("getEntity: %w", err)
 	}
-	l.Debug().Msg("Adding MusicBrainz request to queue")
-	body, err := c.queue(ctx, req)
-	if err != nil {
-		l.Err(err).Msg("MusicBrainz request failed")
-		return fmt.Errorf("getEntity: %w", err)
+
+	var body []byte
+	for attempt := 1; ; attempt++ {
+		l.Debug().Msg("Adding MusicBrainz request to queue")
+		body, err = c.queue(ctx, req)
+		if err == nil {
+			break
+		}
+		var statusErr *statusError
+		if !errors.As(err, &statusErr) || !statusErr.retryable() || attempt >= maxAttempts {
+			l.Err(err).Msg("MusicBrainz request failed")
+			return fmt.Errorf("getEntity: %w", err)
+		}
+
+		delay := statusErr.retryAfter
+		if delay <= 0 {
+			delay = retryBaseDelay * time.Duration(attempt)
+		}
+		delay = min(delay, retryMaxDelay)
+		l.Warn().Str("status", statusErr.status).Int("attempt", attempt).
+			Dur("retry_in", delay).Msg("MusicBrainz is busy, retrying")
+
+		select {
+		case <-time.After(delay):
+		case <-ctx.Done():
+			return fmt.Errorf("getEntity: %w", ctx.Err())
+		}
 	}
 
 	err = json.Unmarshal(body, result)
@@ -81,11 +135,17 @@ func (c *MusicBrainzClient) queue(ctx context.Context, req *http.Request) ([]byt
 			l.Err(err).Str("url", req.RequestURI).Msg("Failed to contact MusicBrainz")
 			done <- queue.RequestResult{Err: err}
 			return
-		} else if resp.StatusCode >= 300 || resp.StatusCode < 200 {
-			err = fmt.Errorf("received non-ok status from MusicBrainz: %s", resp.Status)
-			done <- queue.RequestResult{Body: nil, Err: err}
 		}
 		defer resp.Body.Close()
+
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			done <- queue.RequestResult{Err: &statusError{
+				code:       resp.StatusCode,
+				status:     resp.Status,
+				retryAfter: parseRetryAfter(resp.Header.Get("Retry-After")),
+			}}
+			return
+		}
 
 		body, err := io.ReadAll(resp.Body)
 		done <- queue.RequestResult{Body: body, Err: err}
@@ -93,4 +153,24 @@ func (c *MusicBrainzClient) queue(ctx context.Context, req *http.Request) ([]byt
 
 	result := <-resultChan
 	return result.Body, result.Err
+}
+
+// parseRetryAfter understands both forms of the header: delta seconds and a
+// HTTP date. It returns 0 when the header is missing or unparsable.
+func parseRetryAfter(value string) time.Duration {
+	if value == "" {
+		return 0
+	}
+	if seconds, err := strconv.Atoi(value); err == nil {
+		if seconds < 0 {
+			return 0
+		}
+		return time.Duration(seconds) * time.Second
+	}
+	if when, err := http.ParseTime(value); err == nil {
+		if d := time.Until(when); d > 0 {
+			return d
+		}
+	}
+	return 0
 }

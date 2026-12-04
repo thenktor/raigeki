@@ -15,6 +15,10 @@ type MbzMockCaller struct {
 	ReleaseGroups map[uuid.UUID]*MusicBrainzReleaseGroup
 	Releases      map[uuid.UUID]*MusicBrainzRelease
 	Tracks        map[uuid.UUID]*MusicBrainzTrack
+
+	// TrackCalls counts GetTrack invocations so tests can assert that lookups
+	// are skipped.
+	TrackCalls int
 }
 
 func (m *MbzMockCaller) GetReleaseGroup(ctx context.Context, id uuid.UUID) (*MusicBrainzReleaseGroup, error) {
@@ -49,6 +53,7 @@ func (m *MbzMockCaller) GetReleaseTitles(ctx context.Context, RGID uuid.UUID) ([
 }
 
 func (m *MbzMockCaller) GetTrack(ctx context.Context, id uuid.UUID) (*MusicBrainzTrack, error) {
+	m.TrackCalls++
 	track, exists := m.Tracks[id]
 	if !exists {
 		return nil, fmt.Errorf("track with ID %s not found", id)

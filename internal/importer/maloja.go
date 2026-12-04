@@ -71,15 +71,16 @@ func ImportMalojaFile(ctx context.Context, store importStore, mbzc mbz.MusicBrai
 			continue
 		}
 		opts := catalog.SubmitListenOpts{
-			MbzCaller:      mbzc,
-			Artist:         item.Track.Artists[0],
-			ArtistNames:    artists,
-			TrackTitle:     item.Track.Title,
-			ReleaseTitle:   item.Track.Album.Title,
-			Time:           ts.Local(),
-			Client:         "maloja",
-			UserID:         1,
-			SkipCacheImage: !cfg.FetchImagesDuringImport(),
+			MbzCaller:          mbzc,
+			Artist:             item.Track.Artists[0],
+			ArtistNames:        artists,
+			TrackTitle:         item.Track.Title,
+			ReleaseTitle:       item.Track.Album.Title,
+			Time:               ts.Local(),
+			Client:             "maloja",
+			UserID:             1,
+			SkipCacheImage:     !cfg.FetchImagesDuringImport(),
+			SkipDurationLookup: true,
 		}
 		err = catalog.SubmitListen(ctx, store, opts)
 		if err != nil {
