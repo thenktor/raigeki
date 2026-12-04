@@ -1,0 +1,18 @@
+{{define "listens"}}{{template "top" .}}{{template "listensBody" .}}{{template "bottom" .}}{{end}}
+
+{{define "listensBody"}}
+<div class="page">
+  <header class="page-head">
+    <h1>Listens</h1>
+    {{if .Filter}}<p class="muted">Filtered by {{.Filter}}</p>{{end}}
+  </header>
+
+  {{template "periods" .Periods}}
+
+  <section class="card">
+    {{if .Rows}}{{template "listenRows" .Rows}}{{else}}<p class="empty">No listens in this period</p>{{end}}
+  </section>
+
+  {{if .Pager}}{{template "pager" .Pager}}{{end}}
+</div>
+{{end}}

@@ -1,11 +1,7 @@
 package engine
 
 import (
-	"mime"
 	"net/http"
-	"os"
-	"path/filepath"
-	"strings"
 	"sync/atomic"
 	"time"
 
@@ -14,6 +10,7 @@ import (
 	"github.com/gabehf/koito/internal/cfg"
 	"github.com/gabehf/koito/internal/db"
 	mbz "github.com/gabehf/koito/internal/mbz"
+	"github.com/gabehf/koito/web"
 	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
@@ -147,65 +144,6 @@ func bindRoutes(
 			Get("/validate-token", handlers.LbzValidateTokenHandler())
 	})
 
-	// serve react client
-	workDir, _ := os.Getwd()
-	filesDir := http.Dir(filepath.Join(workDir, "client/build/client"))
-	fileServer(r, "/", filesDir)
-
-	// serve client public files
-	filesDir = http.Dir(filepath.Join(workDir, "client/public"))
-	publicServer(r, "/public", filesDir)
-}
-
-func fileServer(r chi.Router, path string, root http.FileSystem) {
-	if strings.ContainsAny(path, "{}*") {
-		panic("FileServer does not permit any URL parameters.")
-	}
-
-	fs := http.FileServer(root)
-
-	r.Get(path+"*", func(w http.ResponseWriter, r *http.Request) {
-		filePath := filepath.Join("client/build/client", strings.TrimPrefix(r.URL.Path, path))
-
-		if _, err := os.Stat(filePath); os.IsNotExist(err) {
-			w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
-			http.ServeFile(w, r, filepath.Join("client/build/client", "index.html"))
-			return
-		}
-
-		ext := strings.ToLower(filepath.Ext(filePath))
-		switch ext {
-		case ".js", ".css", ".woff", ".woff2", ".ttf", ".eot",
-			".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico":
-			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-		default:
-			w.Header().Set("Cache-Control", "no-cache")
-		}
-
-		// Serve pre-compressed file if the client accepts gzip and it exists
-		if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
-			gzPath := filePath + ".gz"
-			if _, err := os.Stat(gzPath); err == nil {
-				w.Header().Set("Content-Encoding", "gzip")
-				w.Header().Set("Vary", "Accept-Encoding")
-				// Set the correct Content-Type for the original file, not .gz
-				w.Header().Set("Content-Type", mime.TypeByExtension(ext))
-				http.ServeFile(w, r, gzPath)
-				return
-			}
-		}
-
-		fs.ServeHTTP(w, r)
-	})
-}
-
-func publicServer(r chi.Router, path string, root http.FileSystem) {
-	if strings.ContainsAny(path, "{}*") {
-		panic("FileServer does not permit any URL parameters.")
-	}
-	fs := http.FileServer(root)
-	r.Get(path+"*", func(w http.ResponseWriter, r *http.Request) {
-		r.URL.Path = strings.TrimPrefix(r.URL.Path, path)
-		fs.ServeHTTP(w, r)
-	})
+	// serve the server-rendered UI
+	r.Mount("/", web.New(db))
 }

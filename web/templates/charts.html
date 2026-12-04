@@ -1,0 +1,23 @@
+{{define "charts"}}{{template "top" .}}{{template "chartsBody" .}}{{template "bottom" .}}{{end}}
+
+{{define "chartsBody"}}
+<div class="page">
+  <header class="page-head">
+    <h1>{{.Label}}</h1>
+  </header>
+
+  {{template "periods" .Periods}}
+
+  <section class="card">
+    {{if .Items}}
+    <ol class="items">
+      {{range .Items}}{{template "itemRow" .}}{{end}}
+    </ol>
+    {{else}}
+    <p class="empty">Nothing listened in this period</p>
+    {{end}}
+  </section>
+
+  {{if .Pager}}{{template "pager" .Pager}}{{end}}
+</div>
+{{end}}

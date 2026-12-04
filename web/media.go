@@ -1,0 +1,201 @@
+package web
+
+import (
+	"net/http"
+
+	"github.com/gabehf/koito/internal/db"
+	"github.com/gabehf/koito/internal/logger"
+	"github.com/gabehf/koito/internal/models"
+)
+
+type mediaLink struct {
+	Name string
+	URL  string
+}
+
+type metaPair struct {
+	Label string
+	Value string
+}
+
+type mediaPage struct {
+	base
+	Kind         string
+	ID           int32
+	Title        string
+	Subtitle     string
+	Image        string
+	ListenCount  int64
+	TimeListened int64
+	FirstListen  int64
+	AllTimeRank  int64
+	Aliases      []models.Alias
+	Links        []mediaLink
+	Meta         []metaPair
+	TopAlbums    *itemList
+	TopTracks    *itemList
+	LastPlayed   *listenList
+
+	// album/track specific
+	AlbumID    int32
+	AlbumTitle string
+}
+
+func (s *Server) artistPage(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	l := logger.FromContext(ctx)
+	loc := tz(r)
+
+	id, ok := idParam(r, "id")
+	if !ok {
+		s.errorPage(w, r, http.StatusBadRequest, "Invalid artist id")
+		return
+	}
+	artist, err := s.store.GetArtist(ctx, db.GetArtistOpts{ID: id})
+	if err != nil || artist == nil {
+		l.Err(err).Msg("web: get artist")
+		s.errorPage(w, r, http.StatusNotFound, "Artist not found")
+		return
+	}
+
+	page := mediaPage{
+		base:         s.newBase(r, artist.Name+" - Koito", "home"),
+		Kind:         "artist",
+		ID:           artist.ID,
+		Title:        artist.Name,
+		Image:        imageURL(artist.Image),
+		ListenCount:  artist.ListenCount,
+		TimeListened: artist.TimeListened,
+		FirstListen:  artist.FirstListen,
+		AllTimeRank:  artist.AllTimeRank,
+	}
+	if al, err := s.store.GetAllArtistAliases(ctx, id); err == nil {
+		page.Aliases = al
+	}
+	if artist.MbzID != nil {
+		page.Meta = append(page.Meta, metaPair{"MusicBrainz", artist.MbzID.String()})
+	}
+
+	tf := db.Timeframe{Period: db.PeriodAllTime, Timezone: loc}
+	page.TopAlbums = newItemList("artist-albums", "Top albums", "")
+	if res, err := s.store.GetTopAlbumsPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: 10, Timeframe: tf, ArtistID: int(id)}); err == nil {
+		page.TopAlbums.Items = albumRows(res.Items)
+	}
+	page.TopAlbums.finish()
+	page.TopTracks = newItemList("artist-tracks", "Top tracks", "")
+	if res, err := s.store.GetTopTracksPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: 10, Timeframe: tf, ArtistID: int(id)}); err == nil {
+		page.TopTracks.Items = trackRows(res.Items)
+	}
+	page.TopTracks.finish()
+	page.LastPlayed = s.lastPlayed(ctx, loc, db.GetItemsOpts{Page: 1, Limit: 10, Timeframe: tf, ArtistID: int(id)})
+
+	s.render(w, "media", page)
+}
+
+func (s *Server) albumPage(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	l := logger.FromContext(ctx)
+	loc := tz(r)
+
+	id, ok := idParam(r, "id")
+	if !ok {
+		s.errorPage(w, r, http.StatusBadRequest, "Invalid album id")
+		return
+	}
+	album, err := s.store.GetAlbum(ctx, db.GetAlbumOpts{ID: id})
+	if err != nil || album == nil {
+		l.Err(err).Msg("web: get album")
+		s.errorPage(w, r, http.StatusNotFound, "Album not found")
+		return
+	}
+
+	page := mediaPage{
+		base:         s.newBase(r, album.Title+" - Koito", "home"),
+		Kind:         "album",
+		ID:           album.ID,
+		Title:        album.Title,
+		Subtitle:     artistNames(album.Artists),
+		Image:        imageURL(album.Image),
+		ListenCount:  album.ListenCount,
+		TimeListened: album.TimeListened,
+		FirstListen:  album.FirstListen,
+		AllTimeRank:  album.AllTimeRank,
+	}
+	for _, a := range album.Artists {
+		page.Links = append(page.Links, mediaLink{Name: a.Name, URL: "/artist/" + itoa(a.ID)})
+	}
+	if album.MbzID != nil {
+		page.Meta = append(page.Meta, metaPair{"MusicBrainz", album.MbzID.String()})
+	}
+	if album.VariousArtists {
+		page.Meta = append(page.Meta, metaPair{"Various artists", "Yes"})
+	}
+	if al, err := s.store.GetAllAlbumAliases(ctx, id); err == nil {
+		page.Aliases = al
+	}
+
+	tf := db.Timeframe{Period: db.PeriodAllTime, Timezone: loc}
+	page.TopTracks = newItemList("album-tracks", "Tracks", "")
+	if res, err := s.store.GetTopTracksPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: 25, Timeframe: tf, AlbumID: int(id)}); err == nil {
+		page.TopTracks.Items = trackRows(res.Items)
+	}
+	page.TopTracks.finish()
+	page.LastPlayed = s.lastPlayed(ctx, loc, db.GetItemsOpts{Page: 1, Limit: 10, Timeframe: tf, AlbumID: int(id)})
+
+	s.render(w, "media", page)
+}
+
+func (s *Server) trackPage(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	l := logger.FromContext(ctx)
+	loc := tz(r)
+
+	id, ok := idParam(r, "id")
+	if !ok {
+		s.errorPage(w, r, http.StatusBadRequest, "Invalid track id")
+		return
+	}
+	track, err := s.store.GetTrack(ctx, db.GetTrackOpts{ID: id})
+	if err != nil || track == nil {
+		l.Err(err).Msg("web: get track")
+		s.errorPage(w, r, http.StatusNotFound, "Track not found")
+		return
+	}
+
+	page := mediaPage{
+		base:         s.newBase(r, track.Title+" - Koito", "home"),
+		Kind:         "track",
+		ID:           track.ID,
+		Title:        track.Title,
+		Subtitle:     artistNames(track.Artists),
+		Image:        imageURL(track.Image),
+		ListenCount:  track.ListenCount,
+		TimeListened: track.TimeListened,
+		FirstListen:  track.FirstListen,
+		AllTimeRank:  track.AllTimeRank,
+		AlbumID:      track.AlbumID,
+	}
+	for _, a := range track.Artists {
+		page.Links = append(page.Links, mediaLink{Name: a.Name, URL: "/artist/" + itoa(a.ID)})
+	}
+	if track.MbzID != nil {
+		page.Meta = append(page.Meta, metaPair{"MusicBrainz", track.MbzID.String()})
+	}
+	if track.Duration > 0 {
+		page.Meta = append(page.Meta, metaPair{"Duration", fmtDuration(int64(track.Duration))})
+	}
+	if al, err := s.store.GetAllTrackAliases(ctx, id); err == nil {
+		page.Aliases = al
+	}
+	if track.AlbumID > 0 {
+		if album, err := s.store.GetAlbum(ctx, db.GetAlbumOpts{ID: track.AlbumID}); err == nil && album != nil {
+			page.AlbumTitle = album.Title
+			page.Links = append([]mediaLink{{Name: "Album: " + album.Title, URL: "/album/" + itoa(album.ID)}}, page.Links...)
+		}
+	}
+
+	tf := db.Timeframe{Period: db.PeriodAllTime, Timezone: loc}
+	page.LastPlayed = s.lastPlayed(ctx, loc, db.GetItemsOpts{Page: 1, Limit: 20, Timeframe: tf, TrackID: int(id)})
+
+	s.render(w, "media", page)
+}

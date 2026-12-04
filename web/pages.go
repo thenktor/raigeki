@@ -1,0 +1,358 @@
+package web
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	"github.com/gabehf/koito/internal/db"
+	"github.com/gabehf/koito/internal/logger"
+	"github.com/gabehf/koito/internal/summary"
+	"github.com/go-chi/chi/v5"
+)
+
+// ---------------------------------------------------------------------------
+// shared view models
+// ---------------------------------------------------------------------------
+
+type statsView struct {
+	Listens         int64
+	TimeListened    int64
+	Tracks          int64
+	Albums          int64
+	Artists         int64
+	DaysActive      int
+	LongestStreak   int
+	AvgDailyPlays   float64
+	TracksPerArtist float64
+	AlbumsPerArtist float64
+}
+
+type activityBar struct {
+	Label string
+	Count int64
+	Width int
+}
+
+type activityView struct {
+	Bars  []activityBar
+	Max   int64
+	Total int64
+	Range string
+}
+
+type listenList struct {
+	ID    string
+	Title string
+	Rows  []listenRow
+	Empty string
+}
+
+// ---------------------------------------------------------------------------
+// home
+// ---------------------------------------------------------------------------
+
+type homePage struct {
+	base
+	FirstActivity int64
+	Stats         statsView
+	Activity      activityView
+	Period        string
+	Periods       []periodLink
+	Artists       *itemList
+	Albums        *itemList
+	Tracks        *itemList
+	LastPlayed    *listenList
+}
+
+func (s *Server) home(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	l := logger.FromContext(ctx)
+	loc := tz(r)
+	period := periodFromQuery(r)
+	tf := timeframe(r, period)
+	allTime := db.Timeframe{Period: db.PeriodAllTime, Timezone: loc}
+
+	var stats statsView
+	var err error
+	stats.Listens, err = s.store.CountListens(ctx, allTime)
+	if err != nil {
+		l.Err(err).Msg("web: home: count listens")
+	}
+	stats.Tracks, _ = s.store.CountTracks(ctx, allTime)
+	stats.Albums, _ = s.store.CountAlbums(ctx, allTime)
+	stats.Artists, _ = s.store.CountArtists(ctx, allTime)
+	stats.TimeListened, _ = s.store.CountTimeListened(ctx, allTime)
+	stats.DaysActive, _ = s.store.GetActiveDays(ctx, loc)
+	stats.LongestStreak, _ = s.store.GetLongestListenStreak(ctx, db.ListenActivityOpts{Timezone: loc})
+	if stats.DaysActive > 0 {
+		stats.AvgDailyPlays = float64(stats.Listens) / float64(stats.DaysActive)
+	}
+	if stats.Artists > 0 {
+		stats.TracksPerArtist = float64(stats.Tracks) / float64(stats.Artists)
+		stats.AlbumsPerArtist = float64(stats.Albums) / float64(stats.Artists)
+	}
+
+	first, _ := s.store.GetFirstListenUnix(ctx)
+
+	page := homePage{
+		base:          s.newBase(r, "Koito", "home"),
+		FirstActivity: first,
+		Stats:         stats,
+		Activity:      s.activity(ctx, loc, db.ListenActivityOpts{Step: db.StepDay, Range: 30, Timezone: loc}),
+		Period:        period,
+		Periods:       periodLinks(r, period),
+		Artists:       s.topArtists(ctx, tf, 5),
+		Albums:        s.topAlbums(ctx, tf, 5),
+		Tracks:        s.topTracks(ctx, tf, 5),
+		LastPlayed:    s.lastPlayed(ctx, loc, db.GetItemsOpts{Page: 1, Limit: 10, Timeframe: allTime}),
+	}
+	s.renderPage(w, r, "home", "homeBody", page)
+}
+
+func (s *Server) activity(ctx context.Context, loc *time.Location, opts db.ListenActivityOpts) activityView {
+	items, err := s.store.GetListenActivity(ctx, opts)
+	if err != nil {
+		return activityView{}
+	}
+	const days = 30
+	bars := make([]activityBar, 0, len(items))
+	var max, total int64
+	for _, it := range items {
+		if it.Listens > max {
+			max = it.Listens
+		}
+		total += it.Listens
+		bars = append(bars, activityBar{Label: it.Start.In(loc).Format("Jan 2"), Count: it.Listens})
+	}
+	for i := range bars {
+		bars[i].Width = barWidth(bars[i].Count, max)
+	}
+	return activityView{Bars: bars, Max: max, Total: total, Range: "Last 30 days"}
+}
+
+func (s *Server) topArtists(ctx context.Context, tf db.Timeframe, limit int) *itemList {
+	list := newItemList("top-artists", "Top artists", "/chart/top/artists?period="+string(tf.Period))
+	res, err := s.store.GetTopArtistsPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: limit, Timeframe: tf})
+	if err != nil {
+		return list.finish()
+	}
+	list.Items = artistRows(res.Items)
+	return list.finish()
+}
+
+func (s *Server) topAlbums(ctx context.Context, tf db.Timeframe, limit int) *itemList {
+	list := newItemList("top-albums", "Top albums", "/chart/top/albums?period="+string(tf.Period))
+	res, err := s.store.GetTopAlbumsPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: limit, Timeframe: tf})
+	if err != nil {
+		return list.finish()
+	}
+	list.Items = albumRows(res.Items)
+	return list.finish()
+}
+
+func (s *Server) topTracks(ctx context.Context, tf db.Timeframe, limit int) *itemList {
+	list := newItemList("top-tracks", "Top tracks", "/chart/top/tracks?period="+string(tf.Period))
+	res, err := s.store.GetTopTracksPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: limit, Timeframe: tf})
+	if err != nil {
+		return list.finish()
+	}
+	list.Items = trackRows(res.Items)
+	return list.finish()
+}
+
+func (s *Server) lastPlayed(ctx context.Context, loc *time.Location, opts db.GetItemsOpts) *listenList {
+	list := &listenList{ID: "last-played", Title: "Last played", Empty: "No listens yet"}
+	res, err := s.store.GetListensPaginated(ctx, opts)
+	if err != nil {
+		return list
+	}
+	list.Rows = listenRows(res.Items, loc)
+	return list
+}
+
+// ---------------------------------------------------------------------------
+// charts
+// ---------------------------------------------------------------------------
+
+type chartsPage struct {
+	base
+	Kind    string
+	Label   string
+	Period  string
+	Periods []periodLink
+	Items   []itemRow
+	Pager   *pager
+	Total   int64
+}
+
+var chartKinds = map[string]string{
+	"albums":  "Top albums",
+	"artists": "Top artists",
+	"tracks":  "Top tracks",
+}
+
+func (s *Server) chartsPage(w http.ResponseWriter, r *http.Request) {
+	kind := chi.URLParam(r, "kind")
+	label, ok := chartKinds[kind]
+	if !ok {
+		s.errorPage(w, r, http.StatusNotFound, "Unknown chart")
+		return
+	}
+	s.renderPage(w, r, "charts", "chartsBody", s.chartsData(r, kind, label))
+}
+
+func (s *Server) chartsData(r *http.Request, kind, label string) chartsPage {
+	ctx := r.Context()
+	period := periodFromQuery(r)
+	page := pageFromQuery(r)
+	tf := timeframe(r, period)
+
+	const limit = itemsPerPage
+	opts := db.GetItemsOpts{Page: page, Limit: limit, Timeframe: tf}
+
+	data := chartsPage{
+		base:    s.newBase(r, label+" - Koito", "charts"),
+		Kind:    kind,
+		Label:   label,
+		Period:  period,
+		Periods: periodLinks(r, period),
+	}
+
+	var total int64
+	switch kind {
+	case "albums":
+		res, err := s.store.GetTopAlbumsPaginated(ctx, opts)
+		if err == nil {
+			data.Items = albumRows(res.Items)
+			total = res.TotalCount
+		}
+	case "artists":
+		res, err := s.store.GetTopArtistsPaginated(ctx, opts)
+		if err == nil {
+			data.Items = artistRows(res.Items)
+			total = res.TotalCount
+		}
+	case "tracks":
+		res, err := s.store.GetTopTracksPaginated(ctx, opts)
+		if err == nil {
+			data.Items = trackRows(res.Items)
+			total = res.TotalCount
+		}
+	}
+	if data.Items != nil {
+		m := maxRankCount(data.Items)
+		for i := range data.Items {
+			data.Items[i].BarWidth = barWidth(data.Items[i].Count, m)
+		}
+	}
+	data.Total = total
+	data.Pager = newPager(r, page, limit, total)
+	return data
+}
+
+// ---------------------------------------------------------------------------
+// listens
+// ---------------------------------------------------------------------------
+
+type listensPage struct {
+	base
+	Period  string
+	Periods []periodLink
+	Rows    []listenRow
+	Pager   *pager
+	Filter  string
+}
+
+func (s *Server) listensPage(w http.ResponseWriter, r *http.Request) {
+	s.renderPage(w, r, "listens", "listensBody", s.listensData(r))
+}
+
+func (s *Server) listensData(r *http.Request) listensPage {
+	ctx := r.Context()
+	l := logger.FromContext(ctx)
+	loc := tz(r)
+	period := periodFromQuery(r)
+	page := pageFromQuery(r)
+	tf := timeframe(r, period)
+
+	opts := db.GetItemsOpts{Page: page, Limit: itemsPerPage * 2, Timeframe: tf}
+	data := listensPage{
+		base:    s.newBase(r, "Listens - Koito", "listens"),
+		Period:  period,
+		Periods: periodLinks(r, period),
+	}
+	if v := r.URL.Query().Get("artist_id"); v != "" {
+		opts.ArtistID = atoiSafe(v)
+		data.Filter = "Artist #" + v
+	}
+	if v := r.URL.Query().Get("album_id"); v != "" {
+		opts.AlbumID = atoiSafe(v)
+		data.Filter = "Album #" + v
+	}
+	if v := r.URL.Query().Get("track_id"); v != "" {
+		opts.TrackID = atoiSafe(v)
+		data.Filter = "Track #" + v
+	}
+
+	res, err := s.store.GetListensPaginated(ctx, opts)
+	if err != nil {
+		l.Err(err).Msg("web: listens")
+		return data
+	}
+	data.Rows = listenRows(res.Items, loc)
+	data.Pager = newPager(r, page, itemsPerPage*2, res.TotalCount)
+	return data
+}
+
+// ---------------------------------------------------------------------------
+// rewind
+// ---------------------------------------------------------------------------
+
+type rewindPage struct {
+	base
+	Year    int
+	Years   []int
+	Summary *summary.Summary
+	Artists *itemList
+	Albums  *itemList
+	Tracks  *itemList
+}
+
+func (s *Server) rewindPage(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	l := logger.FromContext(ctx)
+	loc := tz(r)
+
+	year := time.Now().In(loc).Year()
+	if v, err := atoi(r.URL.Query().Get("year")); err == nil && v > 1970 {
+		year = v
+	}
+
+	tf := db.Timeframe{Year: year, Timezone: loc}
+	sm, err := summary.GenerateSummary(ctx, s.store, 1, tf, "Your "+itoa(int32(year))+" in review")
+	if err != nil {
+		l.Err(err).Msg("web: rewind summary")
+		s.errorPage(w, r, http.StatusInternalServerError, "Could not build your rewind")
+		return
+	}
+
+	years := make([]int, 0, 10)
+	for y := time.Now().In(loc).Year(); y > time.Now().In(loc).Year()-10; y-- {
+		years = append(years, y)
+	}
+
+	page := rewindPage{
+		base:    s.newBase(r, "Rewind - Koito", "rewind"),
+		Year:    year,
+		Years:   years,
+		Summary: sm,
+		Artists: &itemList{Title: "Top artists", Items: artistRows(sm.TopArtists)},
+		Albums:  &itemList{Title: "Top albums", Items: albumRows(sm.TopAlbums)},
+		Tracks:  &itemList{Title: "Top tracks", Items: trackRows(sm.TopTracks)},
+	}
+	page.Artists.finish()
+	page.Albums.finish()
+	page.Tracks.finish()
+	s.renderPage(w, r, "rewind", "rewindBody", page)
+}
