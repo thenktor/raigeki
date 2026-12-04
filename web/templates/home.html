@@ -1,0 +1,40 @@
+{{define "home"}}{{template "top" .}}{{template "homeBody" .}}{{template "bottom" .}}{{end}}
+
+{{define "homeBody"}}
+<div class="page">
+  <header class="page-head">
+    <div>
+      <h1>Your listening</h1>
+      {{if .FirstActivity}}<p class="muted">Tracking since {{unixDate .FirstActivity .Loc}}</p>{{end}}
+    </div>
+  </header>
+
+  <section class="stats">
+    <div class="stat"><span class="stat-v">{{num .Stats.Listens}}</span><span class="stat-l">listens</span></div>
+    <div class="stat"><span class="stat-v">{{duration .Stats.TimeListened}}</span><span class="stat-l">listened</span></div>
+    <div class="stat"><span class="stat-v">{{num .Stats.Artists}}</span><span class="stat-l">artists</span></div>
+    <div class="stat"><span class="stat-v">{{num .Stats.Albums}}</span><span class="stat-l">albums</span></div>
+    <div class="stat"><span class="stat-v">{{num .Stats.Tracks}}</span><span class="stat-l">tracks</span></div>
+    <div class="stat"><span class="stat-v">{{.Stats.DaysActive}}</span><span class="stat-l">active days</span></div>
+    <div class="stat"><span class="stat-v">{{.Stats.LongestStreak}}</span><span class="stat-l">longest streak</span></div>
+    <div class="stat"><span class="stat-v">{{printf "%.1f" .Stats.AvgDailyPlays}}</span><span class="stat-l">plays / active day</span></div>
+  </section>
+
+  {{template "activityChart" .Activity}}
+
+  <div class="section-head">
+    <h2>Highlights</h2>
+  </div>
+  {{template "periods" .Periods}}
+
+  <div class="grid">
+    {{template "itemList" .Artists}}
+    {{template "itemList" .Albums}}
+    {{template "itemList" .Tracks}}
+  </div>
+
+  <div class="grid">
+    {{template "listenList" .LastPlayed}}
+  </div>
+</div>
+{{end}}

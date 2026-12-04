@@ -1,0 +1,443 @@
+// Package web renders the Koito UI on the server using html/template and HTMX.
+//
+// The UI intentionally contains no client-side build step: templates and static
+// assets are embedded into the binary with go:embed, so `go build` is all that
+// is needed to ship a complete install.
+package web
+
+import (
+	"bytes"
+	"context"
+	"embed"
+	"fmt"
+	"html/template"
+	"io/fs"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gabehf/koito/engine/middleware"
+	"github.com/gabehf/koito/internal/cfg"
+	"github.com/gabehf/koito/internal/db"
+	"github.com/gabehf/koito/internal/logger"
+	"github.com/gabehf/koito/internal/models"
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+)
+
+//go:embed templates/*.html
+var templateFS embed.FS
+
+//go:embed static
+var staticFS embed.FS
+
+const (
+	themeCookie  = "koito_theme"
+	itemsPerPage = 20
+)
+
+// themes must stay in sync with the [data-theme=...] blocks in static/koito.css
+var themes = []string{
+	"yuu", "varia", "midnight", "catppuccin", "autumn", "black",
+	"wine", "pearl", "rosebud", "urim", "match", "lemon",
+}
+
+type Server struct {
+	store db.DB
+	tpl   *template.Template
+}
+
+// New builds the HTML router. It is meant to be mounted at "/" and is
+// responsible for every non-API path.
+func New(store db.DB) http.Handler {
+	s := &Server{store: store, tpl: template.Must(template.New("koito").Funcs(funcs).ParseFS(templateFS, "templates/*.html"))}
+
+	static, err := fs.Sub(staticFS, "static")
+	if err != nil {
+		panic(err)
+	}
+
+	r := chi.NewRouter()
+	r.Use(s.withUser)
+
+	r.Handle("/static/*", http.StripPrefix("/static/", http.FileServer(http.FS(static))))
+
+	r.Get("/", s.home)
+	r.Get("/artist/{id}", s.artistPage)
+	r.Get("/album/{id}", s.albumPage)
+	r.Get("/track/{id}", s.trackPage)
+	r.Get("/chart/top/{kind}", s.chartsPage)
+	r.Get("/listens", s.listensPage)
+	r.Get("/rewind", s.rewindPage)
+	r.Get("/settings", s.settingsPage)
+
+	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
+		s.errorPage(w, r, http.StatusNotFound, "Page not found")
+	})
+
+	r.Get("/login", s.loginPage)
+	r.Post("/login", s.loginSubmit)
+	r.Post("/logout", s.logout)
+
+	// a theme is just a UI preference, so it does not require an account
+	r.Post("/settings/theme", s.setTheme)
+
+	// HTMX fragments
+	r.Get("/_/search", s.searchFragment)
+
+	// authenticated actions
+	r.Group(func(r chi.Router) {
+		r.Use(s.requireUser)
+		r.Post("/settings/password", s.setPassword)
+		r.Post("/settings/apikeys", s.createAPIKey)
+		r.Post("/settings/apikeys/{id}/delete", s.deleteAPIKey)
+		r.Post("/settings/purge", s.purge)
+	})
+
+	return r
+}
+
+// ---------------------------------------------------------------------------
+// auth
+// ---------------------------------------------------------------------------
+
+// withUser resolves the session cookie (if any) and stores the user in the
+// request context. When KOITO_LOGIN_GATE is enabled, unauthenticated requests
+// to non-public paths are redirected to the login form.
+func (s *Server) withUser(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/static/") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		u := s.currentUser(r)
+		if u == nil && cfg.LoginGate() && !publicPath(r.URL.Path) {
+			if isHTMX(r) {
+				w.Header().Set("HX-Redirect", "/login")
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
+			return
+		}
+		ctx := context.WithValue(r.Context(), middleware.UserContextKey, u)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func (s *Server) requireUser(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		u := middleware.GetUserFromContext(r.Context())
+		if u == nil {
+			if isHTMX(r) {
+				w.Header().Set("HX-Redirect", "/login")
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) currentUser(r *http.Request) *models.User {
+	c, err := r.Cookie("koito_session")
+	if err != nil || c.Value == "" {
+		return nil
+	}
+	sid, err := uuid.Parse(c.Value)
+	if err != nil {
+		return nil
+	}
+	u, err := s.store.GetUserBySession(r.Context(), sid)
+	if err != nil {
+		return nil
+	}
+	return u
+}
+
+func publicPath(p string) bool {
+	return p == "/login" || strings.HasPrefix(p, "/static/") || strings.HasPrefix(p, "/image/")
+}
+
+// ---------------------------------------------------------------------------
+// rendering
+// ---------------------------------------------------------------------------
+
+type base struct {
+	Title     string
+	Active    string
+	User      *models.User
+	Theme     string
+	Themes    []themeOption
+	LoginGate bool
+	Loc       *time.Location
+}
+
+type themeOption struct {
+	Value  string
+	Active bool
+}
+
+func (s *Server) newBase(r *http.Request, title, active string) base {
+	theme := cfg.DefaultTheme()
+	if !validTheme(theme) {
+		theme = themes[0]
+	}
+	if c, err := r.Cookie(themeCookie); err == nil && validTheme(c.Value) {
+		theme = c.Value
+	}
+	opts := make([]themeOption, 0, len(themes))
+	for _, t := range themes {
+		opts = append(opts, themeOption{Value: t, Active: t == theme})
+	}
+	return base{
+		Title:     title,
+		Active:    active,
+		User:      middleware.GetUserFromContext(r.Context()),
+		Theme:     theme,
+		Themes:    opts,
+		LoginGate: cfg.LoginGate(),
+		Loc:       tz(r),
+	}
+}
+
+func validTheme(t string) bool {
+	for _, v := range themes {
+		if v == t {
+			return true
+		}
+	}
+	return false
+}
+
+// render executes a full page template.
+func (s *Server) render(w http.ResponseWriter, name string, data any) {
+	s.renderStatus(w, http.StatusOK, name, data)
+}
+
+func (s *Server) renderStatus(w http.ResponseWriter, status int, name string, data any) {
+	var buf bytes.Buffer
+	if err := s.tpl.ExecuteTemplate(&buf, name, data); err != nil {
+		logger.FromContext(context.Background()).Err(err).Msgf("web: failed to render template %q", name)
+		http.Error(w, "template error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	buf.WriteTo(w)
+}
+
+// renderPage renders a full page, or only its body when the request comes from
+// HTMX (so period/page changes can swap #content without a full reload).
+func (s *Server) renderPage(w http.ResponseWriter, r *http.Request, page, body string, data any) {
+	if isHTMX(r) {
+		s.renderFragment(w, body, data)
+		return
+	}
+	s.render(w, page, data)
+}
+
+// renderFragment executes a partial template (HTMX response).
+func (s *Server) renderFragment(w http.ResponseWriter, name string, data any) {
+	var buf bytes.Buffer
+	if err := s.tpl.ExecuteTemplate(&buf, name, data); err != nil {
+		logger.FromContext(context.Background()).Err(err).Msgf("web: failed to render fragment %q", name)
+		http.Error(w, "template error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	buf.WriteTo(w)
+}
+
+func (s *Server) errorPage(w http.ResponseWriter, r *http.Request, status int, msg string) {
+	b := s.newBase(r, "Error", "")
+	s.renderStatus(w, status, "error", struct {
+		base
+		Status  int
+		Message string
+	}{b, status, msg})
+}
+
+// ---------------------------------------------------------------------------
+// request helpers
+// ---------------------------------------------------------------------------
+
+func isHTMX(r *http.Request) bool {
+	return r.Header.Get("HX-Request") == "true"
+}
+
+func idParam(r *http.Request, name string) (int32, bool) {
+	v, err := strconv.Atoi(chi.URLParam(r, name))
+	if err != nil || v <= 0 {
+		return 0, false
+	}
+	return int32(v), true
+}
+
+// pageFromQuery parses the 1-based page number.
+func pageFromQuery(r *http.Request) int {
+	p, err := strconv.Atoi(r.URL.Query().Get("page"))
+	if err != nil || p < 1 {
+		return 1
+	}
+	return p
+}
+
+// periodFromQuery returns a validated period value.
+func periodFromQuery(r *http.Request) string {
+	switch v := r.URL.Query().Get("period"); v {
+	case "day", "week", "month", "year", "all_time":
+		return v
+	default:
+		return "week"
+	}
+}
+
+// urlWith returns the current request path with the given query overrides.
+func urlWith(r *http.Request, kv ...string) string {
+	q := r.URL.Query()
+	for i := 0; i+1 < len(kv); i += 2 {
+		if kv[i+1] == "" {
+			q.Del(kv[i])
+			continue
+		}
+		q.Set(kv[i], kv[i+1])
+	}
+	if len(q) == 0 {
+		return r.URL.Path
+	}
+	return r.URL.Path + "?" + q.Encode()
+}
+
+// ---------------------------------------------------------------------------
+// template funcs
+// ---------------------------------------------------------------------------
+
+var funcs = template.FuncMap{
+	"num": func(v any) string {
+		switch n := v.(type) {
+		case int64:
+			return fmtNum(n)
+		case int32:
+			return fmtNum(int64(n))
+		case int:
+			return fmtNum(int64(n))
+		default:
+			return fmt.Sprint(v)
+		}
+	},
+	"duration": fmtDuration,
+	"date":     fmtDate,
+	"datetime": fmtDateTime,
+	"ago":      fmtAgo,
+	"unixDate": fmtUnixDate,
+	"mins":     func(m int) string { return fmtDuration(int64(m) * 60) },
+	"initial":  initial,
+}
+
+// initial returns the first rune of s, uppercased, for placeholder art.
+func initial(s string) string {
+	for _, r := range s {
+		return strings.ToUpper(string(r))
+	}
+	return "?"
+}
+
+func fmtUnixDate(v int64, loc *time.Location) string {
+	if v <= 0 {
+		return "—"
+	}
+	return time.Unix(v, 0).In(loc).Format("Jan 2006")
+}
+
+func fmtNum(n int64) string {
+	s := strconv.FormatInt(n, 10)
+	neg := strings.HasPrefix(s, "-")
+	if neg {
+		s = s[1:]
+	}
+	var b strings.Builder
+	for i, c := range s {
+		if i > 0 && (len(s)-i)%3 == 0 {
+			b.WriteByte(',')
+		}
+		b.WriteRune(c)
+	}
+	if neg {
+		return "-" + b.String()
+	}
+	return b.String()
+}
+
+func fmtDuration(seconds int64) string {
+	if seconds <= 0 {
+		return "0m"
+	}
+	d := time.Duration(seconds) * time.Second
+	days := int64(d.Hours()) / 24
+	hours := int64(d.Hours()) % 24
+	mins := int64(d.Minutes()) % 60
+	switch {
+	case days > 0:
+		return fmt.Sprintf("%dd %dh", days, hours)
+	case hours > 0:
+		return fmt.Sprintf("%dh %dm", hours, mins)
+	default:
+		return fmt.Sprintf("%dm", mins)
+	}
+}
+
+func fmtDate(t time.Time, loc *time.Location) string {
+	if t.IsZero() || t.Unix() < 0 {
+		return "—"
+	}
+	return t.In(loc).Format("Jan 2, 2006")
+}
+
+func fmtDateTime(t time.Time, loc *time.Location) string {
+	if t.IsZero() || t.Unix() < 0 {
+		return "—"
+	}
+	return t.In(loc).Format("Jan 2, 2006 15:04")
+}
+
+func fmtAgo(t time.Time, loc *time.Location) string {
+	if t.IsZero() || t.Unix() < 0 {
+		return "—"
+	}
+	d := time.Since(t)
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm ago", int(d.Minutes()))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh ago", int(d.Hours()))
+	case d < 7*24*time.Hour:
+		return fmt.Sprintf("%dd ago", int(d.Hours()/24))
+	default:
+		return t.In(loc).Format("Jan 2, 2006")
+	}
+}
+
+func fmtPlural(n int64, one, many string) string {
+	if n == 1 {
+		return fmt.Sprintf("%s %s", fmtNum(n), one)
+	}
+	return fmt.Sprintf("%s %s", fmtNum(n), many)
+}
+
+func fmtStars(rank int64) string {
+	if rank <= 0 || rank > 5 {
+		return ""
+	}
+	return strings.Repeat("★", int(rank))
+}
+
+func fmtPct(n int64) string {
+	return strconv.FormatInt(n, 10) + "%"
+}

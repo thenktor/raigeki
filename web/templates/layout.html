@@ -1,0 +1,54 @@
+{{define "top"}}<!doctype html>
+<html lang="en" data-theme="{{.Theme}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}}</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/koito.css">
+  <script src="/static/htmx.min.js" defer></script>
+  <script>
+    // The server renders local times, so it needs to know the browser timezone.
+    if (!/(^|;\s*)tz=/.test(document.cookie)) {
+      document.cookie = "tz=" + encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone) + ";path=/;max-age=31536000;samesite=lax";
+      location.reload();
+    }
+  </script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="/">Koito</a>
+
+    <form class="search" hx-get="/_/search" hx-target="#search-results" hx-trigger="keyup changed delay:250ms, search" autocomplete="off" role="search">
+      <input type="search" name="q" placeholder="Search…" aria-label="Search" minlength="2">
+    </form>
+    <div id="search-results" class="search-results"></div>
+
+    <nav class="nav">
+      <a class="{{if eq .Active "home"}}active{{end}}" href="/">Home</a>
+      <a class="{{if eq .Active "rewind"}}active{{end}}" href="/rewind">Rewind</a>
+      <a class="{{if eq .Active "listens"}}active{{end}}" href="/listens">Listens</a>
+      <span class="nav-label">Charts</span>
+      <a href="/chart/top/artists">Top artists</a>
+      <a href="/chart/top/albums">Top albums</a>
+      <a href="/chart/top/tracks">Top tracks</a>
+    </nav>
+
+    <div class="nav-bottom">
+      <a class="{{if eq .Active "settings"}}active{{end}}" href="/settings">Settings</a>
+      {{if .User}}
+      <form method="post" action="/logout"><button class="link" type="submit">Log out ({{.User.Username}})</button></form>
+      {{else}}
+      <a href="/login">Log in</a>
+      {{end}}
+    </div>
+  </aside>
+
+  <main id="content">
+{{end}}
+
+{{define "bottom"}}
+  </main>
+</body>
+</html>
+{{end}}

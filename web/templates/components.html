@@ -1,0 +1,132 @@
+{{define "periods"}}
+<div class="periods" role="group" aria-label="Period">
+  {{range .}}
+  <a class="chip{{if .Active}} active{{end}}" href="{{.URL}}" hx-get="{{.URL}}" hx-target="#content" hx-push-url="true">{{.Name}}</a>
+  {{end}}
+</div>
+{{end}}
+
+{{define "itemRow"}}
+<li class="item">
+  <a class="art" href="{{.URL}}">
+    {{if .Image}}<img src="{{.Image}}" alt="" loading="lazy" width="56" height="56">{{else}}<span class="ph">{{initial .Title}}</span>{{end}}
+  </a>
+  <div class="item-body">
+    <a class="item-title" href="{{.URL}}">{{.Title}}</a>
+    {{if .Subtitle}}<span class="item-sub">{{.Subtitle}}</span>{{end}}
+    <div class="bar" aria-hidden="true"><div class="bar-fill" style="width:{{.BarWidth}}%"></div></div>
+  </div>
+  <div class="item-count">
+    <strong>{{num .Count}}</strong>
+    <small>{{duration .TimeListened}}</small>
+  </div>
+</li>
+{{end}}
+
+{{define "itemList"}}
+<section class="card" id="{{.ID}}">
+  <header class="card-head">
+    <h2>{{.Title}}</h2>
+    {{if .SeeMoreURL}}<a class="more" href="{{.SeeMoreURL}}" hx-get="{{.SeeMoreURL}}" hx-target="#content" hx-push-url="true">See all →</a>{{end}}
+  </header>
+  {{if .Items}}
+  <ol class="items">{{range .Items}}{{template "itemRow" .}}{{end}}</ol>
+  {{else}}
+  <p class="empty">{{.Empty}}</p>
+  {{end}}
+</section>
+{{end}}
+
+{{define "listenRows"}}
+<ul class="listens">
+  {{range .}}
+  <li class="listen">
+    <a class="art sm" href="/track/{{.TrackID}}">
+      {{if .Image}}<img src="{{.Image}}" alt="" loading="lazy" width="40" height="40">{{else}}<span class="ph">{{initial .Track}}</span>{{end}}
+    </a>
+    <div class="listen-body">
+      <a class="listen-track" href="/track/{{.TrackID}}">{{.Track}}</a>
+      <span class="item-sub">{{.Artists}}</span>
+    </div>
+    <time class="listen-time" title="{{datetime .When .Loc}}">{{ago .When .Loc}}</time>
+  </li>
+  {{end}}
+</ul>
+{{end}}
+
+{{define "listenList"}}
+<section class="card" id="{{.ID}}">
+  <header class="card-head"><h2>{{.Title}}</h2></header>
+  {{if .Rows}}{{template "listenRows" .Rows}}{{else}}<p class="empty">{{.Empty}}</p>{{end}}
+</section>
+{{end}}
+
+{{define "pager"}}
+{{if gt .TotalPages 1}}
+<nav class="pager">
+  {{if .PrevURL}}<a class="btn" href="{{.PrevURL}}" hx-get="{{.PrevURL}}" hx-target="#content" hx-push-url="true">← Previous</a>{{else}}<span class="btn disabled">← Previous</span>{{end}}
+  <span class="pager-info">Page {{.Page}} of {{.TotalPages}} · {{num .Total}} total</span>
+  {{if .NextURL}}<a class="btn" href="{{.NextURL}}" hx-get="{{.NextURL}}" hx-target="#content" hx-push-url="true">Next →</a>{{else}}<span class="btn disabled">Next →</span>{{end}}
+</nav>
+{{end}}
+{{end}}
+
+{{define "activityChart"}}
+<section class="card">
+  <header class="card-head"><h2>Activity</h2><span class="muted">{{.Range}}</span></header>
+  {{if .Bars}}
+  <div class="bars">
+    {{range .Bars}}
+    <div class="bar-col" title="{{.Label}}: {{num .Count}}">
+      <div class="bar-v" style="height:{{.Width}}%"></div>
+      <span class="bar-label">{{.Label}}</span>
+    </div>
+    {{end}}
+  </div>
+  {{else}}
+  <p class="empty">No listens in this range</p>
+  {{end}}
+</section>
+{{end}}
+
+{{define "searchResults"}}
+{{if .Results}}
+<ul class="search-list">
+  {{range .Results}}
+  <li>
+    <a href="{{.URL}}">
+      {{if .Image}}<img src="{{.Image}}" alt="" loading="lazy" width="32" height="32">{{else}}<span class="ph sm">{{initial .Title}}</span>{{end}}
+      <span class="search-text">
+        <strong>{{.Title}}</strong>
+        <small>{{.Kind}}{{if .Subtitle}} · {{.Subtitle}}{{end}}</small>
+      </span>
+    </a>
+  </li>
+  {{end}}
+</ul>
+{{else}}
+<p class="empty">No results for “{{.Query}}”</p>
+{{end}}
+{{end}}
+
+{{define "apiKeyList"}}
+<div id="api-keys">
+  {{if .NewKey}}
+  <p class="notice">New key created — copy it now, it will not be shown again:</p>
+  <code class="key">{{.NewKey}}</code>
+  {{end}}
+  {{if .Keys}}
+  <ul class="keys">
+    {{range .Keys}}
+    <li>
+      <div><strong>{{.Label}}</strong><small>{{date .CreatedAt $.Loc}}</small></div>
+      <code>{{.Key}}</code>
+      <button class="btn danger" hx-post="/settings/apikeys/{{.ID}}/delete" hx-target="#api-keys" hx-swap="outerHTML" hx-confirm="Delete this API key?">Delete</button>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <p class="empty">No API keys yet</p>
+  {{end}}
+</div>
+{{end}}

@@ -1,0 +1,15 @@
+{{define "login"}}{{template "top" .}}{{template "loginBody" .}}{{template "bottom" .}}{{end}}
+
+{{define "loginBody"}}
+<div class="page center">
+  <form method="post" action="/login" class="card login">
+    <h1>Log in to Koito</h1>
+    {{if .Error}}<p class="notice err">{{.Error}}</p>{{end}}
+    <input type="hidden" name="next" value="{{.Next}}">
+    <label>Username <input type="text" name="username" required autocomplete="username" autofocus></label>
+    <label>Password <input type="password" name="password" required autocomplete="current-password"></label>
+    <label class="check"><input type="checkbox" name="remember" value="1"> Remember me for 30 days</label>
+    <button class="btn primary" type="submit">Log in</button>
+  </form>
+</div>
+{{end}}

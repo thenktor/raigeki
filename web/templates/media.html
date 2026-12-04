@@ -1,0 +1,48 @@
+{{define "media"}}{{template "top" .}}{{template "mediaBody" .}}{{template "bottom" .}}{{end}}
+
+{{define "mediaBody"}}
+<div class="page">
+  <header class="media-head">
+    <div class="media-art">
+      {{if .Image}}<img src="{{.Image}}" alt="" width="220" height="220">{{else}}<span class="ph xl">{{initial .Title}}</span>{{end}}
+    </div>
+    <div class="media-meta">
+      <span class="kind">{{.Kind}}</span>
+      <h1>{{.Title}}</h1>
+      {{if .Subtitle}}<p class="subtitle">{{.Subtitle}}</p>{{end}}
+
+      <div class="media-stats">
+        <div><strong>{{num .ListenCount}}</strong><span>listens</span></div>
+        <div><strong>{{duration .TimeListened}}</strong><span>listened</span></div>
+        {{if .FirstListen}}<div><strong>{{unixDate .FirstListen .Loc}}</strong><span>first listen</span></div>{{end}}
+        {{if .AllTimeRank}}<div><strong>#{{.AllTimeRank}}</strong><span>all time</span></div>{{end}}
+      </div>
+
+      {{if .Links}}
+      <p class="links">
+        {{range .Links}}<a class="chip" href="{{.URL}}">{{.Name}}</a>{{end}}
+      </p>
+      {{end}}
+
+      {{if .Meta}}
+      <dl class="meta">
+        {{range .Meta}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}
+      </dl>
+      {{end}}
+
+      {{if .Aliases}}
+      <p class="aliases">
+        {{range .Aliases}}<span class="chip small" title="{{.Source}}">{{.Alias}}</span>{{end}}
+      </p>
+      {{end}}
+    </div>
+  </header>
+
+  <div class="grid">
+    {{if .TopAlbums}}{{template "itemList" .TopAlbums}}{{end}}
+    {{if .TopTracks}}{{template "itemList" .TopTracks}}{{end}}
+  </div>
+
+  {{if .LastPlayed}}{{template "listenList" .LastPlayed}}{{end}}
+</div>
+{{end}}

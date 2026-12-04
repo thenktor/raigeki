@@ -64,6 +64,24 @@ Before importing, it is recommended you set up any image sources you want to hav
 
 See the [configuration reference](https://koito.io/reference/configuration/) in the docs.
 
+## Development
+
+The web UI is rendered by the Go binary itself (`web/` package, `html/template` +
+HTMX). Templates and static assets are embedded, so there is no frontend build
+step and no Node.js toolchain involved.
+
+```sh
+make api.debug   # run the server (http://localhost:4110)
+make api.build   # build ./koito
+make test        # go test ./...
+```
+
+The HTML routes are served from `/`, the JSON API stays under `/apis/`, and the
+UI talks to the server through small `/_/...` fragment endpoints (search) and
+HTMX page reloads of `#content`.
+
+Only the documentation site (`docs/`) still uses Node.js/Yarn.
+
 ## Contributing
 
 There are currently some known issues that I am actively working on, in addition to adding new features. If you want to contribute (especially more and more robust testing) feel free to fork the repository and make a pull request with your changes.

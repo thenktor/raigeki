@@ -1,0 +1,11 @@
+{{define "error"}}{{template "top" .}}{{template "errorBody" .}}{{template "bottom" .}}{{end}}
+
+{{define "errorBody"}}
+<div class="page center">
+  <div class="card">
+    <h1>{{.Status}}</h1>
+    <p class="muted">{{.Message}}</p>
+    <p><a class="btn" href="/">Back to home</a></p>
+  </div>
+</div>
+{{end}}

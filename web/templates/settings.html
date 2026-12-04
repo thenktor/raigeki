@@ -1,0 +1,60 @@
+{{define "settings"}}{{template "top" .}}{{template "settingsBody" .}}{{template "bottom" .}}{{end}}
+
+{{define "settingsBody"}}
+<div class="page">
+  <header class="page-head"><h1>Settings</h1></header>
+
+  {{if .Message}}<p class="notice ok">{{.Message}}</p>{{end}}
+  {{if .Error}}<p class="notice err">{{.Error}}</p>{{end}}
+
+  <section class="card">
+    <header class="card-head"><h2>Appearance</h2></header>
+    <form method="post" action="/settings/theme" class="form-row">
+      <label for="theme">Theme</label>
+      <select name="theme" id="theme">
+        {{range .Themes}}<option value="{{.Value}}" {{if .Active}}selected{{end}}>{{.Value}}</option>{{end}}
+      </select>
+      <button class="btn primary" type="submit">Save</button>
+    </form>
+    <p class="muted small">Times are shown in {{.Timezone}}. Change it in your browser settings or via the <code>tz</code> cookie.</p>
+  </section>
+
+  <section class="card">
+    <header class="card-head"><h2>Account</h2></header>
+    <p class="muted">Signed in as <strong>{{.User.Username}}</strong> ({{.User.Role}})</p>
+    <form method="post" action="/settings/password" class="form-col">
+      <label>Current password <input type="password" name="current_password" required autocomplete="current-password"></label>
+      <label>New password <input type="password" name="new_password" required minlength="8" autocomplete="new-password"></label>
+      <label>Confirm new password <input type="password" name="confirm_password" required minlength="8" autocomplete="new-password"></label>
+      <button class="btn primary" type="submit">Change password</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <header class="card-head"><h2>API keys</h2></header>
+    <p class="muted">Use these to scrobble from ListenBrainz-compatible clients. Endpoint: <code>/apis/listenbrainz/1</code></p>
+    <form hx-post="/settings/apikeys" hx-target="#api-keys" hx-swap="outerHTML" class="form-row">
+      <label for="label">Label</label>
+      <input id="label" type="text" name="label" placeholder="e.g. Navidrome" required>
+      <button class="btn primary" type="submit">Create key</button>
+    </form>
+    {{template "apiKeyList" .}}
+  </section>
+
+  <section class="card">
+    <header class="card-head"><h2>Data</h2></header>
+    <p><a class="btn" href="/apis/web/v1/export">Export all data (JSON)</a></p>
+    <p class="muted small">To import data, drop LastFM/Maloja/Spotify/ListenBrainz/Koito export files into
+      <code>{{.ImportDir}}</code> and restart Koito. Files are imported once and moved to <code>import_complete</code>.</p>
+
+    {{if .IsAdmin}}
+    <form method="post" action="/settings/purge" class="form-row danger-zone"
+          onsubmit="return confirm('This deletes all listening data. Are you sure?')">
+      <label for="confirm">Type <code>PURGE</code> to delete all listening data</label>
+      <input id="confirm" type="text" name="confirm" required pattern="PURGE">
+      <button class="btn danger" type="submit">Purge data</button>
+    </form>
+    {{end}}
+  </section>
+</div>
+{{end}}

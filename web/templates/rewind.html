@@ -1,0 +1,34 @@
+{{define "rewind"}}{{template "top" .}}{{template "rewindBody" .}}{{template "bottom" .}}{{end}}
+
+{{define "rewindBody"}}
+<div class="page">
+  <header class="page-head">
+    <div>
+      <h1>Rewind {{.Year}}</h1>
+      <p class="muted">{{.Summary.Plays}} plays · {{mins .Summary.MinutesListened}} listened</p>
+    </div>
+    <nav class="periods">
+      {{range .Years}}
+      <a class="chip{{if eq . $.Year}} active{{end}}" href="/rewind?year={{.}}">{{.}}</a>
+      {{end}}
+    </nav>
+  </header>
+
+  <section class="stats">
+    <div class="stat"><span class="stat-v">{{num .Summary.Plays}}</span><span class="stat-l">plays</span></div>
+    <div class="stat"><span class="stat-v">{{mins .Summary.MinutesListened}}</span><span class="stat-l">listened</span></div>
+    <div class="stat"><span class="stat-v">{{printf "%.1f" .Summary.AvgPlaysPerDay}}</span><span class="stat-l">plays / day</span></div>
+    <div class="stat"><span class="stat-v">{{num .Summary.UniqueArtists}}</span><span class="stat-l">artists</span></div>
+    <div class="stat"><span class="stat-v">{{num .Summary.UniqueAlbums}}</span><span class="stat-l">albums</span></div>
+    <div class="stat"><span class="stat-v">{{num .Summary.UniqueTracks}}</span><span class="stat-l">tracks</span></div>
+    <div class="stat"><span class="stat-v">{{num .Summary.NewArtists}}</span><span class="stat-l">new artists</span></div>
+    <div class="stat"><span class="stat-v">{{num .Summary.NewTracks}}</span><span class="stat-l">new tracks</span></div>
+  </section>
+
+  <div class="grid">
+    {{template "itemList" .Artists}}
+    {{template "itemList" .Albums}}
+    {{template "itemList" .Tracks}}
+  </div>
+</div>
+{{end}}
