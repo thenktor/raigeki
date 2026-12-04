@@ -1,6 +1,7 @@
 package imagecache
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"sync"
@@ -8,7 +9,7 @@ import (
 
 	"github.com/gabehf/koito/internal/cfg"
 	"github.com/google/uuid"
-	"github.com/h2non/bimg"
+	"github.com/kolesa-team/go-webp/v2/webp"
 )
 
 var cfgOnce sync.Once
@@ -95,7 +96,7 @@ func TestGetImageCoalescesConcurrentRequests(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read cached image: %v", err)
 	}
-	dim, err := bimg.Size(data)
+	dim, err := webp.DecodeConfig(bytes.NewReader(data), nil)
 	if err != nil {
 		t.Fatalf("cached image is not decodable: %v", err)
 	}

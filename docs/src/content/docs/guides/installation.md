@@ -31,13 +31,13 @@ If you don't want to use docker, you can also build the application from source.
 
 **Note that no support is provided when running Koito built from source.**
 
-First, you need to install dependencies. Koito relies on `make` and `libvips-dev` (image processing); the web UI is rendered by the Go binary itself, so no Node.js toolchain is required.
+First, you need to install dependencies. Koito is written in pure Go: image processing (including WebP) needs no C libraries, so `make` and a Go toolchain are all that is required. The web UI is rendered by the Go binary itself, so no Node.js toolchain is required either.
 
 ```sh
-sudo apt install libvips-dev make
+sudo apt install make
 ```
 
-If you aren't installing on an Ubuntu or Debian based system, you can easily find ways to install make by googling, and you can find other ways to install `libvips-dev` on the [libvips wiki](https://github.com/libvips/libvips/wiki/).
+You will need Go 1.27 or newer, since the WebP encoder relies on `golang.org/x/sys` and recent standard library features.
 
 Then, clone the repository and execute the build command using the included Makefile:
 
