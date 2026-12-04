@@ -67,8 +67,11 @@ func Initialize(opts ImageSourceOpts) {
 	})
 }
 
+// Shutdown stops the request queues of every initialised image provider.
 func Shutdown() {
 	imgsrc.deezerC.Shutdown()
+	imgsrc.subsonicC.Shutdown()
+	imgsrc.lastfmC.Shutdown()
 }
 
 func GetArtistImage(ctx context.Context, opts ArtistImageOpts) (string, error) {

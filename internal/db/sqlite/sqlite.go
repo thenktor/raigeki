@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"fmt"
 	"path"
-	"time"
 
 	migrations_sqlite "github.com/gabehf/koito/db/migrations_sqlite"
 	"github.com/gabehf/koito/internal/cfg"
@@ -219,16 +218,6 @@ func (s *Sqlite) getAliasesForEntity(ctx context.Context, table, idCol string, i
 		aliases = append(aliases, a)
 	}
 	return aliases, rows.Err()
-}
-
-// tzOffset returns the UTC offset in seconds for a time.Location.
-// Used to convert UTC Unix timestamps to local calendar dates in SQL.
-func tzOffset(loc *time.Location) int {
-	if loc == nil {
-		return 0
-	}
-	_, offset := time.Now().In(loc).Zone()
-	return offset
 }
 
 // nullableUUID converts a *uuid.UUID to a sql.NullString for storage.

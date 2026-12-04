@@ -58,6 +58,9 @@ func NewDeezerClient() *DeezerClient {
 }
 
 func (c *DeezerClient) Shutdown() {
+	if c == nil || c.requestQueue == nil {
+		return
+	}
 	c.requestQueue.Shutdown()
 }
 

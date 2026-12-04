@@ -423,21 +423,3 @@ func fmtAgo(t time.Time, loc *time.Location) string {
 		return t.In(loc).Format("Jan 2, 2006")
 	}
 }
-
-func fmtPlural(n int64, one, many string) string {
-	if n == 1 {
-		return fmt.Sprintf("%s %s", fmtNum(n), one)
-	}
-	return fmt.Sprintf("%s %s", fmtNum(n), many)
-}
-
-func fmtStars(rank int64) string {
-	if rank <= 0 || rank > 5 {
-		return ""
-	}
-	return strings.Repeat("★", int(rank))
-}
-
-func fmtPct(n int64) string {
-	return strconv.FormatInt(n, 10) + "%"
-}
