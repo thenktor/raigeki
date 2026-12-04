@@ -330,6 +330,13 @@ code {
 .links, .aliases { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0; }
 .meta { display: grid; grid-template-columns: max-content 1fr; gap: .2rem .9rem; margin: 0; font-size: .85rem; }
 .meta dt { color: var(--fg-3); }
+.meta a.external {
+  color: var(--primary);
+  text-decoration: underline;
+  text-decoration-color: var(--bg-3);
+  text-underline-offset: 2px;
+}
+.meta a.external::after { content: " ↗"; font-size: .85em; color: var(--fg-3); }
 .meta dd { margin: 0; overflow-wrap: anywhere; }
 
 /* ---------------------------------------------------------------------------
