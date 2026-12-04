@@ -45,18 +45,27 @@ type SubmitListenOpts struct {
 	// When true, skips caching the images and only stores the image url in the db
 	SkipCacheImage bool
 
+	// When true, skips the per-listen MusicBrainz duration lookup. Imports set
+	// this and fill the durations afterwards in one batched pass, which saves a
+	// request per imported track.
+	SkipDurationLookup bool
+
 	MbzCaller          mbz.MusicBrainzCaller
 	ArtistNames        []string
 	Artist             string
 	ArtistMbzIDs       []uuid.UUID
 	ArtistMbidMappings []ArtistMbidMap
 	TrackTitle         string
-	RecordingMbzID     uuid.UUID
-	Duration           int32 // in seconds
-	ReleaseTitle       string
-	ReleaseMbzID       uuid.UUID
-	ReleaseGroupMbzID  uuid.UUID
-	Time               time.Time
+	// TrackTitleAliases are alternative titles known by the client (e.g. the
+	// canonical MusicBrainz recording name). They are tried against the
+	// database before any MusicBrainz lookup happens.
+	TrackTitleAliases []string
+	RecordingMbzID    uuid.UUID
+	Duration          int32 // in seconds
+	ReleaseTitle      string
+	ReleaseMbzID      uuid.UUID
+	ReleaseGroupMbzID uuid.UUID
+	Time              time.Time
 
 	UserID       int32
 	Client       string
@@ -109,7 +118,7 @@ func SubmitListen(ctx context.Context, store submitListenStore, opts SubmitListe
 		artistIDs[i] = artist.ID
 		l.Debug().Any("artist", artist).Msg("Matched listen to artist")
 	}
-	rg, err := AssociateAlbum(ctx, store, AssociateAlbumOpts{
+	rg, albumCreated, err := AssociateAlbum(ctx, store, AssociateAlbumOpts{
 		ReleaseMbzID:      opts.ReleaseMbzID,
 		ReleaseGroupMbzID: opts.ReleaseGroupMbzID,
 		ReleaseName:       opts.ReleaseTitle,
@@ -131,12 +140,16 @@ func SubmitListen(ctx context.Context, store submitListenStore, opts SubmitListe
 	})
 
 	track, err := AssociateTrack(ctx, store, AssociateTrackOpts{
-		ArtistIDs:  artistIDs,
-		AlbumID:    rg.ID,
-		TrackMbzID: opts.RecordingMbzID,
-		TrackName:  opts.TrackTitle,
-		Duration:   opts.Duration,
-		Mbzc:       opts.MbzCaller,
+		ArtistIDs: artistIDs,
+		AlbumID:   rg.ID,
+		// A release that was just created cannot hold a track that already
+		// exists under another title, so the extra lookup is pointless.
+		SkipMbzTitleLookup: albumCreated,
+		TrackTitleAliases:  opts.TrackTitleAliases,
+		TrackMbzID:         opts.RecordingMbzID,
+		TrackName:          opts.TrackTitle,
+		Duration:           opts.Duration,
+		Mbzc:               opts.MbzCaller,
 	})
 	if err != nil {
 		l.Error().Err(err).Msg("Failed to associate track to listen")
@@ -156,7 +169,7 @@ func SubmitListen(ctx context.Context, store submitListenStore, opts SubmitListe
 			} else {
 				l.Info().Msgf("Duration updated to %d for track '%s'", opts.Duration, track.Title)
 			}
-		} else if track.MbzID != nil && *track.MbzID != uuid.Nil {
+		} else if !opts.SkipDurationLookup && track.MbzID != nil && *track.MbzID != uuid.Nil {
 			l.Debug().Msg("Attempting to update duration using MusicBrainz ID")
 			mbztrack, err := opts.MbzCaller.GetTrack(ctx, *track.MbzID)
 			if err != nil {

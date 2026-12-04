@@ -106,8 +106,20 @@ type LbzArtist struct {
 type LbzMBIDMapping struct {
 	ReleaseMBID   string      `json:"release_mbid"`
 	RecordingMBID string      `json:"recording_mbid"`
+	RecordingName string      `json:"recording_name"`
 	ArtistMBIDs   []string    `json:"artist_mbids"`
 	Artists       []LbzArtist `json:"artists"`
+}
+
+// TrackTitleAliasesFromTrackMeta returns alternative spellings of the track title that the
+// client already knows. ListenBrainz exports carry the canonical MusicBrainz
+// recording title, which lets us match an existing track without asking
+// MusicBrainz for it.
+func TrackTitleAliasesFromTrackMeta(meta LbzTrackMeta) []string {
+	if name := strings.TrimSpace(meta.MBIDMapping.RecordingName); name != "" && name != meta.TrackName {
+		return []string{name}
+	}
+	return nil
 }
 
 // ArtistMbzIDsFromTrackMeta returns the artist MusicBrainz IDs of a listen.
@@ -264,6 +276,7 @@ func LbzSubmitListenHandler(store submitListenHandlerStore, mbzc mbz.MusicBrainz
 				Artist:             payload.TrackMeta.ArtistName,
 				ArtistMbzIDs:       artistMbzIDs,
 				TrackTitle:         payload.TrackMeta.TrackName,
+				TrackTitleAliases:  TrackTitleAliasesFromTrackMeta(payload.TrackMeta),
 				RecordingMbzID:     recordingMbzID,
 				ReleaseTitle:       payload.TrackMeta.ReleaseName,
 				ReleaseMbzID:       releaseMbzID,

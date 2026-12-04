@@ -1050,3 +1050,137 @@ func TestSubmitListen_MusicBrainzUnreachableMBIDMappings(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, exists, "expected artist to have correct musicbrainz id")
 }
+
+func newCountingMock() *mbz.MbzMockCaller {
+	return &mbz.MbzMockCaller{
+		Artists:       mbzArtistData,
+		ReleaseGroups: mbzReleaseGroupData,
+		Releases:      mbzReleaseData,
+		Tracks:        mbzTrackData,
+	}
+}
+
+// Imports skip the per-listen duration lookup; the durations are filled in
+// afterwards with one batched pass.
+func TestSubmitListen_SkipDurationLookup(t *testing.T) {
+	ctx := context.Background()
+	artistMbzID := uuid.MustParse("00000000-0000-0000-0000-000000000001")
+	releaseMbzID := uuid.MustParse("00000000-0000-0000-0000-000000000101")
+	trackMbzID := uuid.MustParse("00000000-0000-0000-0000-000000001001")
+
+	newOpts := func() catalog.SubmitListenOpts {
+		return catalog.SubmitListenOpts{
+			ArtistNames:    []string{"ATARASHII GAKKO!"},
+			Artist:         "ATARASHII GAKKO!",
+			ArtistMbzIDs:   []uuid.UUID{artistMbzID},
+			TrackTitle:     "Tokyo Calling",
+			RecordingMbzID: trackMbzID,
+			ReleaseTitle:   "AG! Calling",
+			ReleaseMbzID:   releaseMbzID,
+			Time:           time.Now(),
+			UserID:         1,
+			SkipCacheImage: true,
+		}
+	}
+
+	// with the lookup enabled the recording is fetched for its duration
+	store := newTestDB()
+	mbzc := newCountingMock()
+	opts := newOpts()
+	opts.MbzCaller = mbzc
+	require.NoError(t, catalog.SubmitListen(ctx, store, opts))
+	assert.Positive(t, mbzc.TrackCalls, "expected a MusicBrainz recording lookup")
+
+	// with the lookup disabled (import mode) it is skipped
+	store = newTestDB()
+	mbzc = newCountingMock()
+	opts = newOpts()
+	opts.MbzCaller = mbzc
+	opts.SkipDurationLookup = true
+	require.NoError(t, catalog.SubmitListen(ctx, store, opts))
+	assert.Zero(t, mbzc.TrackCalls, "import mode must not look up durations")
+}
+
+// A release that is created by this listen cannot hold an existing track, so
+// the canonical-title lookup is skipped for it.
+func TestSubmitListen_SkipsTitleLookupForNewAlbum(t *testing.T) {
+	ctx := context.Background()
+	artistMbzID := uuid.MustParse("00000000-0000-0000-0000-000000000001")
+	releaseMbzID := uuid.MustParse("00000000-0000-0000-0000-000000000101")
+	trackMbzID := uuid.MustParse("00000000-0000-0000-0000-000000001001")
+
+	mbzc := newCountingMock()
+	store := newTestDB()
+
+	opts := catalog.SubmitListenOpts{
+		MbzCaller:          mbzc,
+		ArtistNames:        []string{"ATARAKSHII GAKKO!"},
+		Artist:             "ATARASHII GAKKO!",
+		ArtistMbzIDs:       []uuid.UUID{artistMbzID},
+		TrackTitle:         "Tokyo Calling",
+		RecordingMbzID:     trackMbzID,
+		ReleaseTitle:       "AG! Calling",
+		ReleaseMbzID:       releaseMbzID,
+		Duration:           100, // no duration lookup either
+		Time:               time.Now(),
+		UserID:             1,
+		SkipCacheImage:     true,
+		SkipDurationLookup: true,
+	}
+	require.NoError(t, catalog.SubmitListen(ctx, store, opts))
+	assert.Zero(t, mbzc.TrackCalls, "new album: no canonical title lookup expected")
+
+	// second listen, same release (now existing), different recording
+	secondTrackMbzID := uuid.MustParse("00000000-0000-0000-0000-000000001002")
+	opts.RecordingMbzID = secondTrackMbzID
+	opts.TrackTitle = "Another Track"
+	opts.Time = time.Now().Add(time.Minute)
+	require.NoError(t, catalog.SubmitListen(ctx, store, opts))
+	assert.Positive(t, mbzc.TrackCalls, "existing album: canonical title lookup expected")
+}
+
+// The canonical recording title is part of ListenBrainz exports, so matching it
+// against the database must not require a MusicBrainz request.
+func TestSubmitListen_UsesTitleAliasesBeforeMusicBrainz(t *testing.T) {
+	ctx := context.Background()
+	artistMbzID := uuid.MustParse("00000000-0000-0000-0000-000000000001")
+	releaseMbzID := uuid.MustParse("00000000-0000-0000-0000-000000000101")
+	trackMbzID := uuid.MustParse("00000000-0000-0000-0000-000000001001")
+
+	store := newTestDB()
+	mbzc := newCountingMock()
+
+	base := catalog.SubmitListenOpts{
+		MbzCaller:          mbzc,
+		ArtistNames:        []string{"ATARASHII GAKKO!"},
+		Artist:             "ATARASHII GAKKO!",
+		ArtistMbzIDs:       []uuid.UUID{artistMbzID},
+		TrackTitle:         "Tokyo Calling",
+		RecordingMbzID:     trackMbzID,
+		ReleaseTitle:       "AG! Calling",
+		ReleaseMbzID:       releaseMbzID,
+		Duration:           100,
+		Time:               time.Now(),
+		UserID:             1,
+		SkipCacheImage:     true,
+		SkipDurationLookup: true,
+	}
+	require.NoError(t, catalog.SubmitListen(ctx, store, base))
+
+	tracksBefore, err := store.Count(`SELECT COUNT(*) FROM tracks`)
+	require.NoError(t, err)
+
+	// a second client sends a lower-cased title plus the canonical one
+	second := base
+	second.TrackTitle = "tokyo calling"
+	second.TrackTitleAliases = []string{"Tokyo Calling"}
+	second.Time = time.Now().Add(time.Minute)
+	mbzc.TrackCalls = 0
+
+	require.NoError(t, catalog.SubmitListen(ctx, store, second))
+
+	tracksAfter, err := store.Count(`SELECT COUNT(*) FROM tracks`)
+	require.NoError(t, err)
+	assert.Equal(t, tracksBefore, tracksAfter, "the canonical title should match the existing track")
+	assert.Zero(t, mbzc.TrackCalls, "no MusicBrainz lookup expected when the title is known")
+}

@@ -13,12 +13,18 @@ import (
 )
 
 type AssociateTrackOpts struct {
-	ArtistIDs  []int32
-	AlbumID    int32
-	TrackMbzID uuid.UUID
-	TrackName  string
-	Duration   int32
-	Mbzc       mbz.MusicBrainzCaller
+	// SkipMbzTitleLookup skips the MusicBrainz lookup that resolves the
+	// canonical recording title. Set when the release was just created.
+	SkipMbzTitleLookup bool
+	// TrackTitleAliases are alternative titles provided by the client. They are
+	// matched against the database before MusicBrainz is asked for the title.
+	TrackTitleAliases []string
+	ArtistIDs         []int32
+	AlbumID           int32
+	TrackMbzID        uuid.UUID
+	TrackName         string
+	Duration          int32
+	Mbzc              mbz.MusicBrainzCaller
 }
 
 func AssociateTrack(ctx context.Context, d db.TrackStore, opts AssociateTrackOpts) (*models.Track, error) {
@@ -70,8 +76,8 @@ func matchTrackByMbzID(ctx context.Context, d db.TrackStore, opts AssociateTrack
 				return nil, fmt.Errorf("matchArtistsByMBIDMappings: %w", err)
 			}
 			l.Debug().Msgf("Updated track '%s' with MusicBrainz ID", track.Title)
-		} else {
-			l.Warn().Msgf("Attempted to update track %s with MusicBrainz ID, but an existing ID was already found", track.Title)
+		} else if *track.MbzID != opts.TrackMbzID {
+			l.Warn().Msgf("Track '%s' already has MusicBrainz ID %s, keeping it instead of %s", track.Title, track.MbzID, opts.TrackMbzID)
 		}
 		track.MbzID = &opts.TrackMbzID
 		return track, nil
@@ -92,20 +98,29 @@ func matchTrackByTrackInfo(ctx context.Context, d db.TrackStore, opts AssociateT
 	} else if !errors.Is(err, db.ErrNotFound) {
 		return nil, fmt.Errorf("matchTrackByTrackInfo: %w", err)
 	} else {
-		if opts.TrackMbzID != uuid.Nil {
-			mbzTrack, err := opts.Mbzc.GetTrack(ctx, opts.TrackMbzID)
-			if err == nil {
-				track, err := d.GetTrack(ctx, db.GetTrackOpts{
-					Title:     mbzTrack.Title,
-					ReleaseID: opts.AlbumID,
-					ArtistIDs: opts.ArtistIDs,
-				})
-				if err == nil {
-					if track.MbzID == nil || *track.MbzID == uuid.Nil || *track.MbzID == opts.TrackMbzID {
-						l.Debug().Msgf("Track '%s' found by MusicBrainz title, release and artist match", opts.TrackName)
-						return track, nil
-					}
-				}
+		// Titles the client already knows are free; only fall back to a
+		// MusicBrainz lookup when they do not resolve the track either.
+		aliases := opts.TrackTitleAliases
+		if len(aliases) == 0 && opts.TrackMbzID != uuid.Nil && !opts.SkipMbzTitleLookup {
+			if mbzTrack, err := opts.Mbzc.GetTrack(ctx, opts.TrackMbzID); err == nil {
+				aliases = []string{mbzTrack.Title}
+			}
+		}
+		for _, title := range aliases {
+			if title == "" || title == opts.TrackName {
+				continue
+			}
+			track, err := d.GetTrack(ctx, db.GetTrackOpts{
+				Title:     title,
+				ReleaseID: opts.AlbumID,
+				ArtistIDs: opts.ArtistIDs,
+			})
+			if err != nil {
+				continue
+			}
+			if track.MbzID == nil || *track.MbzID == uuid.Nil || *track.MbzID == opts.TrackMbzID {
+				l.Debug().Msgf("Track '%s' found by alternative title '%s'", opts.TrackName, title)
+				return track, nil
 			}
 		}
 		l.Debug().Msgf("Track '%s' could not be found by title and artist match", opts.TrackName)

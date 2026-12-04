@@ -128,6 +128,7 @@ func ImportListenBrainzFile(ctx context.Context, store importStore, mbzc mbz.Mus
 			Artist:             payload.TrackMeta.ArtistName,
 			ArtistMbzIDs:       artistMbzIDs,
 			TrackTitle:         payload.TrackMeta.TrackName,
+			TrackTitleAliases:  handlers.TrackTitleAliasesFromTrackMeta(payload.TrackMeta),
 			RecordingMbzID:     recordingMbzID,
 			ReleaseTitle:       payload.TrackMeta.ReleaseName,
 			ReleaseMbzID:       releaseMbzID,
@@ -138,6 +139,7 @@ func ImportListenBrainzFile(ctx context.Context, store importStore, mbzc mbz.Mus
 			UserID:             1,
 			Client:             client,
 			SkipCacheImage:     !cfg.FetchImagesDuringImport(),
+			SkipDurationLookup: true,
 		}
 		err = catalog.SubmitListen(ctx, store, opts)
 		if err != nil {

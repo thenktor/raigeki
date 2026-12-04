@@ -139,3 +139,28 @@ func TestDurationSecondsClamps(t *testing.T) {
 		t.Errorf("got %d, want 0", got)
 	}
 }
+
+func TestTrackTitleAliasesFromTrackMeta(t *testing.T) {
+	tests := []struct {
+		name string
+		meta LbzTrackMeta
+		want []string
+	}{
+		{"canonical title from mbid_mapping", LbzTrackMeta{TrackName: "tokyo calling", MBIDMapping: LbzMBIDMapping{RecordingName: "Tokyo Calling"}}, []string{"Tokyo Calling"}},
+		{"identical title", LbzTrackMeta{TrackName: "Tokyo Calling", MBIDMapping: LbzMBIDMapping{RecordingName: "Tokyo Calling"}}, nil},
+		{"no recording name", LbzTrackMeta{TrackName: "Tokyo Calling"}, nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := TrackTitleAliasesFromTrackMeta(tc.meta)
+			if len(got) != len(tc.want) {
+				t.Fatalf("got %v, want %v", got, tc.want)
+			}
+			for i := range got {
+				if got[i] != tc.want[i] {
+					t.Fatalf("got %v, want %v", got, tc.want)
+				}
+			}
+		})
+	}
+}
