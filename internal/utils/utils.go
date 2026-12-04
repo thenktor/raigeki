@@ -15,8 +15,9 @@ import (
 	"github.com/google/uuid"
 )
 
-func ParseUUIDSlice(str []string) ([]uuid.UUID, error) {
-	ret := make([]uuid.UUID, 0)
+// ParseUUIDSlice parses every valid UUID in str and silently skips the rest.
+func ParseUUIDSlice(str []string) []uuid.UUID {
+	ret := make([]uuid.UUID, 0, len(str))
 	for _, s := range str {
 		parsed, err := uuid.Parse(s)
 		if err != nil {
@@ -24,7 +25,7 @@ func ParseUUIDSlice(str []string) ([]uuid.UUID, error) {
 		}
 		ret = append(ret, parsed)
 	}
-	return ret, nil
+	return ret
 }
 
 func FlattenArtistNames(artists []*models.Artist) []string {

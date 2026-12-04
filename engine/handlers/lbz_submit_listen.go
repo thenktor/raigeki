@@ -56,6 +56,17 @@ type LbzMBIDMapping struct {
 	Artists       []LbzArtist `json:"artists"`
 }
 
+// ArtistMbzIDsFromTrackMeta returns the artist MusicBrainz IDs of a listen.
+// Clients send them either in additional_info.artist_mbids (current format) or
+// in mbid_mapping.artist_mbids (legacy); additional_info wins when both are
+// present. Invalid entries are skipped.
+func ArtistMbzIDsFromTrackMeta(meta LbzTrackMeta) []uuid.UUID {
+	if ids := utils.ParseUUIDSlice(meta.AdditionalInfo.ArtistMBIDs); len(ids) > 0 {
+		return ids
+	}
+	return utils.ParseUUIDSlice(meta.MBIDMapping.ArtistMBIDs)
+}
+
 type LbzAdditionalInfo struct {
 	MediaPlayer             string   `json:"media_player,omitempty"`
 	SubmissionClient        string   `json:"submission_client,omitempty"`
@@ -147,17 +158,7 @@ func LbzSubmitListenHandler(store submitListenHandlerStore, mbzc mbz.MusicBrainz
 				req.ListenType = "single"
 			}
 
-			artistMbzIDs, err := utils.ParseUUIDSlice(payload.TrackMeta.AdditionalInfo.ArtistMBIDs)
-			if err != nil {
-				l.Debug().AnErr("error", err).Msg("LbzSubmitListenHandler: Failed to parse one or more UUIDs")
-			}
-			if len(artistMbzIDs) < 1 {
-				l.Debug().AnErr("error", err).Msg("LbzSubmitListenHandler: Attempting to parse artist UUIDs from mbid_mapping")
-				utils.ParseUUIDSlice(payload.TrackMeta.MBIDMapping.ArtistMBIDs)
-				if err != nil {
-					l.Debug().AnErr("error", err).Msg("LbzSubmitListenHandler: Failed to parse one or more UUIDs")
-				}
-			}
+			artistMbzIDs := ArtistMbzIDsFromTrackMeta(payload.TrackMeta)
 			rgMbzID, err := uuid.Parse(payload.TrackMeta.AdditionalInfo.ReleaseGroupMBID)
 			if err != nil {
 				rgMbzID = uuid.Nil
