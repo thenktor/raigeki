@@ -96,6 +96,10 @@ type UserStore interface {
 	UpdateApiKeyLabel(ctx context.Context, opts UpdateApiKeyLabelOpts) error
 	RefreshSession(ctx context.Context, sessionId uuid.UUID, expiresAt time.Time) error
 	DeleteSession(ctx context.Context, sessionId uuid.UUID) error
+	// DeleteUserSessions removes all sessions of a user. The session with the
+	// given id is kept when except is not uuid.Nil, so a password change does
+	// not log the acting client out.
+	DeleteUserSessions(ctx context.Context, userID int32, except uuid.UUID) error
 	DeleteApiKey(ctx context.Context, id int32) error
 	CountUsers(ctx context.Context) (int64, error)
 }
