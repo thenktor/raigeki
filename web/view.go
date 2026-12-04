@@ -48,6 +48,9 @@ type itemRow struct {
 	Count        int64
 	TimeListened int64
 	BarWidth     int
+	// Placeholder is the CSS class used when the item has no image.
+	// Albums and tracks fall back to the generic disc artwork, artists to their initial.
+	Placeholder string
 }
 
 type itemList struct {
@@ -108,6 +111,7 @@ func albumRows(items []db.RankedItem[*models.Album]) []itemRow {
 			URL:          "/album/" + itoa(a.ID),
 			Count:        a.ListenCount,
 			TimeListened: a.TimeListened,
+			Placeholder:  "disc",
 		})
 	}
 	return out
@@ -125,6 +129,7 @@ func trackRows(items []db.RankedItem[*models.Track]) []itemRow {
 			URL:          "/track/" + itoa(a.ID),
 			Count:        a.ListenCount,
 			TimeListened: a.TimeListened,
+			Placeholder:  "disc",
 		})
 	}
 	return out
@@ -139,24 +144,26 @@ func rank(r int64) int64 {
 
 // listenRow is a single row of the listen feed.
 type listenRow struct {
-	TrackID int32
-	Track   string
-	Artists string
-	Image   string
-	When    time.Time
-	Loc     *time.Location
+	TrackID     int32
+	Track       string
+	Artists     string
+	Image       string
+	Placeholder string
+	When        time.Time
+	Loc         *time.Location
 }
 
 func listenRows(items []*models.Listen, loc *time.Location) []listenRow {
 	out := make([]listenRow, 0, len(items))
 	for _, l := range items {
 		out = append(out, listenRow{
-			TrackID: l.Track.ID,
-			Track:   l.Track.Title,
-			Artists: artistNames(l.Track.Artists),
-			Image:   imageURL(l.Track.Image),
-			When:    l.Time,
-			Loc:     loc,
+			TrackID:     l.Track.ID,
+			Track:       l.Track.Title,
+			Artists:     artistNames(l.Track.Artists),
+			Image:       imageURL(l.Track.Image),
+			Placeholder: "disc",
+			When:        l.Time,
+			Loc:         loc,
 		})
 	}
 	return out

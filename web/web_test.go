@@ -110,15 +110,16 @@ func TestPagesRender(t *testing.T) {
 		path string
 		want []string
 	}{
-		{"/", []string{"Your listening", "Test Artist", "Test Track", "Top artists"}},
+		{"/", []string{"Your listening", "Test Artist", "Test Track", "Top artists", `class="ph disc"`}},
 		{"/listens", []string{"Listens", "Test Track"}},
 		{"/chart/top/artists", []string{"Top artists", "Test Artist"}},
 		{"/chart/top/albums", []string{"Top albums", "Test Album"}},
 		{"/chart/top/tracks", []string{"Top tracks", "Test Track"}},
 		{"/rewind", []string{"Rewind"}},
 		{"/artist/1", []string{"Test Artist", "listens"}},
-		{"/album/1", []string{"Test Album", "Test Track"}},
-		{"/track/1", []string{"Test Track", "Test Artist"}},
+		// albums/tracks without artwork fall back to the disc placeholder
+		{"/album/1", []string{"Test Album", "Test Track", `class="ph xl disc"`}},
+		{"/track/1", []string{"Test Track", "Test Artist", `class="ph xl disc"`}},
 		{"/login", []string{"Log in"}},
 	}
 
@@ -237,7 +238,7 @@ func TestThemeCookie(t *testing.T) {
 
 func TestStaticAssets(t *testing.T) {
 	h := handlerFor(t)
-	for _, p := range []string{"/static/koito.css", "/static/htmx.min.js"} {
+	for _, p := range []string{"/static/koito.css", "/static/htmx.min.js", "/static/disc.svg"} {
 		if rec := get(t, h, p, nil); rec.Code != http.StatusOK || rec.Body.Len() == 0 {
 			t.Errorf("%s: status = %d, len = %d", p, rec.Code, rec.Body.Len())
 		}
