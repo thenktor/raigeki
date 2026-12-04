@@ -3,6 +3,15 @@ ifneq (,$(wildcard ./.env))
     export
 endif
 
+# Homebrew ships libarchive keg-only, so libvips' pkg-config file cannot find it.
+ifeq ($(shell uname -s),Darwin)
+    LIBARCHIVE_PC := $(shell brew --prefix libarchive 2>/dev/null)/lib/pkgconfig
+    ifneq ($(LIBARCHIVE_PC),/lib/pkgconfig)
+        PKG_CONFIG_PATH := $(LIBARCHIVE_PC):$(PKG_CONFIG_PATH)
+        export PKG_CONFIG_PATH
+    endif
+endif
+
 .PHONY: all test clean client
 
 api.debug:
