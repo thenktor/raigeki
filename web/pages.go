@@ -318,6 +318,8 @@ type rewindPage struct {
 	Artists *itemList
 	Albums  *itemList
 	Tracks  *itemList
+	Rows    []listenRow
+	Pager   *pager
 }
 
 func (s *Server) rewindPage(w http.ResponseWriter, r *http.Request) {
@@ -360,6 +362,17 @@ func (s *Server) rewindPage(w http.ResponseWriter, r *http.Request) {
 		years = []int{year}
 	}
 
+	const listensPerPage = itemsPerPage * 2
+	pageNr := pageFromQuery(r)
+	listens, err := s.store.GetListensPaginated(ctx, db.GetItemsOpts{
+		Page:      pageNr,
+		Limit:     listensPerPage,
+		Timeframe: tf,
+	})
+	if err != nil {
+		l.Err(err).Msg("web: rewind: listens")
+	}
+
 	page := rewindPage{
 		base:    s.newBase(r, "Rewind - Koito", "rewind"),
 		Year:    year,
@@ -372,5 +385,9 @@ func (s *Server) rewindPage(w http.ResponseWriter, r *http.Request) {
 	page.Artists.finish()
 	page.Albums.finish()
 	page.Tracks.finish()
+	if listens != nil {
+		page.Rows = listenRows(listens.Items, loc)
+		page.Pager = newPager(r, pageNr, listensPerPage, listens.TotalCount)
+	}
 	s.renderPage(w, r, "rewind", "rewindBody", page)
 }

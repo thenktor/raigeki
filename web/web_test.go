@@ -104,16 +104,19 @@ func handlerFor(t *testing.T) http.Handler {
 				return
 			}
 		}
-		// one listen from a much older year, so the rewind year picker has to
-		// derive its range from the data instead of showing a fixed window
-		if err := store.SaveListen(ctx, db.SaveListenOpts{
-			TrackID: track.ID,
-			Time:    time.Date(2005, time.June, 15, 20, 0, 0, 0, time.UTC),
-			UserID:  user.ID,
-			Client:  "test",
-		}); err != nil {
-			setupErr = err
-			return
+		// a batch of listens from a much older year: derives the rewind year
+		// picker from the data and gives the rewind listen list two pages
+		old := time.Date(2005, time.June, 15, 20, 0, 0, 0, time.UTC)
+		for i := 0; i < 45; i++ {
+			if err := store.SaveListen(ctx, db.SaveListenOpts{
+				TrackID: track.ID,
+				Time:    old.Add(time.Duration(i) * time.Minute),
+				UserID:  user.ID,
+				Client:  "test",
+			}); err != nil {
+				setupErr = err
+				return
+			}
 		}
 		testStore = store
 		handler = web.New(store)
@@ -593,8 +596,41 @@ func TestRewindOffersAllListenYears(t *testing.T) {
 	if !strings.Contains(old, "Rewind 2005") {
 		t.Error("rewind for 2005 did not render")
 	}
-	if !strings.Contains(old, "1 plays") && !strings.Contains(old, ">1<") {
-		t.Errorf("rewind for 2005 does not mention the single listen")
+	if !strings.Contains(old, "45 plays") {
+		t.Error("rewind for 2005 does not mention the listens")
+	}
+}
+
+// The rewind page lists the listens of the selected year and lets the user page
+// through them without losing the year.
+func TestRewindListenPagination(t *testing.T) {
+	h := handlerFor(t)
+
+	first := get(t, h, "/rewind?year=2005", nil).Body.String()
+	if got := strings.Count(first, `<li class="listen">`); got != 40 {
+		t.Errorf("page 1 lists %d listens, want 40", got)
+	}
+	if !strings.Contains(first, "Page 1 of 2") {
+		t.Error("page 1 does not show the pager")
+	}
+
+	// the pager link has to keep the year
+	if !strings.Contains(first, "/rewind?page=2&amp;year=2005") && !strings.Contains(first, "/rewind?year=2005&amp;page=2") {
+		t.Error("pager link lost the year")
+	}
+
+	second := get(t, h, "/rewind?year=2005&page=2", nil).Body.String()
+	if got := strings.Count(second, `<li class="listen">`); got != 5 {
+		t.Errorf("page 2 lists %d listens, want 5", got)
+	}
+	if !strings.Contains(second, "Page 2 of 2") {
+		t.Error("page 2 does not show the pager")
+	}
+
+	// HTMX only gets the page body
+	fragment := get(t, h, "/rewind?year=2005&page=2", map[string]string{"HX-Request": "true"}).Body.String()
+	if strings.Contains(fragment, "<html") || !strings.Contains(fragment, "Page 2 of 2") {
+		t.Error("HTMX request did not return the rewind body")
 	}
 }
 
