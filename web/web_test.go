@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -102,6 +103,17 @@ func handlerFor(t *testing.T) http.Handler {
 				setupErr = err
 				return
 			}
+		}
+		// one listen from a much older year, so the rewind year picker has to
+		// derive its range from the data instead of showing a fixed window
+		if err := store.SaveListen(ctx, db.SaveListenOpts{
+			TrackID: track.ID,
+			Time:    time.Date(2005, time.June, 15, 20, 0, 0, 0, time.UTC),
+			UserID:  user.ID,
+			Client:  "test",
+		}); err != nil {
+			setupErr = err
+			return
 		}
 		testStore = store
 		handler = web.New(store)
@@ -562,6 +574,27 @@ func TestPasswordChangeInvalidatesOtherSessions(t *testing.T) {
 	// restore the original password for the remaining tests
 	if rec := changePassword("temporary-password-1", "hunter2hunter2"); rec.Code != http.StatusSeeOther {
 		t.Fatalf("restoring the password failed: status = %d", rec.Code)
+	}
+}
+
+// The rewind page must offer every year that has listens, not a fixed window.
+func TestRewindOffersAllListenYears(t *testing.T) {
+	h := handlerFor(t)
+	current := strconv.Itoa(time.Now().UTC().Year())
+
+	page := get(t, h, "/rewind", nil).Body.String()
+	for _, want := range []string{current, "2005", "?year=2005"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("rewind page does not offer %q", want)
+		}
+	}
+
+	old := get(t, h, "/rewind?year=2005", nil).Body.String()
+	if !strings.Contains(old, "Rewind 2005") {
+		t.Error("rewind for 2005 did not render")
+	}
+	if !strings.Contains(old, "1 plays") && !strings.Contains(old, ">1<") {
+		t.Errorf("rewind for 2005 does not mention the single listen")
 	}
 }
 

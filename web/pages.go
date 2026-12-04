@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"net/http"
+	"sort"
 	"time"
 
 	"github.com/gabehf/koito/internal/db"
@@ -337,9 +338,26 @@ func (s *Server) rewindPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	years := make([]int, 0, 10)
-	for y := time.Now().In(loc).Year(); y > time.Now().In(loc).Year()-10; y-- {
-		years = append(years, y)
+	// Offer every year that actually has listens, not just a fixed window.
+	years, err := s.store.GetListenYears(ctx, loc)
+	if err != nil {
+		l.Err(err).Msg("web: rewind: listen years")
+		years = nil
+	}
+	selected := false
+	for _, y := range years {
+		if y == year {
+			selected = true
+			break
+		}
+	}
+	if !selected {
+		// keep an explicitly requested year selectable
+		years = append(years, year)
+		sort.Sort(sort.Reverse(sort.IntSlice(years)))
+	}
+	if len(years) == 0 {
+		years = []int{year}
 	}
 
 	page := rewindPage{
