@@ -190,6 +190,9 @@ func loadConfig(getenv func(string) string, version string) (*config, error) {
 	}
 
 	cfg.defaultTheme = getenv(DEFAULT_THEME_ENV)
+	if cfg.defaultTheme == "" {
+		cfg.defaultTheme = "unto-others"
+	}
 
 	cfg.configDir = getenv(CONFIG_DIR_ENV)
 	if cfg.configDir == "" {

@@ -1,5 +1,5 @@
 :root{
---bg:#191310;--bg-2:#231b18;--bg-3:#3c2e2a;--fg:#f5ece3;--fg-2:#cfc3b7;--fg-3:#a69890;--primary:#e5846a;--primary-dim:#c06b52;--accent:#f0c84a;--accent-dim:#d0aa38;--error:#d46260;--warning:#e8a840;--success:#7ab87a;--info:#7aadd4;
+--bg:#060b09;--bg-2:#0d1412;--bg-3:#1a2622;--fg:#ece4ea;--fg-2:#b7a7b2;--fg-3:#8a7d88;--primary:#c88ba4;--primary-dim:#9c6479;--accent:#5f9e94;--accent-dim:#44756d;--error:#d4686f;--warning:#d9a05a;--success:#7bb08a;--info:#7fa8c9;
 }
 [data-theme="yuu"]{--bg:#191310;--bg-2:#231b18;--bg-3:#3c2e2a;--fg:#f5ece3;--fg-2:#cfc3b7;--fg-3:#a69890;--primary:#e5846a;--primary-dim:#c06b52;--accent:#f0c84a;--accent-dim:#d0aa38;--error:#d46260;--warning:#e8a840;--success:#7ab87a;--info:#7aadd4;}
 [data-theme="varia"]{--bg:#19191d;--bg-2:#1D1D24;--bg-3:#343442;--fg:#edeef2;--fg-2:#a8a8b4;--fg-3:#848492;--primary:#D073F5;--primary-dim:#9850be;--accent:#f0ad0a;--accent-dim:#c88c08;--error:#F06767;--warning:#f07828;--success:#48b058;--info:#4090e8;}
@@ -13,6 +13,8 @@
 [data-theme="urim"]{--bg:#0e1510;--bg-2:#131C13;--bg-3:#243520;--fg:#dce8c0;--fg-2:#a0b87a;--fg-3:#728858;--primary:#e8d000;--primary-dim:#b8a010;--accent:#3ec8a8;--accent-dim:#2a9880;--error:#F06A56;--warning:#e89828;--success:#52b864;--info:#4898d8;}
 [data-theme="match"]{--bg:#071014;--bg-2:#0A181E;--bg-3:#152E3B;--fg:#ebeaeb;--fg-2:#BDBDBD;--fg-3:#A2A2A2;--primary:#fda827;--primary-dim:#C78420;--accent:#277CFD;--accent-dim:#1F60C1;--error:#F06F56;--warning:#FFC107;--success:#28A745;--info:#17A2B8;}
 [data-theme="lemon"]{--bg:#1a171a;--bg-2:#201c20;--bg-3:#302b30;--fg:#e6e2dc;--fg-2:#b2aca1;--fg-3:#968f82;--primary:#f5c737;--primary-dim:#c29d2f;--accent:#277cfd;--accent-dim:#1f60c1;--error:#ED7F6F;--warning:#e89020;--success:#48b058;--info:#2090c0;}
+
+[data-theme="unto-others"]{--bg:#060b09;--bg-2:#0d1412;--bg-3:#1a2622;--fg:#ece4ea;--fg-2:#b7a7b2;--fg-3:#8a7d88;--primary:#c88ba4;--primary-dim:#9c6479;--accent:#5f9e94;--accent-dim:#44756d;--error:#d4686f;--warning:#d9a05a;--success:#7bb08a;--info:#7fa8c9;}
 
 /* ---------------------------------------------------------------------------
    base

@@ -23,7 +23,7 @@ If the environment variable is defined without **and** with the suffix at the sa
 
 ##### KOITO_DEFAULT_THEME
 
-- Default: `yuu`
+- Default: `unto-others`
 - Description: The lowercase name of the default theme to be used by the client. Overridden if a user picks a theme in the theme switcher.
 
 ##### KOITO_LOGIN_GATE
