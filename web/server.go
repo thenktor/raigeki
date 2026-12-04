@@ -130,6 +130,10 @@ func (s *Server) withUser(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		// Pages are rendered per request and can contain private data (API keys,
+		// listening history), so they must never end up in a cache.
+		w.Header().Set("Cache-Control", "no-store")
+
 		u := s.currentUser(r)
 		if u == nil && cfg.LoginGate() && !publicPath(r.URL.Path) {
 			if isHTMX(r) {
