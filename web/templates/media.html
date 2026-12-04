@@ -8,6 +8,8 @@
     </div>
     <div class="media-meta">
       <span class="kind">{{.Kind}}</span>
+      {{if .Message}}<p class="notice ok">{{.Message}}</p>{{end}}
+      {{if .Error}}<p class="notice err">{{.Error}}</p>{{end}}
       <h1>{{.Title}}</h1>
       {{if .Subtitle}}<p class="subtitle">{{.Subtitle}}</p>{{end}}
 
@@ -35,6 +37,7 @@
         {{range .Aliases}}<span class="chip small" title="{{.Source}}">{{.Alias}}</span>{{end}}
       </p>
       {{end}}
+
     </div>
   </header>
 
@@ -44,5 +47,7 @@
   </div>
 
   {{if .LastPlayed}}{{template "listenList" .LastPlayed}}{{end}}
+
+  {{if ne .Kind "track"}}{{template "imageUpload" .}}{{end}}
 </div>
 {{end}}

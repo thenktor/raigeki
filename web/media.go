@@ -40,6 +40,13 @@ type mediaPage struct {
 	// album/track specific
 	AlbumID    int32
 	AlbumTitle string
+
+	// CanEdit enables the artwork forms; UploadURL/ResetURL are their actions.
+	CanEdit   bool
+	UploadURL string
+	ResetURL  string
+	Message   string
+	Error     string
 }
 
 func (s *Server) artistPage(w http.ResponseWriter, r *http.Request) {
@@ -61,6 +68,11 @@ func (s *Server) artistPage(w http.ResponseWriter, r *http.Request) {
 
 	page := mediaPage{
 		base:         s.newBase(r, artist.Name+" - Koito", "home"),
+		CanEdit:      canEdit(r),
+		UploadURL:    "/artist/" + itoa(id) + "/image",
+		ResetURL:     "/artist/" + itoa(id) + "/image/reset",
+		Message:      r.URL.Query().Get("msg"),
+		Error:        r.URL.Query().Get("err"),
 		Kind:         "artist",
 		ID:           artist.ID,
 		Title:        artist.Name,
@@ -112,6 +124,11 @@ func (s *Server) albumPage(w http.ResponseWriter, r *http.Request) {
 
 	page := mediaPage{
 		base:         s.newBase(r, album.Title+" - Koito", "home"),
+		CanEdit:      canEdit(r),
+		UploadURL:    "/album/" + itoa(id) + "/image",
+		ResetURL:     "/album/" + itoa(id) + "/image/reset",
+		Message:      r.URL.Query().Get("msg"),
+		Error:        r.URL.Query().Get("err"),
 		Kind:         "album",
 		ID:           album.ID,
 		Title:        album.Title,

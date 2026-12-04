@@ -1,11 +1,14 @@
 package web_test
 
 import (
+	"bytes"
 	"context"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -242,5 +245,167 @@ func TestStaticAssets(t *testing.T) {
 		if rec := get(t, h, p, nil); rec.Code != http.StatusOK || rec.Body.Len() == 0 {
 			t.Errorf("%s: status = %d, len = %d", p, rec.Code, rec.Body.Len())
 		}
+	}
+}
+
+func loginCookie(t *testing.T, h http.Handler) *http.Cookie {
+	t.Helper()
+	form := url.Values{"username": {"admin"}, "password": {"hunter2hunter2"}}
+	req := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	cookies := rec.Result().Cookies()
+	if len(cookies) == 0 {
+		t.Fatalf("login failed: %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	return cookies[0]
+}
+
+func multipartImage(t *testing.T, field, filename string) (*bytes.Buffer, string) {
+	t.Helper()
+	img, err := os.ReadFile(filepath.Join("..", "test_assets", filename))
+	if err != nil {
+		t.Fatalf("reading test image: %v", err)
+	}
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	fw, err := mw.CreateFormFile(field, filename)
+	if err != nil {
+		t.Fatalf("CreateFormFile: %v", err)
+	}
+	if _, err := fw.Write(img); err != nil {
+		t.Fatalf("write form file: %v", err)
+	}
+	if err := mw.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	return &buf, mw.FormDataContentType()
+}
+
+func TestUploadArtistImage(t *testing.T) {
+	h := handlerFor(t)
+	cookie := loginCookie(t, h)
+
+	body, contentType := multipartImage(t, "image", "yuu.jpg")
+	req := httptest.NewRequest(http.MethodPost, "/artist/1/image", body)
+	req.Header.Set("Content-Type", contentType)
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d, want 303 (body: %s)", rec.Code, rec.Body.String())
+	}
+	if loc := rec.Header().Get("Location"); !strings.HasPrefix(loc, "/artist/1?msg=") {
+		t.Fatalf("Location = %q, want /artist/1?msg=...", loc)
+	}
+
+	// the page now renders a real image instead of the initial placeholder
+	pageReq := httptest.NewRequest(http.MethodGet, "/artist/1", nil)
+	pageReq.AddCookie(cookie)
+	pageRec := httptest.NewRecorder()
+	h.ServeHTTP(pageRec, pageReq)
+	page := pageRec.Body.String()
+	if !strings.Contains(page, `/image/`) {
+		t.Fatalf("artist page has no image after upload")
+	}
+	// the upload form lives in a collapsed <details> at the bottom of the page
+	for _, want := range []string{`<summary>Edit</summary>`, `id="drop-zone"`, `id="drop-title"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("artist page missing %q", want)
+		}
+	}
+	if !strings.Contains(page, `<details class="upload-details" id="artwork"`) {
+		t.Errorf("upload section is not a collapsed details element")
+	}
+}
+
+func TestUploadRejectsNonImage(t *testing.T) {
+	h := handlerFor(t)
+	cookie := loginCookie(t, h)
+
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	fw, _ := mw.CreateFormFile("image", "notes.txt")
+	fw.Write([]byte("this is definitely not an image"))
+	mw.Close()
+
+	req := httptest.NewRequest(http.MethodPost, "/album/1/image", &buf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d, want 303", rec.Code)
+	}
+	if loc := rec.Header().Get("Location"); !strings.Contains(loc, "err=") {
+		t.Fatalf("Location = %q, want an err= redirect", loc)
+	}
+}
+
+// Fetching user-supplied URLs was removed: only file uploads are accepted.
+func TestImageURLIsRejected(t *testing.T) {
+	h := handlerFor(t)
+	cookie := loginCookie(t, h)
+
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	mw.WriteField("image_url", "http://127.0.0.1:1/cover.jpg")
+	mw.Close()
+	contentType := mw.FormDataContentType()
+	req := httptest.NewRequest(http.MethodPost, "/artist/1/image", &buf)
+	req.Header.Set("Content-Type", contentType)
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d, want 303", rec.Code)
+	}
+	if loc := rec.Header().Get("Location"); !strings.Contains(loc, "err=") {
+		t.Fatalf("Location = %q, want an err= redirect", loc)
+	}
+}
+
+// Resetting removes the stored artwork; with no image providers enabled in
+// tests nothing new can be fetched, so the page falls back to the placeholder.
+func TestResetArtistImage(t *testing.T) {
+	h := handlerFor(t)
+	cookie := loginCookie(t, h)
+
+	// make sure there is artwork to reset
+	body, contentType := multipartImage(t, "image", "yuu.jpg")
+	req := httptest.NewRequest(http.MethodPost, "/artist/1/image", body)
+	req.Header.Set("Content-Type", contentType)
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("upload: status = %d", rec.Code)
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/artist/1/image/reset", nil)
+	req.AddCookie(cookie)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("reset: status = %d", rec.Code)
+	}
+	if loc := rec.Header().Get("Location"); !strings.HasPrefix(loc, "/artist/1?msg=") {
+		t.Fatalf("reset: Location = %q", loc)
+	}
+
+	pageReq := httptest.NewRequest(http.MethodGet, "/artist/1", nil)
+	pageReq.AddCookie(cookie)
+	pageRec := httptest.NewRecorder()
+	h.ServeHTTP(pageRec, pageReq)
+	page := pageRec.Body.String()
+	if strings.Contains(page, `<img src="/image/`) {
+		t.Errorf("artist page still shows an artwork image after reset")
+	}
+	if !strings.Contains(page, `class="ph xl"`) {
+		t.Errorf("artist page does not fall back to the initial placeholder")
 	}
 }
