@@ -238,21 +238,31 @@ func Run(
 
 	l.Debug().Msg("Engine: Checking import configuration")
 	if !cfg.SkipImport() {
-		go func() {
+		safeGo(l, "importer", func() {
 			RunImporter(l, store, mbzC)
-		}()
+		})
 	}
 
 	l.Info().Msg("Engine: Pruning orphaned images")
-	go catalog.PruneOrphanedImages(logger.NewContext(l), store)
+	safeGo(l, "prune-orphaned-images", func() {
+		catalog.PruneOrphanedImages(logger.NewContext(l), store)
+	})
 	l.Info().Msg("Engine: Checking image cache migration status")
-	go catalog.MigrateImageCache(logger.NewContext(l), store)
+	safeGo(l, "migrate-image-cache", func() {
+		catalog.MigrateImageCache(logger.NewContext(l), store)
+	})
 	l.Info().Msg("Engine: Running duration backfill task")
-	go catalog.BackfillTrackDurationsFromMusicBrainz(ctx, store, mbzC)
+	safeGo(l, "backfill-track-durations", func() {
+		catalog.BackfillTrackDurationsFromMusicBrainz(ctx, store, mbzC)
+	})
 	l.Info().Msg("Engine: Attempting to fetch missing artist images")
-	go catalog.FetchMissingArtistImages(ctx, store)
+	safeGo(l, "fetch-artist-images", func() {
+		catalog.FetchMissingArtistImages(ctx, store)
+	})
 	l.Info().Msg("Engine: Attempting to fetch missing album images")
-	go catalog.FetchMissingAlbumImages(ctx, store)
+	safeGo(l, "fetch-album-images", func() {
+		catalog.FetchMissingAlbumImages(ctx, store)
+	})
 
 	l.Info().Msg("Engine: Initialization finished")
 	quit := make(chan os.Signal, 1)
@@ -271,6 +281,20 @@ func Run(
 	}
 	l.Info().Msg("Engine: Shutdown successful")
 	return nil
+}
+
+// safeGo runs a startup task in the background and turns a panic into a log
+// entry. A panic in a plain goroutine terminates the whole process, which would
+// turn a single bad data set into a restart loop.
+func safeGo(l *zerolog.Logger, task string, fn func()) {
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				l.Error().Interface("panic", r).Str("task", task).Msg("Engine: Background task panicked")
+			}
+		}()
+		fn()
+	}()
 }
 
 func RunImporter(l *zerolog.Logger, store db.DB, mbzc mbz.MusicBrainzCaller) {

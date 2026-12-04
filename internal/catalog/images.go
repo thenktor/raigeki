@@ -138,6 +138,16 @@ func FetchMissingAlbumImages(ctx context.Context, store db.AlbumStore) error {
 		for _, album := range albums {
 			from = album.ID
 
+			if len(album.Artists) == 0 {
+				// Nothing to search with, and the image providers index into
+				// this slice. Skip instead of risking a panic in a task that
+				// runs in the background at every start.
+				l.Warn().
+					Str("title", album.Title).
+					Msg("FetchMissingAlbumImages: Skipping album without artists")
+				continue
+			}
+
 			l.Debug().
 				Str("title", album.Title).
 				Msg("FetchMissingAlbumImages: Attempting to fetch missing album image")

@@ -13,13 +13,14 @@ import (
 	"github.com/gabehf/koito/engine"
 	"github.com/gabehf/koito/internal/cfg"
 	"github.com/gabehf/koito/internal/db/sqlite"
-	"github.com/gabehf/koito/internal/utils"
 )
 
 var store *sqlite.Sqlite
 
 func getTestGetenv() func(string) string {
-	dir, err := utils.GenerateRandomString(8)
+	// an absolute temp dir keeps leftovers out of the repository when a test
+	// run is interrupted before TestMain can clean up
+	dir, err := os.MkdirTemp("", "koito-engine-test-*")
 	if err != nil {
 		panic(err)
 	}
