@@ -4,7 +4,7 @@
 <div class="page">
   <header class="media-head">
     <div class="media-art">
-      {{if .Image}}<img src="{{.Image}}" alt="" width="220" height="220">{{else}}<span class="ph xl">{{initial .Title}}</span>{{end}}
+      {{if .Image}}<img src="{{.Image}}" alt="" width="220" height="220">{{else}}<span class="ph xl{{if .Placeholder}} {{.Placeholder}}{{end}}" aria-hidden="true">{{if not .Placeholder}}{{initial .Title}}{{end}}</span>{{end}}
     </div>
     <div class="media-meta">
       <span class="kind">{{.Kind}}</span>

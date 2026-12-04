@@ -25,6 +25,7 @@ type mediaPage struct {
 	Title        string
 	Subtitle     string
 	Image        string
+	Placeholder  string
 	ListenCount  int64
 	TimeListened int64
 	FirstListen  int64
@@ -116,6 +117,7 @@ func (s *Server) albumPage(w http.ResponseWriter, r *http.Request) {
 		Title:        album.Title,
 		Subtitle:     artistNames(album.Artists),
 		Image:        imageURL(album.Image),
+		Placeholder:  "disc",
 		ListenCount:  album.ListenCount,
 		TimeListened: album.TimeListened,
 		FirstListen:  album.FirstListen,
@@ -169,6 +171,7 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request) {
 		Title:        track.Title,
 		Subtitle:     artistNames(track.Artists),
 		Image:        imageURL(track.Image),
+		Placeholder:  "disc",
 		ListenCount:  track.ListenCount,
 		TimeListened: track.TimeListened,
 		FirstListen:  track.FirstListen,

@@ -8,11 +8,12 @@ import (
 )
 
 type searchResult struct {
-	Kind     string
-	Title    string
-	Subtitle string
-	Image    string
-	URL      string
+	Kind        string
+	Title       string
+	Subtitle    string
+	Image       string
+	Placeholder string
+	URL         string
 }
 
 // searchFragment powers the sidebar search box.
@@ -35,14 +36,14 @@ func (s *Server) searchFragment(w http.ResponseWriter, r *http.Request) {
 	}
 	if albums, err := s.store.SearchAlbums(ctx, q); err == nil {
 		for _, a := range albums {
-			results = append(results, searchResult{Kind: "Album", Title: a.Title, Subtitle: artistNames(a.Artists), Image: imageURL(a.Image), URL: "/album/" + itoa(a.ID)})
+			results = append(results, searchResult{Kind: "Album", Title: a.Title, Subtitle: artistNames(a.Artists), Image: imageURL(a.Image), Placeholder: "disc", URL: "/album/" + itoa(a.ID)})
 		}
 	} else {
 		l.Err(err).Msg("web: search albums")
 	}
 	if tracks, err := s.store.SearchTracks(ctx, q); err == nil {
 		for _, t := range tracks {
-			results = append(results, searchResult{Kind: "Track", Title: t.Title, Subtitle: artistNames(t.Artists), Image: imageURL(t.Image), URL: "/track/" + itoa(t.ID)})
+			results = append(results, searchResult{Kind: "Track", Title: t.Title, Subtitle: artistNames(t.Artists), Image: imageURL(t.Image), Placeholder: "disc", URL: "/track/" + itoa(t.ID)})
 		}
 	} else {
 		l.Err(err).Msg("web: search tracks")
