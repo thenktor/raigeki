@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gabehf/koito/engine/middleware"
@@ -34,8 +37,59 @@ type LbzSubmitListenRequest struct {
 }
 
 type LbzSubmitListenPayload struct {
-	ListenedAt int64        `json:"listened_at,omitempty"`
+	ListenedAt LbzNumber    `json:"listened_at,omitempty"`
 	TrackMeta  LbzTrackMeta `json:"track_metadata"`
+}
+
+// LbzNumber is a JSON number used for unix timestamps and durations. Some
+// exporters (e.g. pandas based ones) write whole numbers as floating point
+// values like 1796331386.0, which encoding/json refuses to unmarshal into an
+// integer type. Values are truncated towards zero, and numeric strings are
+// accepted as well.
+type LbzNumber int64
+
+func (n *LbzNumber) UnmarshalJSON(b []byte) error {
+	s := strings.TrimSpace(string(b))
+	if s == "null" || s == "" {
+		*n = 0
+		return nil
+	}
+	s = strings.Trim(s, `"`)
+	if i, err := strconv.ParseInt(s, 10, 64); err == nil {
+		*n = LbzNumber(i)
+		return nil
+	}
+	f, err := strconv.ParseFloat(s, 64)
+	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+		return fmt.Errorf("invalid number %q", string(b))
+	}
+	*n = LbzNumber(math.Trunc(f))
+	return nil
+}
+
+// DurationSeconds returns the listen duration in seconds from either the
+// duration or the duration_ms field, or 0 when neither is usable.
+func DurationSeconds(info LbzAdditionalInfo) int32 {
+	if v := int64(info.Duration); v > 0 {
+		return clampInt32(v)
+	}
+	if v := int64(info.DurationMs); v > 0 {
+		return clampInt32(v / 1000)
+	}
+	return 0
+}
+
+// clampInt32 caps a value at the int32 range so a bogus duration cannot wrap
+// around.
+func clampInt32(v int64) int32 {
+	switch {
+	case v > math.MaxInt32:
+		return math.MaxInt32
+	case v < 0:
+		return 0
+	default:
+		return int32(v)
+	}
 }
 
 type LbzTrackMeta struct {
@@ -68,18 +122,18 @@ func ArtistMbzIDsFromTrackMeta(meta LbzTrackMeta) []uuid.UUID {
 }
 
 type LbzAdditionalInfo struct {
-	MediaPlayer             string   `json:"media_player,omitempty"`
-	SubmissionClient        string   `json:"submission_client,omitempty"`
-	SubmissionClientVersion string   `json:"submission_client_version,omitempty"`
-	ReleaseMBID             string   `json:"release_mbid,omitempty"`
-	ReleaseGroupMBID        string   `json:"release_group_mbid,omitempty"`
-	ArtistMBIDs             []string `json:"artist_mbids,omitempty"`
-	ArtistNames             []string `json:"artist_names,omitempty"`
-	RecordingMBID           string   `json:"recording_mbid,omitempty"`
-	DurationMs              int32    `json:"duration_ms,omitempty"`
-	Duration                int32    `json:"duration,omitempty"`
-	Tags                    []string `json:"tags,omitempty"`
-	AlbumArtist             string   `json:"albumartist,omitempty"`
+	MediaPlayer             string    `json:"media_player,omitempty"`
+	SubmissionClient        string    `json:"submission_client,omitempty"`
+	SubmissionClientVersion string    `json:"submission_client_version,omitempty"`
+	ReleaseMBID             string    `json:"release_mbid,omitempty"`
+	ReleaseGroupMBID        string    `json:"release_group_mbid,omitempty"`
+	ArtistMBIDs             []string  `json:"artist_mbids,omitempty"`
+	ArtistNames             []string  `json:"artist_names,omitempty"`
+	RecordingMBID           string    `json:"recording_mbid,omitempty"`
+	DurationMs              LbzNumber `json:"duration_ms,omitempty"`
+	Duration                LbzNumber `json:"duration,omitempty"`
+	Tags                    []string  `json:"tags,omitempty"`
+	AlbumArtist             string    `json:"albumartist,omitempty"`
 }
 
 const (
@@ -185,16 +239,11 @@ func LbzSubmitListenHandler(store submitListenHandlerStore, mbzc mbz.MusicBrainz
 				client = payload.TrackMeta.AdditionalInfo.SubmissionClient
 			}
 
-			var duration int32
-			if payload.TrackMeta.AdditionalInfo.Duration != 0 {
-				duration = payload.TrackMeta.AdditionalInfo.Duration
-			} else if payload.TrackMeta.AdditionalInfo.DurationMs != 0 {
-				duration = payload.TrackMeta.AdditionalInfo.DurationMs / 1000
-			}
+			duration := DurationSeconds(payload.TrackMeta.AdditionalInfo)
 
 			var listenedAt = time.Now()
 			if payload.ListenedAt != 0 {
-				listenedAt = time.Unix(payload.ListenedAt, 0)
+				listenedAt = time.Unix(int64(payload.ListenedAt), 0)
 			}
 
 			var artistMbidMap []catalog.ArtistMbidMap
