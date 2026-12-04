@@ -621,3 +621,45 @@ func TestLoginRateLimited(t *testing.T) {
 		t.Errorf("no 429 after 20 failed login attempts")
 	}
 }
+
+// Rendered pages can contain secrets (API keys) and are per-request views, so
+// they must not be cached. Static assets keep their cache-friendly headers.
+func TestPagesAreNotCached(t *testing.T) {
+	h := handlerFor(t)
+	cookie := sessionCookie(t, h)
+
+	for _, path := range []string{"/", "/settings", "/login"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.AddCookie(cookie)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+			t.Errorf("%s: Cache-Control = %q, want no-store", path, got)
+		}
+	}
+
+	// static assets stay cacheable
+	rec := get(t, h, "/static/koito.css", nil)
+	if got := rec.Header().Get("Cache-Control"); got == "no-store" {
+		t.Errorf("static asset must not be no-store")
+	}
+}
+
+// The key stays visible in the list, so the page must not claim otherwise.
+func TestSettingsDoesNotPromiseSingleReveal(t *testing.T) {
+	h := handlerFor(t)
+	cookie := sessionCookie(t, h)
+
+	req := httptest.NewRequest(http.MethodGet, "/settings", nil)
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	body := rec.Body.String()
+
+	if strings.Contains(body, "will not be shown again") {
+		t.Error("settings page still claims the key is shown only once")
+	}
+	if !strings.Contains(body, "New API key created") && !strings.Contains(body, "API keys") {
+		t.Error("settings page is missing the API key section")
+	}
+}

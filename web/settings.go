@@ -51,7 +51,6 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		l.Err(err).Msg("web: get api keys")
 	}
 	page.Keys = keys
-	page.NewKey = r.URL.Query().Get("newkey")
 
 	s.render(w, "settings", page)
 }
