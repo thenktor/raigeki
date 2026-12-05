@@ -152,7 +152,7 @@ func getTestGetenv() func(string) string {
 			return "debug"
 		case cfg.SQLITE_ENABLED:
 			return "true"
-		case cfg.CONFIG_DIR_ENV:
+		case cfg.DB_DIR_ENV:
 			return dir
 		case cfg.DISABLE_DEEZER_ENV, cfg.DISABLE_COVER_ART_ARCHIVE_ENV, cfg.DISABLE_MUSICBRAINZ_ENV, cfg.ENABLE_FULL_IMAGE_CACHE_ENV:
 			return "true"
@@ -308,9 +308,9 @@ func TestMain(m *testing.M) {
 	// 	log.Fatalf("Could not purge resource: %s", err)
 	// }
 
-	err = os.RemoveAll(cfg.ConfigDir())
+	err = os.RemoveAll(cfg.DBDir())
 	if err != nil {
-		log.Fatalf("Could not remove temporary config dir: %v", err)
+		log.Fatalf("Could not remove temporary database dir: %v", err)
 	}
 
 	os.Exit(code)

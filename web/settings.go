@@ -44,7 +44,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		Error:     r.URL.Query().Get("err"),
 		IsAdmin:   user.Role == models.UserRoleAdmin,
 		Timezone:  tz(r).String(),
-		ImportDir: path.Join(cfg.ConfigDir(), "import"),
+		ImportDir: path.Join(cfg.DBDir(), "import"),
 	}
 	keys, err := s.store.GetApiKeysByUserID(ctx, user.ID)
 	if err != nil {

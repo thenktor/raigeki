@@ -23,7 +23,7 @@ func TestImportMaloja(t *testing.T) {
 	store := newTestDB()
 
 	src := path.Join("..", "test_assets", "maloja_import_test.json")
-	destDir := filepath.Join(cfg.ConfigDir(), "import")
+	destDir := filepath.Join(cfg.DBDir(), "import")
 	dest := filepath.Join(destDir, "maloja_import_test.json")
 
 	input, err := os.ReadFile(src)
@@ -44,7 +44,7 @@ func TestImportSpotify(t *testing.T) {
 	store := newTestDB()
 
 	src := path.Join("..", "test_assets", "Streaming_History_Audio_spotify_import_test.json")
-	destDir := filepath.Join(cfg.ConfigDir(), "import")
+	destDir := filepath.Join(cfg.DBDir(), "import")
 	dest := filepath.Join(destDir, "Streaming_History_Audio_spotify_import_test.json")
 
 	input, err := os.ReadFile(src)
@@ -70,7 +70,7 @@ func TestImportLastFM(t *testing.T) {
 	store := newTestDB()
 
 	src := path.Join("..", "test_assets", "recenttracks-shoko2-1749776100.json")
-	destDir := filepath.Join(cfg.ConfigDir(), "import")
+	destDir := filepath.Join(cfg.DBDir(), "import")
 	dest := filepath.Join(destDir, "recenttracks-shoko2-1749776100.json")
 
 	input, err := os.ReadFile(src)
@@ -111,7 +111,7 @@ func TestImportLastFM_MbzDisabled(t *testing.T) {
 	store := newTestDB()
 
 	src := path.Join("..", "test_assets", "recenttracks-shoko2-1749776100.json")
-	destDir := filepath.Join(cfg.ConfigDir(), "import")
+	destDir := filepath.Join(cfg.DBDir(), "import")
 	dest := filepath.Join(destDir, "recenttracks-shoko2-1749776100.json")
 
 	input, err := os.ReadFile(src)
@@ -141,7 +141,7 @@ func TestImportListenBrainz(t *testing.T) {
 	store := newTestDB()
 
 	src := path.Join("..", "test_assets", "listenbrainz_shoko1_1749780844.zip")
-	destDir := filepath.Join(cfg.ConfigDir(), "import")
+	destDir := filepath.Join(cfg.DBDir(), "import")
 	dest := filepath.Join(destDir, "listenbrainz_shoko1_1749780844.zip")
 
 	input, err := os.ReadFile(src)
@@ -198,7 +198,7 @@ func TestImportListenBrainz_MbzDisabled(t *testing.T) {
 	store := newTestDB()
 
 	src := path.Join("..", "test_assets", "listenbrainz_shoko1_1749780844.zip")
-	destDir := filepath.Join(cfg.ConfigDir(), "import")
+	destDir := filepath.Join(cfg.DBDir(), "import")
 	dest := filepath.Join(destDir, "listenbrainz_shoko1_1749780844.zip")
 
 	input, err := os.ReadFile(src)
@@ -232,7 +232,7 @@ func TestImportListenBrainz_MBIDMapping(t *testing.T) {
 	store := newTestDB()
 
 	src := path.Join("..", "test_assets", "listenbrainz_shoko1_123456789.zip")
-	destDir := filepath.Join(cfg.ConfigDir(), "import")
+	destDir := filepath.Join(cfg.DBDir(), "import")
 	dest := filepath.Join(destDir, "listenbrainz_shoko1_123456789.zip")
 
 	input, err := os.ReadFile(src)
@@ -256,7 +256,7 @@ func TestImportRaigeki(t *testing.T) {
 	store := newTestDB()
 
 	src := path.Join("..", "test_assets", "raigeki_export_test.json")
-	destDir := filepath.Join(cfg.ConfigDir(), "import")
+	destDir := filepath.Join(cfg.DBDir(), "import")
 	dest := filepath.Join(destDir, "raigeki_export_test.json")
 
 	ctx := context.Background()

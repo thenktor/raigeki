@@ -14,7 +14,7 @@ import (
 
 var cfgOnce sync.Once
 
-func tempConfigDir(t *testing.T) {
+func tempDBDir(t *testing.T) {
 	t.Helper()
 	cfgOnce.Do(func() {
 		dir, err := os.MkdirTemp("", "raigeki-imagecache-*")
@@ -22,7 +22,7 @@ func tempConfigDir(t *testing.T) {
 			t.Fatalf("MkdirTemp: %v", err)
 		}
 		if err := cfg.Load(func(key string) string {
-			if key == cfg.CONFIG_DIR_ENV {
+			if key == cfg.DB_DIR_ENV {
 				return dir
 			}
 			return ""
@@ -51,7 +51,7 @@ func cacheSource(t *testing.T) uuid.UUID {
 // Concurrent requests for the same image size must be coalesced into a single
 // rasterisation and must always leave a complete file behind.
 func TestGetImageCoalescesConcurrentRequests(t *testing.T) {
-	tempConfigDir(t)
+	tempDBDir(t)
 	id := cacheSource(t)
 
 	const size = ImageSizeSmall
