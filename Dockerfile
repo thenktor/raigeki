@@ -1,14 +1,10 @@
-FROM golang:1.25 AS backend
+FROM golang:1.27 AS backend
 
 ARG KOITO_VERSION
-ENV CGO_ENABLED=1
+ENV CGO_ENABLED=0
 ENV GOOS=linux
 
 WORKDIR /app
-
-RUN apt-get update && \
-	apt-get install -y libvips-dev pkg-config && \
-	rm -rf /var/lib/apt/lists/*
 
 COPY go.mod go.sum ./
 RUN go mod download
@@ -22,8 +18,10 @@ FROM debian:bookworm-slim AS final
 
 WORKDIR /app
 
+# The binary is static, so only the trust store is needed for HTTPS to the
+# image sources. Time zone data is embedded (time/tzdata).
 RUN apt-get update && \
-	apt-get install -y libvips42 && \
+	apt-get install -y --no-install-recommends ca-certificates && \
 	rm -rf /var/lib/apt/lists/*
 
 COPY --from=backend /app/app ./app
