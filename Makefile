@@ -3,20 +3,18 @@ ifneq (,$(wildcard ./.env))
     export
 endif
 
-.PHONY: all test clean build api.build api.debug api.test
-
-api.debug:
+.PHONY: debug
+debug:
 	go run cmd/api/main.go
 
-api.test:
+.PHONY: test
+test:
 	go test ./... -timeout 60s
 
-api.build:
+.PHONY: build
+build:
 	CGO_ENABLED=0 go build -ldflags='-s -w' -o raigeki ./cmd/api/main.go
 
+.PHONY: docs.dev
 docs.dev:
 	cd docs && yarn dev
-
-test: api.test
-
-build: api.build
