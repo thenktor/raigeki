@@ -2,7 +2,7 @@
   
 ![Raigeki logo](https://github.com/user-attachments/assets/bd69a050-b40f-4da7-8ff1-4607554bfd6d)
 
-_Raigeki (雷撃) is Japanese for a lightning strike._
+_Raigeki (雷撃) is Japanese for a lightning strike. It is also the name of a song by [Unto Others](https://musicbrainz.org/release-group/de2514f0-44e2-4f50-92e9-67b409e9409c)._
 
 </div>
 
