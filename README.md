@@ -9,7 +9,7 @@ _Raigeki (雷撃) is Japanese for a lightning strike. It is also the name of a s
 Raigeki is a modern, themeable ListenBrainz-compatible scrobbler for self-hosters who want control over their data and insights into their listening habits.
 It supports relaying to other compatible scrobblers, so you can try it safely without replacing your current setup.
 
-Raigeki is a renamed fork of [Koito](https://github.com/gabehf/koito), originally written by [@gabehf](https://github.com/gabehf).
+Raigeki is a renamed fork of [Koito](https://github.com/gabehf/koito), originally written by [@gabehf](https://github.com/gabehf). The fork tries to be pure Go, no dependencies to node or cgo.
 
 > This project is under active development and still considered "unstable", which means the main branch can be unusable at times, and some breaking changes may occur. If you don't want to replace your current scrobbler
 > with Raigeki quite yet, you can [set up a relay](https://raigeki.io/guides/scrobbler/#set-up-a-relay) from Raigeki to another ListenBrainz-compatible
@@ -27,12 +27,6 @@ Raigeki is a renamed fork of [Koito](https://github.com/gabehf/koito), originall
 ## Demo
 
 There is no public demo instance for this fork yet.
-
-## Screenshots
-
-![screenshot one](assets/screenshot1_2.png)
-![screenshot two](assets/screenshot2.png)
-![screenshot three](assets/screenshot3.png)
 
 ## Installation
 
@@ -77,18 +71,3 @@ UI talks to the server through small `/_/...` fragment endpoints (search) and
 HTMX page reloads of `#content`.
 
 Only the documentation site (`docs/`) still uses Node.js/Yarn.
-
-## Contributing
-
-There are currently some known issues that I am actively working on, in addition to adding new features. If you want to contribute (especially more and more robust testing) feel free to fork the repository and make a pull request with your changes.
-
-If you have any feature ideas, open a GitHub issue to let me know. I'm sorting through ideas to decide which data visualizations and customization options to add next.
-
-## Albums that fueled development + notes
-
-More relevant here than any of my other projects...
-
-#### Random notes
-
-- I find it a little annoying when READMEs use emoji but everyone else is doing it so I felt like I had to...
-- About 50% of the reason I built this was minor/not-so-minor greivances with Maloja. Could I have just contributed to Maloja? Maybe, but I like building stuff and I like Raigeki's UI a lot more anyways.
