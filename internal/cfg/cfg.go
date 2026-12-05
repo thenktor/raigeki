@@ -29,7 +29,7 @@ const (
 	ENABLE_LBZ_RELAY_ENV           = "RAIGEKI_ENABLE_LBZ_RELAY"
 	LBZ_RELAY_URL_ENV              = "RAIGEKI_LBZ_RELAY_URL"
 	LBZ_RELAY_TOKEN_ENV            = "RAIGEKI_LBZ_RELAY_TOKEN"
-	CONFIG_DIR_ENV                 = "RAIGEKI_CONFIG_DIR"
+	DB_DIR_ENV                     = "RAIGEKI_DB_DIR"
 	DEFAULT_USERNAME_ENV           = "RAIGEKI_DEFAULT_USERNAME"
 	DEFAULT_PASSWORD_ENV           = "RAIGEKI_DEFAULT_PASSWORD"
 	DEFAULT_THEME_ENV              = "RAIGEKI_DEFAULT_THEME"
@@ -55,7 +55,7 @@ const (
 type config struct {
 	bindAddr   string
 	listenPort int
-	configDir  string
+	dbDir      string
 	// baseUrl              string
 	sqliteEnabled          bool
 	databaseUrl            string
@@ -194,9 +194,9 @@ func loadConfig(getenv func(string) string, version string) (*config, error) {
 		cfg.defaultTheme = "unto-others"
 	}
 
-	cfg.configDir = getenv(CONFIG_DIR_ENV)
-	if cfg.configDir == "" {
-		cfg.configDir = "/etc/raigeki"
+	cfg.dbDir = getenv(DB_DIR_ENV)
+	if cfg.dbDir == "" {
+		cfg.dbDir = "/var/db/raigeki"
 	}
 
 	rawHosts := getenv(ALLOWED_HOSTS_ENV)

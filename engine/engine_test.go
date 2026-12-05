@@ -45,7 +45,7 @@ func getTestGetenv() func(string) string {
 			return "testuser123"
 		case cfg.DEFAULT_USERNAME_ENV:
 			return "test"
-		case cfg.CONFIG_DIR_ENV:
+		case cfg.DB_DIR_ENV:
 			return dir
 		case cfg.LISTEN_PORT_ENV:
 			return port
@@ -111,7 +111,7 @@ func TestMain(m *testing.M) {
 
 	// Open a second connection to the same file the server uses so that direct
 	// DB assertions in tests see the server's actual state. sqlite.New() uses
-	// cfg.ConfigDir() (set by getTestGetenv) and runs idempotent migrations.
+	// cfg.DBDir() (set by getTestGetenv) and runs idempotent migrations.
 	var storeErr error
 	store, storeErr = sqlite.New()
 	if storeErr != nil {
@@ -125,9 +125,9 @@ func TestMain(m *testing.M) {
 	// 	log.Fatalf("Could not purge resource: %s", err)
 	// }
 
-	err = os.RemoveAll(cfg.ConfigDir())
+	err = os.RemoveAll(cfg.DBDir())
 	if err != nil {
-		log.Fatalf("Could not remove temporary config dir: %v", err)
+		log.Fatalf("Could not remove temporary database dir: %v", err)
 	}
 
 	os.Exit(code)

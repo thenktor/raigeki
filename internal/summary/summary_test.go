@@ -19,7 +19,7 @@ func TestMain(t *testing.M) {
 			return "debug"
 		case cfg.DATABASE_URL_ENV:
 			return "postgres://postgres:secret@localhost"
-		case cfg.CONFIG_DIR_ENV:
+		case cfg.DB_DIR_ENV:
 			return "."
 		case cfg.DISABLE_DEEZER_ENV, cfg.DISABLE_COVER_ART_ARCHIVE_ENV, cfg.DISABLE_MUSICBRAINZ_ENV, cfg.ENABLE_FULL_IMAGE_CACHE_ENV:
 			return "true"

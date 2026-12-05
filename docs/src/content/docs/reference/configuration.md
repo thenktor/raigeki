@@ -80,10 +80,10 @@ If the environment variable is defined without **and** with the suffix at the sa
 - Required: `true` if relays are enabled.
 - Description: The user token to send with the relayed ListenBrainz requests.
 
-##### RAIGEKI_CONFIG_DIR
+##### RAIGEKI_DB_DIR
 
-- Default: `/etc/raigeki`
-- Description: The location where import folders and image caches are stored.
+- Default: `/var/db/raigeki`
+- Description: The directory where the database, the import folders and the image cache are stored. Despite its former name it never contained a config file; configuration is done with environment variables only.
 
 ##### RAIGEKI_FORCE_TZ
 

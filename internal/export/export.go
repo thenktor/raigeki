@@ -53,7 +53,7 @@ func ExportData(ctx context.Context, user *models.User, store db.ExportStore, ou
 	l.Info().Msg("ExportData: Generating Raigeki export file...")
 
 	exportedAt := time.Now()
-	// exportFile := path.Join(cfg.ConfigDir(), fmt.Sprintf("raigeki_export_%d.json", exportedAt.Unix()))
+	// exportFile := path.Join(cfg.DBDir(), fmt.Sprintf("raigeki_export_%d.json", exportedAt.Unix()))
 	// f, err := os.Create(exportFile)
 	// if err != nil {
 	// 	return fmt.Errorf("ExportData: %w", err)

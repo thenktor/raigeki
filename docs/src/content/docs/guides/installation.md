@@ -15,7 +15,7 @@ services:
     ports:
       - "4110:4110"
     volumes:
-      - ./raigeki:/etc/raigeki
+      - ./raigeki:/var/db/raigeki
     restart: unless-stopped
 ```
 

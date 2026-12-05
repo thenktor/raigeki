@@ -18,10 +18,10 @@ func ListenAddr() string {
 	return fmt.Sprintf("%s:%d", globalConfig.bindAddr, globalConfig.listenPort)
 }
 
-func ConfigDir() string {
+func DBDir() string {
 	lock.RLock()
 	defer lock.RUnlock()
-	return globalConfig.configDir
+	return globalConfig.dbDir
 }
 
 func SqliteEnabled() bool {
