@@ -60,24 +60,6 @@ func getTestGetenv() func(string) string {
 }
 
 func TestMain(m *testing.M) {
-	// uses a sensible default on windows (tcp/http) and linux/osx (socket)
-	// pool, err := dockertest.NewPool("")
-	// if err != nil {
-	// 	log.Fatalf("Could not construct pool: %s", err)
-	// }
-
-	// // uses pool to try to connect to Docker
-	// err = pool.Client.Ping()
-	// if err != nil {
-	// 	log.Fatalf("Could not connect to Docker: %s", err)
-	// }
-
-	// // pulls an image, creates a container based on it and runs it
-	// resource, err := pool.Run("postgres", "latest", []string{"POSTGRES_PASSWORD=secret"})
-	// if err != nil {
-	// 	log.Fatalf("Could not start resource: %s", err)
-	// }
-
 	getenv := getTestGetenv()
 	err := cfg.Load(getenv, "test")
 	if err != nil {

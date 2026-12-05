@@ -264,49 +264,12 @@ func newTestDB() *sqlite.Sqlite {
 }
 
 func TestMain(m *testing.M) {
-	// pool, err := dockertest.NewPool("")
-	// if err != nil {
-	// 	log.Fatalf("Could not construct pool: %s", err)
-	// }
-
-	// if err := pool.Client.Ping(); err != nil {
-	// 	log.Fatalf("Could not connect to Docker: %s", err)
-	// }
-
-	// resource, err := pool.Run("postgres", "latest", []string{"POSTGRES_PASSWORD=secret"})
-	// if err != nil {
-	// 	log.Fatalf("Could not start resource: %s", err)
-	// }
-
 	err := cfg.Load(getTestGetenv(), "test")
 	if err != nil {
 		log.Fatalf("Could not load cfg: %s", err)
 	}
 
-	// if err := pool.Retry(func() error {
-	// 	var err error
-	// 	store, err = psql.New()
-	// 	if err != nil {
-	// 		log.Println("Failed to connect to test database, retrying...")
-	// 		return err
-	// 	}
-	// 	return store.Ping(context.Background())
-	// }); err != nil {
-	// 	log.Fatalf("Could not connect to database: %s", err)
-	// }
-
-	// var err error
-	// store, err = sqlite.NewInMemory()
-	// if err != nil {
-	// 	log.Fatal("Failed to create test sqlite DB")
-	// }
-
 	code := m.Run()
-
-	// You can't defer this because os.Exit doesn't care for defer
-	// if err := pool.Purge(resource); err != nil {
-	// 	log.Fatalf("Could not purge resource: %s", err)
-	// }
 
 	err = os.RemoveAll(cfg.DBDir())
 	if err != nil {
@@ -325,16 +288,14 @@ func TestMain(m *testing.M) {
 //   - Strip off monotonic portions of timestamps so they aren't considered for
 //     purposes of comparison.
 //
-//   - Truncate nanoseconds in a functionally equivalent way to how pgx would do
-//     it so that times that have round-tripped from Postgres can still be
-//     compared. Postgres only stores times to the microsecond level.
+//   - Truncate sub-second precision so that a time which has been persisted and
+//     read back can still be compared to the in-memory original.
 //
 //   - Use formatted, human-friendly time outputs so that in case of a failure,
 //     the discrepancy is easier to pick out.
 func EqualTime(t testing.TB, t1, t2 time.Time) {
-	// Note that leaving off the nanosecond portion will have the effect of
-	// truncating it rather than rounding to the nearest microsecond, which
-	// functionally matches pgx's behavior while persisting.
+	// Note that leaving off the nanosecond portion truncates rather than
+	// rounds, so the comparison never depends on sub-second precision.
 	const rfc3339Micro = "2006-01-02T15:04:05.999999Z07:00"
 
 	require.Equal(t,
