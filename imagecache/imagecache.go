@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"image"
 	"io"
 	"io/fs"
 	"net/http"
@@ -14,11 +15,18 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/disintegration/imaging"
 	"github.com/gabehf/koito/internal/cfg"
 	"github.com/gabehf/koito/internal/images"
 	"github.com/google/uuid"
-	"github.com/h2non/bimg"
+	"github.com/kolesa-team/go-webp/v2/encoder"
+	"github.com/kolesa-team/go-webp/v2/webp"
 	"golang.org/x/sync/singleflight"
+
+	// Register the decoders the pixel guard has to know about. image.DecodeConfig
+	// only sees formats registered this way.
+	_ "golang.org/x/image/bmp"
+	_ "golang.org/x/image/tiff"
 )
 
 type ImageSize string
@@ -199,20 +207,26 @@ func saveImage(imgid uuid.UUID, size ImageSize, data io.Reader) error {
 	return nil
 }
 
+// maxDecodePixels bounds how much memory a single decode may allocate. Uploads
+// are capped at MaxUploadSize, but a small file can still describe a gigantic
+// image: decoding an 8 MB JPEG of 20000x20000 pixels would need over a gigabyte.
+const maxDecodePixels = 40_000_000
+
 func compressImage(size ImageSize, data io.Reader) (io.Reader, error) {
 	imgBytes, err := io.ReadAll(data)
 	if err != nil {
 		return nil, fmt.Errorf("compressImage: io.ReadAll: %w", err)
 	}
-	px := size.Width()
 
+	img, err := decodeImage(imgBytes)
+	if err != nil {
+		return nil, fmt.Errorf("compressImage: %w", err)
+	}
+
+	px := size.Width()
 	if size == ImageSizeSource {
-		ogsize, err := bimg.Size(imgBytes)
-		if err != nil {
-			return nil, fmt.Errorf("compressImage: bimg.Size: %w", err)
-		}
-		tmpx := min(ogsize.Width, ogsize.Height)
-		px = min(tmpx, ImageSizeSource.Width())
+		bounds := img.Bounds()
+		px = min(min(bounds.Dx(), bounds.Dy()), ImageSizeSource.Width())
 	}
 
 	quality := 85
@@ -220,22 +234,81 @@ func compressImage(size ImageSize, data io.Reader) (io.Reader, error) {
 		quality = 100
 	}
 
-	// Resize with bimg
-	imgBytes, err = bimg.NewImage(imgBytes).Process(bimg.Options{
-		Width:         px,
-		Height:        px,
-		Crop:          true,
-		Quality:       quality,
-		StripMetadata: true,
-		Type:          bimg.WEBP,
-	})
+	// Fill crops to a square and scales it, which is what the old vips call did
+	// with Crop: true. Caching a square keeps the layouts simple.
+	out, err := encodeWebP(imaging.Fill(img, px, px, imaging.Center, imaging.Lanczos), quality)
 	if err != nil {
-		return nil, fmt.Errorf("compressImage: bimg.NewImage: %w", err)
+		return nil, fmt.Errorf("compressImage: %w", err)
 	}
-	if len(imgBytes) == 0 {
-		return nil, fmt.Errorf("compressImage: failed to compress image: %w", err)
+	if len(out) == 0 {
+		return nil, fmt.Errorf("compressImage: failed to compress image: empty result")
 	}
-	return bytes.NewReader(imgBytes), nil
+	return bytes.NewReader(out), nil
+}
+
+// decodeImage decodes what the image sources and uploads produce and applies the
+// EXIF orientation on the way, so photos taken in portrait do not end up sideways.
+func decodeImage(data []byte) (image.Image, error) {
+	// Reading only the header keeps oversized images from being decoded at all.
+	var width, height int
+	if isWebP(data) {
+		cfg, err := webp.DecodeConfig(bytes.NewReader(data), nil)
+		if err != nil {
+			return nil, fmt.Errorf("read webp header: %w", err)
+		}
+		width, height = cfg.Width, cfg.Height
+	} else {
+		cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+		if err != nil {
+			return nil, fmt.Errorf("read image header: %w", err)
+		}
+		width, height = cfg.Width, cfg.Height
+	}
+	if err := guardPixels(image.Rect(0, 0, width, height)); err != nil {
+		return nil, err
+	}
+
+	if isWebP(data) {
+		img, err := webp.Decode(bytes.NewReader(data), nil)
+		if err != nil {
+			return nil, fmt.Errorf("decode webp: %w", err)
+		}
+		return img, nil
+	}
+
+	img, err := imaging.Decode(bytes.NewReader(data), imaging.AutoOrientation(true))
+	if err != nil {
+		return nil, fmt.Errorf("decode image: %w", err)
+	}
+	return img, nil
+}
+
+func guardPixels(bounds image.Rectangle) error {
+	if bounds.Dx() <= 0 || bounds.Dy() <= 0 {
+		return fmt.Errorf("guardPixels: image has no pixels")
+	}
+	if int64(bounds.Dx())*int64(bounds.Dy()) > maxDecodePixels {
+		return fmt.Errorf("guardPixels: image is too large: %dx%d", bounds.Dx(), bounds.Dy())
+	}
+	return nil
+}
+
+func encodeWebP(img image.Image, quality int) ([]byte, error) {
+	opts, err := encoder.NewLossyEncoderOptions(encoder.PresetDefault, float32(quality))
+	if err != nil {
+		return nil, fmt.Errorf("encoder options: %w", err)
+	}
+	var buf bytes.Buffer
+	if err := webp.Encode(&buf, img, opts); err != nil {
+		return nil, fmt.Errorf("encode webp: %w", err)
+	}
+	return buf.Bytes(), nil
+}
+
+// isWebP reports whether data starts with a RIFF/WEBP header. The WebP decoder
+// does not register itself with the image package, so it is detected by hand.
+func isWebP(data []byte) bool {
+	return len(data) >= 12 && string(data[0:4]) == "RIFF" && string(data[8:12]) == "WEBP"
 }
 
 func DeleteImage(filename uuid.UUID) error {
