@@ -15,20 +15,20 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/gabehf/koito/engine/middleware"
-	"github.com/gabehf/koito/internal/catalog"
-	"github.com/gabehf/koito/internal/cfg"
-	"github.com/gabehf/koito/internal/db"
-	"github.com/gabehf/koito/internal/db/sqlite"
-	"github.com/gabehf/koito/internal/images"
-	"github.com/gabehf/koito/internal/importer"
-	"github.com/gabehf/koito/internal/logger"
-	mbz "github.com/gabehf/koito/internal/mbz"
-	"github.com/gabehf/koito/internal/models"
-	"github.com/gabehf/koito/internal/utils"
 	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/rs/zerolog"
+	"github.com/thenktor/raigeki/engine/middleware"
+	"github.com/thenktor/raigeki/internal/catalog"
+	"github.com/thenktor/raigeki/internal/cfg"
+	"github.com/thenktor/raigeki/internal/db"
+	"github.com/thenktor/raigeki/internal/db/sqlite"
+	"github.com/thenktor/raigeki/internal/images"
+	"github.com/thenktor/raigeki/internal/importer"
+	"github.com/thenktor/raigeki/internal/logger"
+	mbz "github.com/thenktor/raigeki/internal/mbz"
+	"github.com/thenktor/raigeki/internal/models"
+	"github.com/thenktor/raigeki/internal/utils"
 )
 
 func initLogger(getenv func(string) string, version string, w io.Writer) (*zerolog.Logger, context.Context, error) {
@@ -53,7 +53,7 @@ func initLogger(getenv func(string) string, version string, w io.Writer) (*zerol
 	}
 
 	ctx := logger.NewContext(l)
-	l.Info().Msgf("Koito %s", version)
+	l.Info().Msgf("Raigeki %s", version)
 	return l, ctx, nil
 }
 
@@ -92,7 +92,7 @@ func Run(
 			return err
 		}
 	}
-	f, err := os.CreateTemp(cfg.ConfigDir(), ".koito_perm_check_*")
+	f, err := os.CreateTemp(cfg.ConfigDir(), ".raigeki_perm_check_*")
 	if err != nil {
 		l.Fatal().Err(err).Msg("Engine: Config directory is not writable")
 		return err
@@ -163,7 +163,7 @@ func Run(
 
 	if cfg.SubsonicEnabled() {
 		l.Debug().Msg("Engine: Checking Subsonic configuration")
-		pingURL := cfg.SubsonicUrl() + "/rest/ping.view?" + cfg.SubsonicParams() + "&f=json&v=1&c=koito"
+		pingURL := cfg.SubsonicUrl() + "/rest/ping.view?" + cfg.SubsonicParams() + "&f=json&v=1&c=raigeki"
 
 		resp, err := http.Get(pingURL)
 		if err != nil {
@@ -341,9 +341,10 @@ func RunImporter(l *zerolog.Logger, store db.DB, mbzc mbz.MusicBrainzCaller) {
 			if err != nil {
 				l.Err(err).Msgf("Importer: Failed to import file: %s", file.Name())
 			}
-		} else if strings.Contains(file.Name(), "koito") {
-			l.Info().Msgf("Importer: Import file %s detecting as being Koito export", file.Name())
-			err := importer.ImportKoitoFile(logger.NewContext(l), store, file.Name())
+		} else if strings.Contains(file.Name(), "raigeki") || strings.Contains(file.Name(), "koito") {
+			// files exported by the previous name still have "koito" in the name
+			l.Info().Msgf("Importer: Import file %s detecting as being Raigeki export", file.Name())
+			err := importer.ImportRaigekiFile(logger.NewContext(l), store, file.Name())
 			if err != nil {
 				l.Err(err).Msgf("Importer: Failed to import file: %s", file.Name())
 			}

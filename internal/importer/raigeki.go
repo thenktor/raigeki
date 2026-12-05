@@ -9,31 +9,31 @@ import (
 	"path"
 	"strings"
 
-	"github.com/gabehf/koito/internal/cfg"
-	"github.com/gabehf/koito/internal/db"
-	"github.com/gabehf/koito/internal/export"
-	"github.com/gabehf/koito/internal/logger"
-	"github.com/gabehf/koito/internal/models"
-	"github.com/gabehf/koito/internal/utils"
 	"github.com/google/uuid"
+	"github.com/thenktor/raigeki/internal/cfg"
+	"github.com/thenktor/raigeki/internal/db"
+	"github.com/thenktor/raigeki/internal/export"
+	"github.com/thenktor/raigeki/internal/logger"
+	"github.com/thenktor/raigeki/internal/models"
+	"github.com/thenktor/raigeki/internal/utils"
 )
 
-func ImportKoitoFile(ctx context.Context, store importStore, filename string) error {
+func ImportRaigekiFile(ctx context.Context, store importStore, filename string) error {
 	l := logger.FromContext(ctx)
-	l.Info().Msgf("Beginning Koito import on file: %s", filename)
-	data := new(export.KoitoExport)
+	l.Info().Msgf("Beginning Raigeki import on file: %s", filename)
+	data := new(export.RaigekiExport)
 	f, err := os.Open(path.Join(cfg.ConfigDir(), "import", filename))
 	if err != nil {
-		return fmt.Errorf("ImportKoitoFile: os.Open: %w", err)
+		return fmt.Errorf("ImportRaigekiFile: os.Open: %w", err)
 	}
 	defer f.Close()
 	err = json.NewDecoder(f).Decode(data)
 	if err != nil {
-		return fmt.Errorf("ImportKoitoFile: Decode: %w", err)
+		return fmt.Errorf("ImportRaigekiFile: Decode: %w", err)
 	}
 
 	if data.Version != "1" {
-		return fmt.Errorf("ImportKoitoFile: unupported version: %s", data.Version)
+		return fmt.Errorf("ImportRaigekiFile: unupported version: %s", data.Version)
 	}
 
 	l.Info().Msgf("Beginning data import for user: %s", data.User)
@@ -74,11 +74,11 @@ func ImportKoitoFile(ctx context.Context, store importStore, filename string) er
 					Aliases:       utils.FlattenAliases(ia.Aliases),
 				})
 				if err != nil {
-					return fmt.Errorf("ImportKoitoFile: %w", err)
+					return fmt.Errorf("ImportRaigekiFile: %w", err)
 				}
 				artistIds = append(artistIds, artist.ID)
 			} else if err != nil {
-				return fmt.Errorf("ImportKoitoFile: %w", err)
+				return fmt.Errorf("ImportRaigekiFile: %w", err)
 			} else {
 				artistIds = append(artistIds, artist.ID)
 			}
@@ -112,11 +112,11 @@ func ImportKoitoFile(ctx context.Context, store importStore, filename string) er
 				VariousArtists: data.Listens[i].Album.VariousArtists,
 			})
 			if err != nil {
-				return fmt.Errorf("ImportKoitoFile: %w", err)
+				return fmt.Errorf("ImportRaigekiFile: %w", err)
 			}
 			albumId = album.ID
 		} else if err != nil {
-			return fmt.Errorf("ImportKoitoFile: %w", err)
+			return fmt.Errorf("ImportRaigekiFile: %w", err)
 		} else {
 			albumId = album.ID
 		}
@@ -142,15 +142,15 @@ func ImportKoitoFile(ctx context.Context, store importStore, filename string) er
 				AlbumID:        albumId,
 			})
 			if err != nil {
-				return fmt.Errorf("ImportKoitoFile: %w", err)
+				return fmt.Errorf("ImportRaigekiFile: %w", err)
 			}
 			// save track aliases
 			err = store.SaveTrackAliases(ctx, track.ID, utils.FlattenAliases(data.Listens[i].Track.Aliases), "Import")
 			if err != nil {
-				return fmt.Errorf("ImportKoitoFile: %w", err)
+				return fmt.Errorf("ImportRaigekiFile: %w", err)
 			}
 		} else if err != nil {
-			return fmt.Errorf("ImportKoitoFile: %w", err)
+			return fmt.Errorf("ImportRaigekiFile: %w", err)
 		}
 
 		// save listen
@@ -161,10 +161,10 @@ func ImportKoitoFile(ctx context.Context, store importStore, filename string) er
 			UserID:  1,
 		})
 		if err != nil {
-			return fmt.Errorf("ImportKoitoFile: %w", err)
+			return fmt.Errorf("ImportRaigekiFile: %w", err)
 		}
 
-		l.Info().Msgf("ImportKoitoFile: Imported listen for track %s", track.Title)
+		l.Info().Msgf("ImportRaigekiFile: Imported listen for track %s", track.Title)
 		count++
 	}
 

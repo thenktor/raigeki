@@ -7,14 +7,14 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gabehf/koito/imagecache"
-	"github.com/gabehf/koito/internal/cfg"
-	"github.com/gabehf/koito/internal/db"
-	"github.com/gabehf/koito/internal/images"
-	"github.com/gabehf/koito/internal/logger"
-	"github.com/gabehf/koito/internal/mbz"
-	"github.com/gabehf/koito/internal/models"
 	"github.com/google/uuid"
+	"github.com/thenktor/raigeki/imagecache"
+	"github.com/thenktor/raigeki/internal/cfg"
+	"github.com/thenktor/raigeki/internal/db"
+	"github.com/thenktor/raigeki/internal/images"
+	"github.com/thenktor/raigeki/internal/logger"
+	"github.com/thenktor/raigeki/internal/mbz"
+	"github.com/thenktor/raigeki/internal/models"
 )
 
 type AssociateArtistsOpts struct {

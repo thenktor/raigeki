@@ -12,7 +12,7 @@ api.test:
 	go test ./... -timeout 60s
 
 api.build:
-	CGO_ENABLED=0 go build -ldflags='-s -w' -o koito ./cmd/api/main.go
+	CGO_ENABLED=0 go build -ldflags='-s -w' -o raigeki ./cmd/api/main.go
 
 docs.dev:
 	cd docs && yarn dev

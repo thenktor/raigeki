@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/gabehf/koito/internal/catalog"
-	"github.com/gabehf/koito/internal/db"
-	"github.com/gabehf/koito/internal/models"
 	"github.com/google/uuid"
+	"github.com/thenktor/raigeki/internal/catalog"
+	"github.com/thenktor/raigeki/internal/db"
+	"github.com/thenktor/raigeki/internal/models"
 )
 
 func (s *Sqlite) SaveListen(ctx context.Context, opts db.SaveListenOpts) error {

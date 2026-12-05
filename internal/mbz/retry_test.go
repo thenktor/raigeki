@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gabehf/koito/queue"
 	"github.com/google/uuid"
+	"github.com/thenktor/raigeki/queue"
 )
 
 // MusicBrainz answers 503 with a Retry-After when it is under load. The client
@@ -90,7 +90,7 @@ func TestParseRetryAfter(t *testing.T) {
 func newTestClient(url string) *MusicBrainzClient {
 	return &MusicBrainzClient{
 		url:          url,
-		userAgent:    "koito-test",
+		userAgent:    "raigeki-test",
 		requestQueue: queue.NewRequestQueue(100, 100),
 	}
 }

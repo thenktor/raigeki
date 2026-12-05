@@ -18,7 +18,7 @@ export default defineConfig({
           },
         },
       ],
-      title: "Koito",
+      title: "Raigeki",
       logo: {
         src: "./src/assets/logo_text.png",
         replacesTitle: true,
@@ -27,7 +27,7 @@ export default defineConfig({
         {
           icon: "github",
           label: "GitHub",
-          href: "https://github.com/gabehf/koito",
+          href: "https://github.com/thenktor/raigeki",
         },
       ],
       sidebar: [
@@ -61,7 +61,7 @@ export default defineConfig({
     }),
   ],
 
-  site: "https://koito.io",
+  site: "https://raigeki.io",
 
   vite: {
     plugins: [tailwindcss()],

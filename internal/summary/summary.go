@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/gabehf/koito/internal/db"
-	"github.com/gabehf/koito/internal/models"
+	"github.com/thenktor/raigeki/internal/db"
+	"github.com/thenktor/raigeki/internal/models"
 )
 
 type Summary struct {

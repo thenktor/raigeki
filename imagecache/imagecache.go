@@ -16,11 +16,11 @@ import (
 	"sync/atomic"
 
 	"github.com/disintegration/imaging"
-	"github.com/gabehf/koito/internal/cfg"
-	"github.com/gabehf/koito/internal/images"
 	"github.com/google/uuid"
 	"github.com/kolesa-team/go-webp/v2/encoder"
 	"github.com/kolesa-team/go-webp/v2/webp"
+	"github.com/thenktor/raigeki/internal/cfg"
+	"github.com/thenktor/raigeki/internal/images"
 	"golang.org/x/sync/singleflight"
 
 	// Register the decoders the pixel guard has to know about. image.DecodeConfig

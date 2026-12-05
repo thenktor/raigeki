@@ -3,8 +3,8 @@ package db
 import (
 	"time"
 
-	"github.com/gabehf/koito/internal/models"
 	"github.com/google/uuid"
+	"github.com/thenktor/raigeki/internal/models"
 )
 
 type GetAlbumOpts struct {

@@ -4,11 +4,11 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/gabehf/koito/engine/middleware"
-	"github.com/gabehf/koito/internal/db"
-	"github.com/gabehf/koito/internal/logger"
-	"github.com/gabehf/koito/internal/utils"
 	"github.com/google/uuid"
+	"github.com/thenktor/raigeki/engine/middleware"
+	"github.com/thenktor/raigeki/internal/db"
+	"github.com/thenktor/raigeki/internal/logger"
+	"github.com/thenktor/raigeki/internal/utils"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -61,7 +61,7 @@ func LoginHandler(store db.UserStore) http.HandlerFunc {
 		}
 
 		http.SetCookie(w, &http.Cookie{
-			Name:     "koito_session",
+			Name:     "raigeki_session",
 			Value:    session.ID.String(),
 			Expires:  expiresAt,
 			Path:     "/",
@@ -81,7 +81,7 @@ func LogoutHandler(store db.UserStore) http.HandlerFunc {
 
 		l.Debug().Msg("LogoutHandler: Received request")
 
-		cookie, err := r.Cookie("koito_session")
+		cookie, err := r.Cookie("raigeki_session")
 		if err == nil {
 			sid, err := uuid.Parse(cookie.Value)
 			if err != nil {
@@ -92,7 +92,7 @@ func LogoutHandler(store db.UserStore) http.HandlerFunc {
 		}
 
 		http.SetCookie(w, &http.Cookie{
-			Name:     "koito_session",
+			Name:     "raigeki_session",
 			Value:    "",
 			Path:     "/",
 			HttpOnly: true,
@@ -173,7 +173,7 @@ func UpdateUserHandler(store db.UserStore) http.HandlerFunc {
 		// authenticating with an API key have no session and drop all of them.
 		if body.Password != nil {
 			var keep uuid.UUID
-			if c, err := r.Cookie("koito_session"); err == nil {
+			if c, err := r.Cookie("raigeki_session"); err == nil {
 				if sid, err := uuid.Parse(c.Value); err == nil {
 					keep = sid
 				}
