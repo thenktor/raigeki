@@ -1,3 +1,11 @@
+bin/
+release/
+tmp/
+*.exe
+.DS_Store
+icon.ico
+rsrc_windows_*.syso
+codesign-cert.pfx
 test_config_dir
 .env
 raigeki
