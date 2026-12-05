@@ -9,10 +9,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gabehf/koito/internal/mbz"
-	"github.com/gabehf/koito/internal/models"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/thenktor/raigeki/internal/mbz"
+	"github.com/thenktor/raigeki/internal/models"
 )
 
 // ParseUUIDSlice parses every valid UUID in str and silently skips the rest.

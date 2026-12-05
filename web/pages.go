@@ -6,10 +6,10 @@ import (
 	"sort"
 	"time"
 
-	"github.com/gabehf/koito/internal/db"
-	"github.com/gabehf/koito/internal/logger"
-	"github.com/gabehf/koito/internal/summary"
 	"github.com/go-chi/chi/v5"
+	"github.com/thenktor/raigeki/internal/db"
+	"github.com/thenktor/raigeki/internal/logger"
+	"github.com/thenktor/raigeki/internal/summary"
 )
 
 // ---------------------------------------------------------------------------
@@ -97,7 +97,7 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	first, _ := s.store.GetFirstListenUnix(ctx)
 
 	page := homePage{
-		base:          s.newBase(r, "Koito", "home"),
+		base:          s.newBase(r, "Raigeki", "home"),
 		FirstActivity: first,
 		Stats:         stats,
 		Activity:      s.activity(ctx, loc, db.ListenActivityOpts{Step: db.StepDay, Range: 30, Timezone: loc}),
@@ -213,7 +213,7 @@ func (s *Server) chartsData(r *http.Request, kind, label string) chartsPage {
 	opts := db.GetItemsOpts{Page: page, Limit: limit, Timeframe: tf}
 
 	data := chartsPage{
-		base:    s.newBase(r, label+" - Koito", "charts"),
+		base:    s.newBase(r, label+" - Raigeki", "charts"),
 		Kind:    kind,
 		Label:   label,
 		Period:  period,
@@ -279,7 +279,7 @@ func (s *Server) listensData(r *http.Request) listensPage {
 
 	opts := db.GetItemsOpts{Page: page, Limit: itemsPerPage * 2, Timeframe: tf}
 	data := listensPage{
-		base:    s.newBase(r, "Listens - Koito", "listens"),
+		base:    s.newBase(r, "Listens - Raigeki", "listens"),
 		Period:  period,
 		Periods: periodLinks(r, period),
 	}
@@ -374,7 +374,7 @@ func (s *Server) rewindPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	page := rewindPage{
-		base:    s.newBase(r, "Rewind - Koito", "rewind"),
+		base:    s.newBase(r, "Rewind - Raigeki", "rewind"),
 		Year:    year,
 		Years:   years,
 		Summary: sm,

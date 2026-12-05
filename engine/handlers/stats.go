@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/gabehf/koito/internal/db"
-	"github.com/gabehf/koito/internal/logger"
-	"github.com/gabehf/koito/internal/memkv"
-	"github.com/gabehf/koito/internal/utils"
+	"github.com/thenktor/raigeki/internal/db"
+	"github.com/thenktor/raigeki/internal/logger"
+	"github.com/thenktor/raigeki/internal/memkv"
+	"github.com/thenktor/raigeki/internal/utils"
 )
 
 type StatsResponse struct {

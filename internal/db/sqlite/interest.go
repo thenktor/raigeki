@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/gabehf/koito/internal/db"
+	"github.com/thenktor/raigeki/internal/db"
 )
 
 // GetInterest computes N evenly-spaced listen-count buckets spanning the entity's

@@ -6,8 +6,8 @@ import (
 	"os"
 	"sync"
 
-	"github.com/gabehf/koito/internal/cfg"
 	"github.com/rs/zerolog"
+	"github.com/thenktor/raigeki/internal/cfg"
 )
 
 var once sync.Once

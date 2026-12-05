@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/gabehf/koito/internal/db"
-	"github.com/gabehf/koito/internal/utils"
 	"github.com/google/uuid"
+	"github.com/thenktor/raigeki/internal/db"
+	"github.com/thenktor/raigeki/internal/utils"
 )
 
 func ResetPassword(getenv func(string) string, w io.Writer, version string) error {

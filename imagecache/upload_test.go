@@ -7,9 +7,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/gabehf/koito/internal/cfg"
 	"github.com/google/uuid"
 	"github.com/kolesa-team/go-webp/v2/webp"
+	"github.com/thenktor/raigeki/internal/cfg"
 )
 
 var cfgOnce sync.Once
@@ -17,7 +17,7 @@ var cfgOnce sync.Once
 func tempConfigDir(t *testing.T) {
 	t.Helper()
 	cfgOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "koito-imagecache-*")
+		dir, err := os.MkdirTemp("", "raigeki-imagecache-*")
 		if err != nil {
 			t.Fatalf("MkdirTemp: %v", err)
 		}

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{.Title}}</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/koito.css">
+  <link rel="stylesheet" href="/static/raigeki.css">
   <script src="/static/htmx.min.js" defer></script>
   <script>
     // The server renders local times, so it needs to know the browser timezone.
@@ -17,7 +17,7 @@
 </head>
 <body>
   <aside class="sidebar">
-    <a class="brand" href="/">Koito</a>
+    <a class="brand" href="/">Raigeki</a>
 
     <form class="search" hx-get="/_/search" hx-target="#search-results" hx-trigger="keyup changed delay:250ms, search" autocomplete="off" role="search">
       <input type="search" name="q" placeholder="Search…" aria-label="Search" minlength="2">

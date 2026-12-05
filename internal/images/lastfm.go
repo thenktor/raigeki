@@ -9,10 +9,10 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/gabehf/koito/internal/cfg"
-	"github.com/gabehf/koito/internal/logger"
-	"github.com/gabehf/koito/queue"
 	"github.com/google/uuid"
+	"github.com/thenktor/raigeki/internal/cfg"
+	"github.com/thenktor/raigeki/internal/logger"
+	"github.com/thenktor/raigeki/queue"
 )
 
 // i told gemini to write this cuz i figured it would be simple enough and

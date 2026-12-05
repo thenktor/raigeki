@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gabehf/koito/engine"
-	"github.com/gabehf/koito/internal/cfg"
-	"github.com/gabehf/koito/internal/db/sqlite"
+	"github.com/thenktor/raigeki/engine"
+	"github.com/thenktor/raigeki/internal/cfg"
+	"github.com/thenktor/raigeki/internal/db/sqlite"
 )
 
 var store *sqlite.Sqlite
@@ -20,7 +20,7 @@ var store *sqlite.Sqlite
 func getTestGetenv() func(string) string {
 	// an absolute temp dir keeps leftovers out of the repository when a test
 	// run is interrupted before TestMain can clean up
-	dir, err := os.MkdirTemp("", "koito-engine-test-*")
+	dir, err := os.MkdirTemp("", "raigeki-engine-test-*")
 	if err != nil {
 		panic(err)
 	}
