@@ -8,12 +8,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gabehf/koito/internal/cfg"
-	"github.com/gabehf/koito/internal/db"
-	"github.com/gabehf/koito/internal/logger"
-	"github.com/gabehf/koito/internal/models"
-	"github.com/gabehf/koito/internal/utils"
 	"github.com/google/uuid"
+	"github.com/thenktor/raigeki/internal/cfg"
+	"github.com/thenktor/raigeki/internal/db"
+	"github.com/thenktor/raigeki/internal/logger"
+	"github.com/thenktor/raigeki/internal/models"
+	"github.com/thenktor/raigeki/internal/utils"
 )
 
 type MiddlwareContextKey string
@@ -90,7 +90,7 @@ func validateSession(ctx context.Context, store db.UserStore, r *http.Request) (
 
 	l.Debug().Msgf("ValidateSession: Checking user authentication via session cookie")
 
-	cookie, err := r.Cookie("koito_session")
+	cookie, err := r.Cookie("raigeki_session")
 	var sid uuid.UUID
 	if err == nil {
 		sid, err = uuid.Parse(cookie.Value)

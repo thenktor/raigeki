@@ -3,8 +3,8 @@ package utils_test
 import (
 	"testing"
 
-	"github.com/gabehf/koito/internal/utils"
 	"github.com/stretchr/testify/assert"
+	"github.com/thenktor/raigeki/internal/utils"
 )
 
 func TestRemoveNonAscii(t *testing.T) {

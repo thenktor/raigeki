@@ -1,4 +1,4 @@
-module github.com/gabehf/koito
+module github.com/thenktor/raigeki
 
 go 1.27.0
 

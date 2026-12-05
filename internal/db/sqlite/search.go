@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/gabehf/koito/internal/catalog"
-	"github.com/gabehf/koito/internal/models"
 	"github.com/lithammer/fuzzysearch/fuzzy"
+	"github.com/thenktor/raigeki/internal/catalog"
+	"github.com/thenktor/raigeki/internal/models"
 )
 
 // fuzzyScore returns a similarity score [0, 1] between query and target using

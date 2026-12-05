@@ -44,8 +44,8 @@
   <section class="card">
     <header class="card-head"><h2>Data</h2></header>
     <p><a class="btn" href="/apis/web/v1/export">Export all data (JSON)</a></p>
-    <p class="muted small">To import data, drop LastFM/Maloja/Spotify/ListenBrainz/Koito export files into
-      <code>{{.ImportDir}}</code> and restart Koito. Files are imported once and moved to <code>import_complete</code>.</p>
+    <p class="muted small">To import data, drop LastFM/Maloja/Spotify/ListenBrainz/Raigeki export files into
+      <code>{{.ImportDir}}</code> and restart Raigeki. Files are imported once and moved to <code>import_complete</code>.</p>
 
     {{if .IsAdmin}}
     <form method="post" action="/settings/purge" class="form-row danger-zone"
