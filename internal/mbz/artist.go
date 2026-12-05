@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/gabehf/koito/internal/logger"
 	"github.com/google/uuid"
+	"github.com/thenktor/raigeki/internal/logger"
 )
 
 type MusicBrainzArtist struct {

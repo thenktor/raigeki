@@ -7,13 +7,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gabehf/koito/engine/middleware"
-	"github.com/gabehf/koito/internal/cfg"
-	"github.com/gabehf/koito/internal/db"
-	"github.com/gabehf/koito/internal/logger"
-	"github.com/gabehf/koito/internal/models"
-	"github.com/gabehf/koito/internal/utils"
 	"github.com/google/uuid"
+	"github.com/thenktor/raigeki/engine/middleware"
+	"github.com/thenktor/raigeki/internal/cfg"
+	"github.com/thenktor/raigeki/internal/db"
+	"github.com/thenktor/raigeki/internal/logger"
+	"github.com/thenktor/raigeki/internal/models"
+	"github.com/thenktor/raigeki/internal/utils"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -39,7 +39,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	page := settingsPage{
-		base:      s.newBase(r, "Settings - Koito", "settings"),
+		base:      s.newBase(r, "Settings - Raigeki", "settings"),
 		Message:   r.URL.Query().Get("msg"),
 		Error:     r.URL.Query().Get("err"),
 		IsAdmin:   user.Role == models.UserRoleAdmin,
@@ -71,7 +71,7 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.renderStatus(w, http.StatusOK, "login", loginPage{
-		base:  s.newBase(r, "Login - Koito", ""),
+		base:  s.newBase(r, "Login - Raigeki", ""),
 		Next:  safeNext(r.URL.Query().Get("next")),
 		Error: r.URL.Query().Get("err"),
 	})
@@ -110,7 +110,7 @@ func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, &http.Cookie{
-		Name:     "koito_session",
+		Name:     "raigeki_session",
 		Value:    session.ID.String(),
 		Expires:  expiresAt,
 		Path:     "/",
@@ -121,13 +121,13 @@ func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie("koito_session"); err == nil {
+	if c, err := r.Cookie("raigeki_session"); err == nil {
 		if sid, err := uuid.Parse(c.Value); err == nil {
 			_ = s.store.DeleteSession(r.Context(), sid)
 		}
 	}
 	http.SetCookie(w, &http.Cookie{
-		Name:     "koito_session",
+		Name:     "raigeki_session",
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,
@@ -181,7 +181,7 @@ func (s *Server) setPassword(w http.ResponseWriter, r *http.Request) {
 	// Invalidate every other session so a stolen cookie stops working; the
 	// session that performed the change stays valid.
 	var current uuid.UUID
-	if c, err := r.Cookie("koito_session"); err == nil {
+	if c, err := r.Cookie("raigeki_session"); err == nil {
 		if sid, err := uuid.Parse(c.Value); err == nil {
 			current = sid
 		}

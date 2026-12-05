@@ -6,14 +6,14 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/gabehf/koito/imagecache"
-	"github.com/gabehf/koito/internal/db"
-	"github.com/gabehf/koito/internal/images"
-	"github.com/gabehf/koito/internal/logger"
-	"github.com/gabehf/koito/internal/mbz"
-	"github.com/gabehf/koito/internal/models"
-	"github.com/gabehf/koito/internal/utils"
 	"github.com/google/uuid"
+	"github.com/thenktor/raigeki/imagecache"
+	"github.com/thenktor/raigeki/internal/db"
+	"github.com/thenktor/raigeki/internal/images"
+	"github.com/thenktor/raigeki/internal/logger"
+	"github.com/thenktor/raigeki/internal/mbz"
+	"github.com/thenktor/raigeki/internal/models"
+	"github.com/thenktor/raigeki/internal/utils"
 )
 
 type AssociateAlbumOpts struct {

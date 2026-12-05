@@ -1,6 +1,6 @@
 FROM golang:1.27 AS backend
 
-ARG KOITO_VERSION
+ARG RAIGEKI_VERSION
 ENV CGO_ENABLED=0
 ENV GOOS=linux
 
@@ -11,7 +11,7 @@ RUN go mod download
 
 COPY . .
 
-RUN go build -ldflags "-X main.Version=$KOITO_VERSION" -o app ./cmd/api
+RUN go build -ldflags "-X main.Version=$RAIGEKI_VERSION" -o app ./cmd/api
 
 
 FROM debian:bookworm-slim AS final

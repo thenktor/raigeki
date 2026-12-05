@@ -4,13 +4,15 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"os"
 	"path"
 
-	migrations_sqlite "github.com/gabehf/koito/db/migrations_sqlite"
-	"github.com/gabehf/koito/internal/cfg"
-	"github.com/gabehf/koito/internal/db"
-	"github.com/gabehf/koito/internal/models"
 	"github.com/google/uuid"
+	migrations_sqlite "github.com/thenktor/raigeki/db/migrations_sqlite"
+	"github.com/thenktor/raigeki/internal/cfg"
+	"github.com/thenktor/raigeki/internal/db"
+	"github.com/thenktor/raigeki/internal/logger"
+	"github.com/thenktor/raigeki/internal/models"
 	_ "modernc.org/sqlite"
 
 	"github.com/pressly/goose/v3"
@@ -23,7 +25,9 @@ type Sqlite struct {
 }
 
 func New() (*Sqlite, error) {
-	dsn := path.Join(cfg.ConfigDir(), "koito.db") + "?_pragma=journal_mode(WAL)&_pragma=foreign_keys(ON)&_pragma=busy_timeout(5000)"
+	migrateLegacyDB()
+
+	dsn := path.Join(cfg.ConfigDir(), "raigeki.db") + "?_pragma=journal_mode(WAL)&_pragma=foreign_keys(ON)&_pragma=busy_timeout(5000)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite.New: open: %w", err)
@@ -42,6 +46,31 @@ func New() (*Sqlite, error) {
 	}
 
 	return &Sqlite{db: db}, nil
+}
+
+// migrateLegacyDB renames the database of the old name, so an installation that
+// is upgraded does not start with an empty library. Only the main file is
+// renamed when the new one does not exist yet; the write-ahead log and shared
+// memory file travel with it.
+func migrateLegacyDB() {
+	dir := cfg.ConfigDir()
+	legacy := path.Join(dir, "koito.db")
+	if _, err := os.Stat(legacy); err != nil {
+		return
+	}
+	if _, err := os.Stat(path.Join(dir, "raigeki.db")); err == nil {
+		return
+	}
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		if _, err := os.Stat(legacy + suffix); err != nil {
+			continue
+		}
+		if err := os.Rename(legacy+suffix, path.Join(dir, "raigeki.db"+suffix)); err != nil {
+			logger.Get().Warn().Err(err).Msg("sqlite: failed to rename legacy database, starting with an empty library")
+			return
+		}
+	}
+	logger.Get().Info().Msg("sqlite: renamed legacy koito.db to raigeki.db")
 }
 
 // NewInMemory opens an isolated in-memory SQLite database and runs migrations.

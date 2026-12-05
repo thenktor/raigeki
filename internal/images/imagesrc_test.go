@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/gabehf/koito/internal/cfg"
+	"github.com/thenktor/raigeki/internal/cfg"
 )
 
 var initOnce sync.Once
@@ -20,7 +20,7 @@ func initProviders(t *testing.T) {
 		if err := cfg.Load(func(key string) string {
 			switch key {
 			case cfg.CONFIG_DIR_ENV:
-				dir, err := os.MkdirTemp("", "koito-images-*")
+				dir, err := os.MkdirTemp("", "raigeki-images-*")
 				if err != nil {
 					t.Fatalf("MkdirTemp: %v", err)
 				}
@@ -28,7 +28,7 @@ func initProviders(t *testing.T) {
 			case cfg.SUBSONIC_URL_ENV:
 				return "http://127.0.0.1:1"
 			case cfg.SUBSONIC_PARAMS_ENV:
-				return "u=test&p=test&v=1.13.0&c=koito"
+				return "u=test&p=test&v=1.13.0&c=raigeki"
 			default:
 				return ""
 			}

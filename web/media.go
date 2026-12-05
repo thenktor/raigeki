@@ -3,9 +3,9 @@ package web
 import (
 	"net/http"
 
-	"github.com/gabehf/koito/internal/db"
-	"github.com/gabehf/koito/internal/logger"
-	"github.com/gabehf/koito/internal/models"
+	"github.com/thenktor/raigeki/internal/db"
+	"github.com/thenktor/raigeki/internal/logger"
+	"github.com/thenktor/raigeki/internal/models"
 )
 
 type mediaLink struct {
@@ -69,7 +69,7 @@ func (s *Server) artistPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	page := mediaPage{
-		base:         s.newBase(r, artist.Name+" - Koito", "home"),
+		base:         s.newBase(r, artist.Name+" - Raigeki", "home"),
 		CanEdit:      canEdit(r),
 		UploadURL:    "/artist/" + itoa(id) + "/image",
 		ResetURL:     "/artist/" + itoa(id) + "/image/reset",
@@ -129,7 +129,7 @@ func (s *Server) albumPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	page := mediaPage{
-		base:         s.newBase(r, album.Title+" - Koito", "home"),
+		base:         s.newBase(r, album.Title+" - Raigeki", "home"),
 		CanEdit:      canEdit(r),
 		UploadURL:    "/album/" + itoa(id) + "/image",
 		ResetURL:     "/album/" + itoa(id) + "/image/reset",
@@ -192,7 +192,7 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	page := mediaPage{
-		base:         s.newBase(r, track.Title+" - Koito", "home"),
+		base:         s.newBase(r, track.Title+" - Raigeki", "home"),
 		Kind:         "track",
 		ID:           track.ID,
 		Title:        track.Title,

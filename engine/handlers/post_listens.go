@@ -4,14 +4,14 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/gabehf/koito/engine/middleware"
-	"github.com/gabehf/koito/internal/db"
-	"github.com/gabehf/koito/internal/logger"
-	"github.com/gabehf/koito/internal/utils"
+	"github.com/thenktor/raigeki/engine/middleware"
+	"github.com/thenktor/raigeki/internal/db"
+	"github.com/thenktor/raigeki/internal/logger"
+	"github.com/thenktor/raigeki/internal/utils"
 )
 
 func SubmitListenWithIDHandler(store db.ListenStore) http.HandlerFunc {
-	var defaultClientStr = "Koito Web UI"
+	var defaultClientStr = "Raigeki Web UI"
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
 		l := logger.FromContext(ctx)
