@@ -27,7 +27,7 @@ type Sqlite struct {
 func New() (*Sqlite, error) {
 	migrateLegacyDB()
 
-	dsn := path.Join(cfg.ConfigDir(), "raigeki.db") + "?_pragma=journal_mode(WAL)&_pragma=foreign_keys(ON)&_pragma=busy_timeout(5000)"
+	dsn := path.Join(cfg.DBDir(), "raigeki.db") + "?_pragma=journal_mode(WAL)&_pragma=foreign_keys(ON)&_pragma=busy_timeout(5000)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite.New: open: %w", err)
@@ -53,7 +53,7 @@ func New() (*Sqlite, error) {
 // renamed when the new one does not exist yet; the write-ahead log and shared
 // memory file travel with it.
 func migrateLegacyDB() {
-	dir := cfg.ConfigDir()
+	dir := cfg.DBDir()
 	legacy := path.Join(dir, "koito.db")
 	if _, err := os.Stat(legacy); err != nil {
 		return

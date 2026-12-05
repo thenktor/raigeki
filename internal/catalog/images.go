@@ -199,7 +199,7 @@ func BuildImageList(imageid *uuid.UUID) models.ImageList {
 
 func MigrateImageCache(ctx context.Context, store db.ImageStore) error {
 	l := logger.FromContext(ctx)
-	cacheDir := path.Join(cfg.ConfigDir(), imagecache.ImageCacheDir)
+	cacheDir := path.Join(cfg.DBDir(), imagecache.ImageCacheDir)
 
 	legacyLargeDir := path.Join(cacheDir, "large")
 	if _, err := os.Stat(legacyLargeDir); os.IsNotExist(err) {

@@ -22,7 +22,7 @@ func ImportRaigekiFile(ctx context.Context, store importStore, filename string) 
 	l := logger.FromContext(ctx)
 	l.Info().Msgf("Beginning Raigeki import on file: %s", filename)
 	data := new(export.RaigekiExport)
-	f, err := os.Open(path.Join(cfg.ConfigDir(), "import", filename))
+	f, err := os.Open(path.Join(cfg.DBDir(), "import", filename))
 	if err != nil {
 		return fmt.Errorf("ImportRaigekiFile: os.Open: %w", err)
 	}

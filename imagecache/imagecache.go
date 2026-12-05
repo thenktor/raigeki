@@ -322,11 +322,11 @@ func DeleteImage(filename uuid.UUID) error {
 }
 
 func BuildImagePath(imageid uuid.UUID, size ImageSize) string {
-	return filepath.Join(cfg.ConfigDir(), ImageCacheDir, imageid.String()[:2], imageid.String(), string(size)+".webp")
+	return filepath.Join(cfg.DBDir(), ImageCacheDir, imageid.String()[:2], imageid.String(), string(size)+".webp")
 }
 
 func ForEachCachedImageID(foreach func(imageID uuid.UUID)) error {
-	cacheDir := filepath.Join(cfg.ConfigDir(), ImageCacheDir)
+	cacheDir := filepath.Join(cfg.DBDir(), ImageCacheDir)
 	prefixDirs, err := os.ReadDir(cacheDir)
 	if err != nil {
 		if os.IsNotExist(err) {

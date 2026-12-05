@@ -19,7 +19,7 @@ func initProviders(t *testing.T) {
 	initOnce.Do(func() {
 		if err := cfg.Load(func(key string) string {
 			switch key {
-			case cfg.CONFIG_DIR_ENV:
+			case cfg.DB_DIR_ENV:
 				dir, err := os.MkdirTemp("", "raigeki-images-*")
 				if err != nil {
 					t.Fatalf("MkdirTemp: %v", err)

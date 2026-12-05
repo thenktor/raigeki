@@ -82,30 +82,30 @@ func Run(
 
 	l.Debug().Msg("Engine: Starting application initialization")
 
-	l.Debug().Msgf("Engine: Checking config directory: %s", cfg.ConfigDir())
-	_, err = os.Stat(cfg.ConfigDir())
+	l.Debug().Msgf("Engine: Checking database directory: %s", cfg.DBDir())
+	_, err = os.Stat(cfg.DBDir())
 	if err != nil {
-		l.Info().Msgf("Engine: Creating config directory: %s", cfg.ConfigDir())
-		err = os.MkdirAll(cfg.ConfigDir(), 0744)
+		l.Info().Msgf("Engine: Creating database directory: %s", cfg.DBDir())
+		err = os.MkdirAll(cfg.DBDir(), 0744)
 		if err != nil {
-			l.Fatal().Err(err).Msg("Engine: Failed to create config directory")
+			l.Fatal().Err(err).Msg("Engine: Failed to create database directory")
 			return err
 		}
 	}
-	f, err := os.CreateTemp(cfg.ConfigDir(), ".raigeki_perm_check_*")
+	f, err := os.CreateTemp(cfg.DBDir(), ".raigeki_perm_check_*")
 	if err != nil {
-		l.Fatal().Err(err).Msg("Engine: Config directory is not writable")
+		l.Fatal().Err(err).Msg("Engine: Database directory is not writable")
 		return err
 	}
 	f.Close()
 	os.Remove(f.Name())
-	l.Info().Msgf("Engine: Using config directory: %s", cfg.ConfigDir())
+	l.Info().Msgf("Engine: Using database directory: %s", cfg.DBDir())
 
-	l.Debug().Msgf("Engine: Checking import directory: %s", path.Join(cfg.ConfigDir(), "import"))
-	_, err = os.Stat(path.Join(cfg.ConfigDir(), "import"))
+	l.Debug().Msgf("Engine: Checking import directory: %s", path.Join(cfg.DBDir(), "import"))
+	_, err = os.Stat(path.Join(cfg.DBDir(), "import"))
 	if err != nil {
-		l.Info().Msgf("Engine: Creating import directory: %s", path.Join(cfg.ConfigDir(), "import"))
-		err = os.Mkdir(path.Join(cfg.ConfigDir(), "import"), 0744)
+		l.Info().Msgf("Engine: Creating import directory: %s", path.Join(cfg.DBDir(), "import"))
+		err = os.Mkdir(path.Join(cfg.DBDir(), "import"), 0744)
 		if err != nil {
 			l.Fatal().Err(err).Msg("Engine: Failed to create import directory")
 			return err
@@ -299,7 +299,7 @@ func safeGo(l *zerolog.Logger, task string, fn func()) {
 
 func RunImporter(l *zerolog.Logger, store db.DB, mbzc mbz.MusicBrainzCaller) {
 	l.Debug().Msg("Importer: Checking for import files...")
-	files, err := os.ReadDir(path.Join(cfg.ConfigDir(), "import"))
+	files, err := os.ReadDir(path.Join(cfg.DBDir(), "import"))
 	if err != nil {
 		l.Err(err).Msg("Importer: Failed to read files from import dir")
 	}

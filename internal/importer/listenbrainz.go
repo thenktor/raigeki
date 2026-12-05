@@ -22,7 +22,7 @@ import (
 func ImportListenBrainzExport(ctx context.Context, store importStore, mbzc mbz.MusicBrainzCaller, filename string) error {
 	l := logger.FromContext(ctx)
 
-	r, err := zip.OpenReader(path.Join(path.Join(cfg.ConfigDir(), "import", filename)))
+	r, err := zip.OpenReader(path.Join(path.Join(cfg.DBDir(), "import", filename)))
 	if err != nil {
 		return err
 	}

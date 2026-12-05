@@ -70,7 +70,7 @@ func encodeTestJPEG(t *testing.T, width, height int) []byte {
 // The source copy is a square of the short edge, capped at 1200px - the same
 // shape vips produced with Crop: true.
 func TestSourceSizeIsCappedToTheShortEdge(t *testing.T) {
-	tempConfigDir(t)
+	tempDBDir(t)
 
 	id := uuid.New()
 	if err := SaveImage(id, bytes.NewReader(encodeTestJPEG(t, 300, 180))); err != nil {
@@ -93,7 +93,7 @@ func TestSourceSizeIsCappedToTheShortEdge(t *testing.T) {
 // WebP input (already in the cache) has to survive a re-encode, since every
 // cold thumbnail is derived from a cached .webp source.
 func TestDecodeAcceptsWebP(t *testing.T) {
-	tempConfigDir(t)
+	tempDBDir(t)
 
 	id := uuid.New()
 	if err := SaveImage(id, bytes.NewReader(encodeTestJPEG(t, 200, 200))); err != nil {

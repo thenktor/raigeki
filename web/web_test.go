@@ -45,7 +45,7 @@ func handlerFor(t *testing.T) http.Handler {
 			return
 		}
 		if err := cfg.Load(func(key string) string {
-			if key == cfg.CONFIG_DIR_ENV {
+			if key == cfg.DB_DIR_ENV {
 				return dir
 			}
 			return ""
