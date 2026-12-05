@@ -3,8 +3,8 @@ package handlers
 import (
 	"net/http"
 
-	"github.com/gabehf/koito/internal/cfg"
-	"github.com/gabehf/koito/internal/utils"
+	"github.com/thenktor/raigeki/internal/cfg"
+	"github.com/thenktor/raigeki/internal/utils"
 )
 
 type ServerConfig struct {

@@ -8,15 +8,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gabehf/koito/internal/catalog"
-	"github.com/gabehf/koito/internal/cfg"
-	"github.com/gabehf/koito/internal/db/sqlite"
-	"github.com/gabehf/koito/internal/mbz"
-	"github.com/gabehf/koito/internal/utils"
-	_ "github.com/gabehf/koito/testing_init"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/thenktor/raigeki/internal/catalog"
+	"github.com/thenktor/raigeki/internal/cfg"
+	"github.com/thenktor/raigeki/internal/db/sqlite"
+	"github.com/thenktor/raigeki/internal/mbz"
+	"github.com/thenktor/raigeki/internal/utils"
+	_ "github.com/thenktor/raigeki/testing_init"
 )
 
 var (

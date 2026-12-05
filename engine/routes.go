@@ -5,16 +5,16 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/gabehf/koito/engine/handlers"
-	"github.com/gabehf/koito/engine/middleware"
-	"github.com/gabehf/koito/internal/cfg"
-	"github.com/gabehf/koito/internal/db"
-	mbz "github.com/gabehf/koito/internal/mbz"
-	"github.com/gabehf/koito/web"
 	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
 	"github.com/go-chi/httprate"
+	"github.com/thenktor/raigeki/engine/handlers"
+	"github.com/thenktor/raigeki/engine/middleware"
+	"github.com/thenktor/raigeki/internal/cfg"
+	"github.com/thenktor/raigeki/internal/db"
+	mbz "github.com/thenktor/raigeki/internal/mbz"
+	"github.com/thenktor/raigeki/web"
 )
 
 func bindRoutes(

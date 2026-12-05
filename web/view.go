@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gabehf/koito/engine/handlers"
-	"github.com/gabehf/koito/internal/db"
-	"github.com/gabehf/koito/internal/models"
+	"github.com/thenktor/raigeki/engine/handlers"
+	"github.com/thenktor/raigeki/internal/db"
+	"github.com/thenktor/raigeki/internal/models"
 )
 
 // timeframe builds a db.Timeframe from the period query parameter, reusing the

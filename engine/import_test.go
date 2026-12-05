@@ -8,15 +8,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gabehf/koito/engine"
-	"github.com/gabehf/koito/internal/cfg"
-	"github.com/gabehf/koito/internal/db"
-	"github.com/gabehf/koito/internal/logger"
-	"github.com/gabehf/koito/internal/mbz"
-	"github.com/gabehf/koito/internal/utils"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/thenktor/raigeki/engine"
+	"github.com/thenktor/raigeki/internal/cfg"
+	"github.com/thenktor/raigeki/internal/db"
+	"github.com/thenktor/raigeki/internal/logger"
+	"github.com/thenktor/raigeki/internal/mbz"
+	"github.com/thenktor/raigeki/internal/utils"
 )
 
 func TestImportMaloja(t *testing.T) {
@@ -252,12 +252,12 @@ func TestImportListenBrainz_MBIDMapping(t *testing.T) {
 	assert.Equal(t, "Zombie", track.Title)
 }
 
-func TestImportKoito(t *testing.T) {
+func TestImportRaigeki(t *testing.T) {
 	store := newTestDB()
 
-	src := path.Join("..", "test_assets", "koito_export_test.json")
+	src := path.Join("..", "test_assets", "raigeki_export_test.json")
 	destDir := filepath.Join(cfg.ConfigDir(), "import")
-	dest := filepath.Join(destDir, "koito_export_test.json")
+	dest := filepath.Join(destDir, "raigeki_export_test.json")
 
 	ctx := context.Background()
 

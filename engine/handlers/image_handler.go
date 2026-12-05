@@ -6,12 +6,12 @@ import (
 	"io/fs"
 	"net/http"
 
-	"github.com/gabehf/koito/imagecache"
-	"github.com/gabehf/koito/internal/db"
-	"github.com/gabehf/koito/internal/logger"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog"
+	"github.com/thenktor/raigeki/imagecache"
+	"github.com/thenktor/raigeki/internal/db"
+	"github.com/thenktor/raigeki/internal/logger"
 	"golang.org/x/sync/singleflight"
 )
 

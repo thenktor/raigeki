@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/gabehf/koito/internal/models"
 	"github.com/google/uuid"
+	"github.com/thenktor/raigeki/internal/models"
 )
 
 func (s *Sqlite) SaveSession(ctx context.Context, userID int32, expiresAt time.Time, persistent bool) (*models.Session, error) {

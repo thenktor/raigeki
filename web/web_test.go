@@ -17,13 +17,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gabehf/koito/imagecache"
-	"github.com/gabehf/koito/internal/cfg"
-	"github.com/gabehf/koito/internal/db"
-	"github.com/gabehf/koito/internal/db/sqlite"
-	"github.com/gabehf/koito/internal/models"
-	"github.com/gabehf/koito/web"
 	"github.com/google/uuid"
+	"github.com/thenktor/raigeki/imagecache"
+	"github.com/thenktor/raigeki/internal/cfg"
+	"github.com/thenktor/raigeki/internal/db"
+	"github.com/thenktor/raigeki/internal/db/sqlite"
+	"github.com/thenktor/raigeki/internal/models"
+	"github.com/thenktor/raigeki/web"
 )
 
 var (
@@ -39,7 +39,7 @@ var (
 func handlerFor(t *testing.T) http.Handler {
 	t.Helper()
 	setupOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "koito-web-test-*")
+		dir, err := os.MkdirTemp("", "raigeki-web-test-*")
 		if err != nil {
 			setupErr = err
 			return
@@ -229,7 +229,7 @@ func TestLoginLogoutFlow(t *testing.T) {
 		t.Fatalf("login: %d %q", rec.Code, rec.Header().Get("Location"))
 	}
 	cookies := rec.Result().Cookies()
-	if len(cookies) == 0 || cookies[0].Name != "koito_session" {
+	if len(cookies) == 0 || cookies[0].Name != "raigeki_session" {
 		t.Fatalf("expected session cookie, got %v", cookies)
 	}
 
@@ -258,7 +258,7 @@ func TestThemeCookie(t *testing.T) {
 		t.Fatalf("status = %d, want 303", rec.Code)
 	}
 	cookies := rec.Result().Cookies()
-	if len(cookies) == 0 || cookies[0].Name != "koito_theme" || cookies[0].Value != "catppuccin" {
+	if len(cookies) == 0 || cookies[0].Name != "raigeki_theme" || cookies[0].Value != "catppuccin" {
 		t.Fatalf("unexpected cookies: %v", cookies)
 	}
 
@@ -274,7 +274,7 @@ func TestThemeCookie(t *testing.T) {
 
 func TestStaticAssets(t *testing.T) {
 	h := handlerFor(t)
-	for _, p := range []string{"/static/koito.css", "/static/htmx.min.js", "/static/disc.svg"} {
+	for _, p := range []string{"/static/raigeki.css", "/static/htmx.min.js", "/static/disc.svg"} {
 		if rec := get(t, h, p, nil); rec.Code != http.StatusOK || rec.Body.Len() == 0 {
 			t.Errorf("%s: status = %d, len = %d", p, rec.Code, rec.Body.Len())
 		}
@@ -693,7 +693,7 @@ func TestPagesAreNotCached(t *testing.T) {
 	}
 
 	// static assets stay cacheable
-	rec := get(t, h, "/static/koito.css", nil)
+	rec := get(t, h, "/static/raigeki.css", nil)
 	if got := rec.Header().Get("Cache-Control"); got == "no-store" {
 		t.Errorf("static asset must not be no-store")
 	}
@@ -749,7 +749,7 @@ func TestUntoOthersTheme(t *testing.T) {
 	}
 
 	// defined in the stylesheet, with all variables the other themes set
-	css := get(t, h, "/static/koito.css", nil).Body.String()
+	css := get(t, h, "/static/raigeki.css", nil).Body.String()
 	start := strings.Index(css, `[data-theme="unto-others"]`)
 	if start < 0 {
 		t.Fatal("stylesheet has no unto-others block")

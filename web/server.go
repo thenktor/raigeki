@@ -1,4 +1,4 @@
-// Package web renders the Koito UI on the server using html/template and HTMX.
+// Package web renders the Raigeki UI on the server using html/template and HTMX.
 //
 // The UI intentionally contains no client-side build step: templates and static
 // assets are embedded into the binary with go:embed, so `go build` is all that
@@ -18,14 +18,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gabehf/koito/engine/middleware"
-	"github.com/gabehf/koito/internal/cfg"
-	"github.com/gabehf/koito/internal/db"
-	"github.com/gabehf/koito/internal/logger"
-	"github.com/gabehf/koito/internal/models"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/httprate"
 	"github.com/google/uuid"
+	"github.com/thenktor/raigeki/engine/middleware"
+	"github.com/thenktor/raigeki/internal/cfg"
+	"github.com/thenktor/raigeki/internal/db"
+	"github.com/thenktor/raigeki/internal/logger"
+	"github.com/thenktor/raigeki/internal/models"
 )
 
 //go:embed templates/*.html
@@ -35,11 +35,11 @@ var templateFS embed.FS
 var staticFS embed.FS
 
 const (
-	themeCookie  = "koito_theme"
+	themeCookie  = "raigeki_theme"
 	itemsPerPage = 20
 )
 
-// themes must stay in sync with the [data-theme=...] blocks in static/koito.css
+// themes must stay in sync with the [data-theme=...] blocks in static/raigeki.css
 var themes = []string{
 	"unto-others", "yuu", "varia", "midnight", "catppuccin", "autumn",
 	"black", "wine", "pearl", "rosebud", "urim", "match", "lemon",
@@ -53,7 +53,7 @@ type Server struct {
 // New builds the HTML router. It is meant to be mounted at "/" and is
 // responsible for every non-API path.
 func New(store db.DB) http.Handler {
-	s := &Server{store: store, tpl: template.Must(template.New("koito").Funcs(funcs).ParseFS(templateFS, "templates/*.html"))}
+	s := &Server{store: store, tpl: template.Must(template.New("raigeki").Funcs(funcs).ParseFS(templateFS, "templates/*.html"))}
 
 	static, err := fs.Sub(staticFS, "static")
 	if err != nil {
@@ -86,7 +86,7 @@ func New(store db.DB) http.Handler {
 		r.With(httprate.Limit(10, time.Minute,
 			httprate.WithLimitHandler(func(w http.ResponseWriter, r *http.Request) {
 				s.renderStatus(w, http.StatusTooManyRequests, "login", loginPage{
-					base:  s.newBase(r, "Login - Koito", ""),
+					base:  s.newBase(r, "Login - Raigeki", ""),
 					Error: "Too many login attempts. Please try again in a minute.",
 					Next:  safeNext(r.URL.Query().Get("next")),
 				})
@@ -122,7 +122,7 @@ func New(store db.DB) http.Handler {
 // ---------------------------------------------------------------------------
 
 // withUser resolves the session cookie (if any) and stores the user in the
-// request context. When KOITO_LOGIN_GATE is enabled, unauthenticated requests
+// request context. When RAIGEKI_LOGIN_GATE is enabled, unauthenticated requests
 // to non-public paths are redirected to the login form.
 func (s *Server) withUser(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -166,7 +166,7 @@ func (s *Server) requireUser(next http.Handler) http.Handler {
 }
 
 func (s *Server) currentUser(r *http.Request) *models.User {
-	c, err := r.Cookie("koito_session")
+	c, err := r.Cookie("raigeki_session")
 	if err != nil || c.Value == "" {
 		return nil
 	}

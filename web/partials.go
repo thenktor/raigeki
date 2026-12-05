@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/gabehf/koito/internal/logger"
+	"github.com/thenktor/raigeki/internal/logger"
 )
 
 type searchResult struct {
