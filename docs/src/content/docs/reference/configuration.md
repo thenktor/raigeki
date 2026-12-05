@@ -162,13 +162,11 @@ Environment variables below this notice are deprecated, and will not work with c
 ##### RAIGEKI_SQLITE_ENABLED
 
 - Deprecated as of: `v0.2.1`
-- Deprecated because: SQLite is the only supported database as of `v0.2.1`.
-- Default: `false` (will always be enabled in `v0.2.0` onwards)
-- Description: Enables SQLite instead of PostgreSQL as the database engine. Automatically migrates data from PostgreSQL if `RAIGEKI_DATABASE_URL` is also set on versions `v0.1.8` to `v0.1.10`.
+- Deprecated because: SQLite is the only supported database since `v0.2.1`.
+- Description: Formerly switched the database engine from PostgreSQL to SQLite. It has no effect anymore; Raigeki only logs a note on startup so you know it can be removed.
 
 ##### RAIGEKI_DATABASE_URL
 
 - Deprecated as of: `v0.2.1`
-- Deprecated because: PostgreSQL is no longer a supported database as of `v0.2.1`.
-- Required: `true` if you have not yet migrated to SQLite (PostgreSQL support will be deprecated in `v0.2.0` onwards)
-- Description: A Postgres connection URI. See https://www.postgresql.org/docs/current/libpq-connect.html#LIBPQ-CONNSTRING-URIS for more information. Having this set will cause automatic migration to SQLite on versions `v0.2.X`. On `v0.3.X` or higher, having this set will cause the application to fail to start.
+- Deprecated because: PostgreSQL is no longer supported since `v0.2.1`.
+- Description: Formerly the connection URI of the PostgreSQL database. Setting it makes Raigeki refuse to start on purpose: installations that were still on PostgreSQL on `v0.1.X` must upgrade to `v0.2.1` first, so that their data is migrated to SQLite.
