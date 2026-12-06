@@ -150,11 +150,9 @@ func getTestGetenv() func(string) string {
 			return "true"
 		case cfg.LOG_LEVEL_ENV:
 			return "debug"
-		case cfg.SQLITE_ENABLED:
-			return "true"
 		case cfg.DB_DIR_ENV:
 			return dir
-		case cfg.DISABLE_DEEZER_ENV, cfg.DISABLE_COVER_ART_ARCHIVE_ENV, cfg.DISABLE_MUSICBRAINZ_ENV, cfg.ENABLE_FULL_IMAGE_CACHE_ENV:
+		case cfg.DISABLE_DEEZER_ENV, cfg.DISABLE_COVER_ART_ARCHIVE_ENV, cfg.DISABLE_MUSICBRAINZ_ENV:
 			return "true"
 		default:
 			return ""
