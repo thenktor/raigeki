@@ -39,8 +39,6 @@ func getTestGetenv() func(string) string {
 			return "true"
 		case cfg.LOG_LEVEL_ENV:
 			return "debug"
-		case cfg.SQLITE_ENABLED:
-			return "true"
 		case cfg.DEFAULT_PASSWORD_ENV:
 			return "testuser123"
 		case cfg.DEFAULT_USERNAME_ENV:
@@ -49,8 +47,6 @@ func getTestGetenv() func(string) string {
 			return dir
 		case cfg.LISTEN_PORT_ENV:
 			return port
-		case cfg.ALLOWED_HOSTS_ENV:
-			return "*"
 		case cfg.DISABLE_DEEZER_ENV, cfg.DISABLE_COVER_ART_ARCHIVE_ENV, cfg.DISABLE_MUSICBRAINZ_ENV, cfg.SKIP_IMPORT_ENV:
 			return "true"
 		default:

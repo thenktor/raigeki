@@ -20,7 +20,7 @@ services:
 ```
 
 :::note
-Raigeki uses SQLite for all new installations as of `v0.2.1`. If you are running a version older than that, you will need to set `RAIGEKI_SQLITE_ENABLED=true`.
+SQLite is the only supported database since `v0.2.1`. If you are still on an older version with PostgreSQL, upgrade to `v0.2.1` first so your data is migrated to SQLite.
 :::
 
 You can find a full list of configuration options in the [configuration reference](/reference/configuration).
