@@ -155,18 +155,3 @@ If the environment variable is defined without **and** with the suffix at the sa
 - Default: No CORS policy
 - Description: A comma separated list of origins to allow CORS requests from. The special value `*` allows CORS requests from all origins.
 
-:::danger
-Environment variables below this notice are deprecated, and will not work with current versions of Raigeki.
-:::
-
-##### RAIGEKI_SQLITE_ENABLED
-
-- Deprecated as of: `v0.2.1`
-- Deprecated because: SQLite is the only supported database since `v0.2.1`.
-- Description: Formerly switched the database engine from PostgreSQL to SQLite. It has no effect anymore; Raigeki only logs a note on startup so you know it can be removed.
-
-##### RAIGEKI_DATABASE_URL
-
-- Deprecated as of: `v0.2.1`
-- Deprecated because: PostgreSQL is no longer supported since `v0.2.1`.
-- Description: Formerly the connection URI of the PostgreSQL database. Setting it makes Raigeki refuse to start on purpose: installations that were still on PostgreSQL on `v0.1.X` must upgrade to `v0.2.1` first, so that their data is migrated to SQLite.
