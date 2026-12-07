@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -114,5 +115,50 @@ func TestRetryDelay(t *testing.T) {
 		if got := retryDelay(tc.attempt, tc.retryAfter); got != tc.want {
 			t.Errorf("retryDelay(%d, %v) = %v, want %v", tc.attempt, tc.retryAfter, got, tc.want)
 		}
+	}
+}
+
+// A 503 is about the whole client, not one request: MusicBrainz declines every
+// request from the IP until the average drops, so a second request has to wait
+// for the cooldown instead of hitting the server right away.
+func TestBusyResponsePausesTheClient(t *testing.T) {
+	var mu sync.Mutex
+	var hits []time.Time
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hits = append(hits, time.Now())
+		mu.Unlock()
+		w.Header().Set("Retry-After", "0")
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer srv.Close()
+
+	c := newTestClient(srv.URL)
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() { defer wg.Done(); _, _ = c.GetTrack(context.Background(), uuid.New()) }()
+	// the second request starts while the first one is paused
+	time.Sleep(150 * time.Millisecond)
+	go func() { defer wg.Done(); _, _ = c.GetTrack(context.Background(), uuid.New()) }()
+	wg.Wait()
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(hits) < 2 {
+		t.Fatalf("server saw %d requests, want at least 2", len(hits))
+	}
+	gap := hits[1].Sub(hits[0])
+	if gap < 400*time.Millisecond {
+		t.Fatalf("second request reached the server after %v, want it to wait for the cooldown", gap)
+	}
+}
+
+func TestCooldownKeepsTheLongerWait(t *testing.T) {
+	c := &MusicBrainzClient{}
+	c.coolDown(200 * time.Millisecond)
+	c.coolDown(50 * time.Millisecond)
+	if left := c.cooldownLeft(); left < 100*time.Millisecond {
+		t.Fatalf("cooldownLeft() = %v, a shorter cooldown must not shorten a longer one", left)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"math"
 	"net/http"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -27,6 +28,12 @@ type MusicBrainzClient struct {
 	url          string
 	userAgent    string
 	requestQueue *queue.RequestQueue
+
+	// cooldownUntil pauses every request of this client after MusicBrainz
+	// answered 503: it declines all requests from an IP until the average is
+	// back under its limit, so continuing at the normal pace only extends the
+	// block. Stored as unix nanoseconds.
+	cooldownUntil atomic.Int64
 }
 
 type MusicBrainzCaller interface {
@@ -49,6 +56,30 @@ func NewMusicBrainzClient() *MusicBrainzClient {
 
 func (c *MusicBrainzClient) Shutdown() {
 	c.requestQueue.Shutdown()
+}
+
+// cooldownLeft is how long the client still has to stay quiet.
+func (c *MusicBrainzClient) cooldownLeft() time.Duration {
+	until := c.cooldownUntil.Load()
+	if until == 0 {
+		return 0
+	}
+	return time.Until(time.Unix(0, until))
+}
+
+// coolDown blocks all requests for d, counted from now. A longer cooldown that
+// is already running is kept.
+func (c *MusicBrainzClient) coolDown(d time.Duration) {
+	if d <= 0 {
+		return
+	}
+	until := time.Now().Add(d).UnixNano()
+	for {
+		cur := c.cooldownUntil.Load()
+		if cur >= until || c.cooldownUntil.CompareAndSwap(cur, until) {
+			return
+		}
+	}
 }
 
 // statusError is returned for non-2xx responses so callers can decide whether
@@ -108,6 +139,14 @@ func (c *MusicBrainzClient) getEntity(ctx context.Context, fmtStr string, id uui
 
 	var body []byte
 	for attempt := 1; ; attempt++ {
+		if wait := c.cooldownLeft(); wait > 0 {
+			l.Debug().Dur("wait", wait).Msg("MusicBrainz asked us to slow down, waiting")
+			select {
+			case <-time.After(wait):
+			case <-ctx.Done():
+				return fmt.Errorf("getEntity: %w", ctx.Err())
+			}
+		}
 		l.Debug().Msg("Adding MusicBrainz request to queue")
 		body, err = c.queue(ctx, req)
 		if err == nil {
@@ -120,6 +159,11 @@ func (c *MusicBrainzClient) getEntity(ctx context.Context, fmtStr string, id uui
 		}
 
 		delay := retryDelay(attempt, statusErr.retryAfter)
+		// A 503 is not about this one request: MusicBrainz declines everything
+		// from the IP until the average drops, so the whole client has to wait.
+		if statusErr.code == http.StatusServiceUnavailable || statusErr.code == http.StatusTooManyRequests {
+			c.coolDown(delay)
+		}
 		l.Warn().Str("status", statusErr.status).Int("attempt", attempt).
 			Dur("retry_in", delay).Msg("MusicBrainz is busy, retrying")
 
