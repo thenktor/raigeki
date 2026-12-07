@@ -1,0 +1,24 @@
+#!/bin/sh
+name="raigeki"
+target="freebsd-x64"
+
+# create group and user
+if ! getent group "${name}" >/dev/null 2>&1; then
+	echo "Creating group: ${name}"
+	pw groupadd "${name}"
+fi
+if ! id -u "${name}" >/dev/null 2>&1; then
+	echo "Creating user: ${name}"
+	pw useradd -c "${name} user" -d /nonexistent -s /usr/sbin/nologin -g "${name}" -n "${name}"
+fi
+
+# bin
+install -v -m755 bin/${name} /usr/local/bin/${name}
+
+# rc
+mkdir -p /usr/local/etc/rc.d/
+install -v -m755 files/rc.d/${name} /usr/local/etc/rc.d/
+
+# log rotation
+mkdir -p /usr/local/etc/newsyslog.conf.d/
+install -v -m644 files/newsyslog.conf.d/${name}.conf /usr/local/etc/newsyslog.conf.d/
