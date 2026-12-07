@@ -39,6 +39,7 @@ If the environment variable is defined without **and** with the suffix at the sa
 ### RAIGEKI_BIND_ADDR
 
 - Required: `no`
+- Default: empty
 - Description: The address to bind to. When empty, Raigeki listens on all interfaces, IPv4 and IPv6 alike.
 
 ### RAIGEKI_LISTEN_PORT
@@ -92,6 +93,7 @@ If the environment variable is defined without **and** with the suffix at the sa
 ### RAIGEKI_LBZ_RELAY_TOKEN
 
 - Required: `only` when `RAIGEKI_ENABLE_LBZ_RELAY` is `true`
+- Default: empty
 - Description: The ListenBrainz user token to authenticate the relayed requests with. Get it from https://listenbrainz.org/settings/ for the main instance, or from the corresponding settings page of the server you relay to.
 
 ### RAIGEKI_DB_DIR
@@ -103,6 +105,7 @@ If the environment variable is defined without **and** with the suffix at the sa
 ### RAIGEKI_FORCE_TZ
 
 - Required: `no`
+- Default: empty
 - Description: A canonical IANA database time zone name (https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) that Raigeki will use to serve all clients. Overrides any timezones requested via a `tz` cookie or `tz` query parameter. Raigeki will fail to start if this value is invalid.
 
 ### RAIGEKI_DISABLE_DEEZER
@@ -126,11 +129,13 @@ If the environment variable is defined without **and** with the suffix at the sa
 ### RAIGEKI_SUBSONIC_URL
 
 - Required: `only` when `RAIGEKI_SUBSONIC_PARAMS` is set
+- Default: empty
 - Description: The URL of your subsonic compatible music server. For example, `https://navidrome.mydomain.com`. Trailing slashes are ignored.
 
 ### RAIGEKI_SUBSONIC_PARAMS
 
 - Required: `only` when `RAIGEKI_SUBSONIC_URL` is set
+- Default: empty
 - Description: The `u`, `t`, and `s` authentication parameters to use for authenticated requests to your subsonic server, in the format `u=XXX&t=XXX&s=XXX`. An easy way to find them is to open the network tab in the developer tools of your browser of choice and copy them from a request.
   {{< caution >}}
   If Raigeki is unable to validate your Subsonic configuration, it will fail to start. If you notice your container isn't running after
@@ -140,6 +145,7 @@ If the environment variable is defined without **and** with the suffix at the sa
 ### RAIGEKI_LASTFM_API_KEY
 
 - Required: `no`
+- Default: empty
 - Description: Your LastFM API key, which will be used for fetching images if provided. You can get an API key [here](https://www.last.fm/api/authentication).
 
 ### RAIGEKI_SKIP_IMPORT
@@ -163,11 +169,13 @@ If the environment variable is defined without **and** with the suffix at the sa
 ### RAIGEKI_IMPORT_BEFORE_UNIX
 
 - Required: `no`
+- Default: empty
 - Description: A unix timestamp. If an imported listen has a timestamp after this, it will be discarded.
 
 ### RAIGEKI_IMPORT_AFTER_UNIX
 
 - Required: `no`
+- Default: empty
 - Description: A unix timestamp. If an imported listen has a timestamp before this, it will be discarded.
 
 ### RAIGEKI_FETCH_IMAGES_DURING_IMPORT

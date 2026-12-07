@@ -7,7 +7,7 @@ _Raigeki (雷撃) is Japanese for a lightning strike. It is also the name of a s
 Raigeki is a modern, themeable ListenBrainz-compatible scrobbler for self-hosters who want control over their data and insights into their listening habits.
 It supports relaying to other compatible scrobblers, so you can try it safely without replacing your current setup.
 
-Raigeki is a renamed fork of [Koito](https://github.com/gabehf/koito), originally written by [@gabehf](https://github.com/gabehf). The fork tries to be pure Go, no dependencies to node or cgo. I made the fork for my own needs: the goal was a plain cross-platform build on my development notebook, without relying on a GitHub Actions Docker build pipeline.
+Raigeki is a renamed fork of [Koito](https://github.com/gabehf/koito), originally written by [@gabehf](https://github.com/gabehf). The fork tries to be pure Go, no dependencies to node or cgo. I made the fork for my own needs: the goal was a plain cross-platform build on my development notebook, without relying on a GitHub Actions Docker build pipeline. The documentation is a Hugo site instead of the yarn-based one, so the toolchain stays free of Node.js.
 
 > This project is under active development and still considered "unstable", which means the main branch can be unusable at times, and some breaking changes may occur. If you don't want to replace your current scrobbler
 > with Raigeki quite yet, you can [set up a relay](https://raigeki.io/guides/scrobbler/#set-up-a-relay) from Raigeki to another ListenBrainz-compatible
@@ -100,9 +100,10 @@ step and no Node.js toolchain involved.
 
 ```sh
 make debug   # run the server (http://localhost:4110)
-make build   # cross compile freebsd, linux and darwin to bin/<os>-<arch>/raigeki
+make build   # cross compile to bin/<os>-<arch>/raigeki (freebsd, linux, darwin, windows)
 make test    # go test ./...
 make vet     # go vet ./...
+make docs    # build the Hugo site into docs-hugo/public
 ```
 
 The HTML routes are served from `/`, the JSON API stays under `/apis/`, and the

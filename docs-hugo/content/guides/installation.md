@@ -4,38 +4,14 @@ description: Guide on how to install Raigeki to start tracking your listening hi
 weight: 10
 ---
 
-## Docker
-
-By far the easiest way to get up and running with Raigeki is using docker. Here is an example Docker Compose file to get you up and running in minutes:
-
-```yaml {title="compose.yaml"}
-services:
-  raigeki:
-    image: thenktor/raigeki:latest
-    container_name: raigeki
-    ports:
-      - "4110:4110"
-    volumes:
-      - ./raigeki:/var/db/raigeki
-    restart: unless-stopped
-```
-
-{{< note >}}
-SQLite is the only supported database since `v0.2.1`. If you are still on an older version with PostgreSQL, upgrade to `v0.2.1` first so your data is migrated to SQLite.
-{{< /note >}}
-
-You can find a full list of configuration options in the [configuration reference](/reference/configuration).
-
 ## Build from source
-
-If you don't want to use docker, you can also build the application from source.
 
 **Note that no support is provided when running Raigeki built from source.**
 
 Raigeki is written in pure Go: image processing (including WebP) needs no C libraries, and the web UI is rendered by the Go binary itself, so no Node.js toolchain is involved either. All you need is a Go toolchain and `make`:
 
 - Go **1.27.1 or newer** — the version the module declares. Distro packages are usually older, so install it from [go.dev/dl](https://go.dev/dl/) or your language version manager of choice.
-- `make` and a POSIX shell, both present on a normal build machine. On a minimal Debian/Ubuntu container `apt install make git` closes the gap.
+- `make` and a POSIX shell, both present on a normal build machine. On a minimal Debian/Ubuntu system `apt install make git` closes the gap.
 
 Then, clone the repository and execute the build command using the included Makefile:
 

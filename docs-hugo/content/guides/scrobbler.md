@@ -1,37 +1,65 @@
 ---
 title: Setting up the Scrobbler
-description: How to relay listens submitted to Raigeki to another ListenBrainz compatible server.
+description: How to log in, get an API key and configure your music server to scrobble to Raigeki.
 weight: 30
 ---
 
-To use the ListenBrainz API, you need to get your generated API key from the UI. The API key is what you will use as the ListenBrainz token.
+Scrobbles reach Raigeki through a ListenBrainz-compatible API, so any client or
+music server that can submit to a custom ListenBrainz server can submit here.
 
-First, open the settings in your Raigeki instance by clicking on the settings icon or pressing `\`.
+## Log in
 
-Then, you can navigate to the account tab and log in using the default credentials `admin` and `changeme`, or the credentials you supplied when first running Raigeki using the `RAIGEKI_DEFAULT_USERNAME` and `RAIGEKI_DEFAULT_PASSWORD` environment variables.
+Raigeki has no separate admin area: the left sidebar carries the navigation, and
+**Settings** sits at its bottom, above **Log in**. The login form is also
+reachable directly at `/login`.
+
+On a fresh instance the account is `admin` with the password `changeme`, unless
+you set `RAIGEKI_DEFAULT_USERNAME` and `RAIGEKI_DEFAULT_PASSWORD` before the first
+start.
 
 {{< caution >}}
-Be sure to change the username and password after logging in for the first time if you used the defaults.
+Change the password right after the first login if you kept the default, under
+*Settings → Account*.
 {{< /caution >}}
 
-After logging in, open the settings menu again and find the `API Keys` tab. On this tab, you will find the automatically generated API key.
+## Create an API key
 
-{{< note >}}
-If you are not running Raigeki on an `https://` connection or `localhost`,  the click-to-copy button will not work. Instead, just click on the key itself to highlight and copy it.
-{{< /note >}}
+The API key is what you hand to your music server as the ListenBrainz token.
+Raigeki does not generate one on its own — you create as many as you need, which
+makes it easy to tell them apart later.
 
-Then, direct any application you want to scrobble data from to `{your_raigeki_address}/apis/listenbrainz/1` (or `{your_raigeki_address}/apis/listenbrainz` for some applications) and provide the API key from the UI as the token.
+1. Open **Settings** and find the *API keys* section.
+2. Enter a label, for example `navidrome`, and press **Create key**.
+3. The new key appears in the list and is shown in full. There is no copy
+   button; select the key and copy it with your usual shortcut (on a plain
+   `http://` connection the browser blocks the clipboard API anyway).
+
+[![The API keys section of the settings page](/images/api-keys.png)](/images/api-keys.png)
+
+The list keeps every key with its label and creation date, so a key you no
+longer need can be deleted without affecting the others.
+
+## Point your client at Raigeki
+
+Use `{your_raigeki_address}/apis/listenbrainz/1` as the ListenBrainz API URL (a
+few applications want `{your_raigeki_address}/apis/listenbrainz` without the
+version) and the API key as the token.
+
+The [Navidrome quickstart](/quickstart/navidrome) walks through this for a concrete server.
 
 ## Set up a relay
 
-Raigeki allows you to relay listens submitted via the ListenBrainz-compatible API to another ListenBrainz-compatible server.
-In order to use this feature, all you need to do is set the `RAIGEKI_ENABLE_LBZ_RELAY`, `RAIGEKI_LBZ_RELAY_URL`, and `RAIGEKI_LBZ_RELAY_TOKEN` variables in your environment.
-After setting these variables, be sure to restart your Raigeki instance to apply the settings.
+Raigeki can forward every listen it receives to another ListenBrainz-compatible
+server, which lets you try it without replacing your current scrobbler.
 
-Once the relay is configured, Raigeki will automatically forward any requests it receives on `/apis/listenbrainz/1` to the URL provided in the configuration.
+Set `RAIGEKI_ENABLE_LBZ_RELAY=true` and `RAIGEKI_LBZ_RELAY_TOKEN` in your
+environment, then restart Raigeki. Once enabled, submissions to
+`/apis/listenbrainz/1` are forwarded to the relay target.
 
 {{< note >}}
-`RAIGEKI_LBZ_RELAY_URL` needs the full path to the ListenBrainz API of the server you relay to, including the version segment, because Raigeki appends `/submit-listens` to it.
-It defaults to `https://api.listenbrainz.org/1`, so relaying to the main ListenBrainz instance only needs `RAIGEKI_ENABLE_LBZ_RELAY=true` and `RAIGEKI_LBZ_RELAY_TOKEN`.
+`RAIGEKI_LBZ_RELAY_URL` needs the full path to the ListenBrainz API of the server
+you relay to, including the version segment, because Raigeki appends
+`/submit-listens` to it. It defaults to `https://api.listenbrainz.org/1`, so
+relaying to the main ListenBrainz instance only needs
+`RAIGEKI_ENABLE_LBZ_RELAY=true` and `RAIGEKI_LBZ_RELAY_TOKEN`.
 {{< /note >}}
-

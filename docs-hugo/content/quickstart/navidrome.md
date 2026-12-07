@@ -24,10 +24,6 @@ services:
     restart: unless-stopped
 ```
 
-{{< note >}}
-SQLite is the only supported database since `v0.2.1`. If you are still on an older version with PostgreSQL, upgrade to `v0.2.1` first so your data is migrated to SQLite.
-{{< /note >}}
-
 ### How do I get the Subsonic params?
 
 The easiest way to get your Subsonic parameters is to open your browser and sign into Navidrome, then press F12 to get to
