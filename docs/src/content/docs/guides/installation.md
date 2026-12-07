@@ -46,10 +46,12 @@ git clone https://github.com/thenktor/raigeki && cd raigeki
 make build
 ```
 
-When the build is finished, you can run the executable at the root of the directory.
+When the build is finished, the binary for your platform is in `bin/`:
 
 ```sh
-./raigeki
+./bin/linux-amd64/raigeki   # or darwin-arm64, freebsd-amd64
 ```
+
+`make build` covers freebsd, linux and darwin; run `make windows` for the `.exe`.
 
 Then, navigate your browser to `localhost:4110` to enter your Raigeki instance.

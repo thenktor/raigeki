@@ -59,9 +59,10 @@ HTMX). Templates and static assets are embedded, so there is no frontend build
 step and no Node.js toolchain involved.
 
 ```sh
-make api.debug   # run the server (http://localhost:4110)
-make api.build   # build ./raigeki
-make test        # go test ./...
+make debug   # run the server (http://localhost:4110)
+make build   # cross compile freebsd, linux and darwin to bin/<os>-<arch>/raigeki
+make test    # go test ./...
+make vet     # go vet ./...
 ```
 
 The HTML routes are served from `/`, the JSON API stays under `/apis/`, and the

@@ -11,7 +11,7 @@ RUN go mod download
 
 COPY . .
 
-RUN go build -ldflags "-X main.Version=$RAIGEKI_VERSION" -o app ./cmd/api
+RUN go build -ldflags "-X main.Version=$RAIGEKI_VERSION" -o app .
 
 
 FROM debian:bookworm-slim AS final
