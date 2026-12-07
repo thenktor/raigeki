@@ -812,3 +812,42 @@ func TestUntoOthersIsDefault(t *testing.T) {
 		t.Errorf("theme order is wrong: unto-others at %d, yuu at %d", unto, yuu)
 	}
 }
+
+// The "Last played" list of an artist and an album page is paged like the chart
+// pages, and an HTMX request gets the body only so the pager can swap #content.
+func TestMediaLastPlayedPaging(t *testing.T) {
+	h := handlerFor(t)
+
+	for _, path := range []string{"/artist/1", "/album/1"} {
+		body := get(t, h, path, nil).Body.String()
+		if !strings.Contains(body, `<span class="pager-info">Page 1 of 3 · 48 total</span>`) {
+			t.Errorf("%s: first page pager missing in %d bytes of body", path, len(body))
+		}
+
+		second := get(t, h, path+"?page=2", nil).Body.String()
+		if !strings.Contains(second, `<span class="pager-info">Page 2 of 3 · 48 total</span>`) {
+			t.Errorf("%s?page=2: second page pager missing", path)
+		}
+		if first := strings.Count(body, `<li class="listen">`); first != 20 {
+			t.Errorf("%s: %d listen rows, want 20", path, first)
+		}
+
+		fragment := get(t, h, path+"?page=2", map[string]string{"HX-Request": "true"}).Body.String()
+		if strings.Contains(fragment, "<html") {
+			t.Errorf("%s: HTMX answer contains a full document", path)
+		}
+		if !strings.Contains(fragment, `<div class="page">`) {
+			t.Errorf("%s: HTMX answer does not start the body", path)
+		}
+	}
+}
+
+// The limit of the older lists stays: the track page shows the latest listens
+// without a pager.
+func TestTrackLastPlayedIsNotPaged(t *testing.T) {
+	h := handlerFor(t)
+	body := get(t, h, "/track/1", nil).Body.String()
+	if strings.Contains(body, `class="pager"`) {
+		t.Error("track page shows a pager, it is not paged")
+	}
+}

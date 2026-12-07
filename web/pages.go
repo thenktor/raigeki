@@ -47,6 +47,9 @@ type listenList struct {
 	Title string
 	Rows  []listenRow
 	Empty string
+	// Pager is nil where the list is not paged (the home page, album and track
+	// pages show the most recent listens only).
+	Pager *pager
 }
 
 // ---------------------------------------------------------------------------
@@ -95,6 +98,7 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	}
 
 	first, _ := s.store.GetFirstListenUnix(ctx)
+	lastPlayed, _ := s.lastPlayed(ctx, loc, db.GetItemsOpts{Page: 1, Limit: 10, Timeframe: allTime})
 
 	page := homePage{
 		base:          s.newBase(r, "Raigeki", "home"),
@@ -106,7 +110,7 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		Artists:       s.topArtists(ctx, tf, 5),
 		Albums:        s.topAlbums(ctx, tf, 5),
 		Tracks:        s.topTracks(ctx, tf, 5),
-		LastPlayed:    s.lastPlayed(ctx, loc, db.GetItemsOpts{Page: 1, Limit: 10, Timeframe: allTime}),
+		LastPlayed:    lastPlayed,
 	}
 	s.renderPage(w, r, "home", "homeBody", page)
 }
@@ -162,14 +166,16 @@ func (s *Server) topTracks(ctx context.Context, tf db.Timeframe, limit int) *ite
 	return list.finish()
 }
 
-func (s *Server) lastPlayed(ctx context.Context, loc *time.Location, opts db.GetItemsOpts) *listenList {
+// lastPlayed returns the listen feed and the number of matches, so a caller can
+// page through it.
+func (s *Server) lastPlayed(ctx context.Context, loc *time.Location, opts db.GetItemsOpts) (*listenList, int64) {
 	list := &listenList{ID: "last-played", Title: "Last played", Empty: "No listens yet"}
 	res, err := s.store.GetListensPaginated(ctx, opts)
 	if err != nil {
-		return list
+		return list, 0
 	}
 	list.Rows = listenRows(res.Items, loc)
-	return list
+	return list, res.TotalCount
 }
 
 // ---------------------------------------------------------------------------

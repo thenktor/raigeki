@@ -65,6 +65,7 @@
 <section class="card" id="{{.ID}}">
   <header class="card-head"><h2>{{.Title}}</h2></header>
   {{if .Rows}}{{template "listenRows" .Rows}}{{else}}<p class="empty">{{.Empty}}</p>{{end}}
+  {{if .Pager}}{{template "pager" .Pager}}{{end}}
 </section>
 {{end}}
 

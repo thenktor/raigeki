@@ -107,9 +107,14 @@ func (s *Server) artistPage(w http.ResponseWriter, r *http.Request) {
 		page.TopTracks.Items = trackRows(res.Items)
 	}
 	page.TopTracks.finish()
-	page.LastPlayed = s.lastPlayed(ctx, loc, db.GetItemsOpts{Page: 1, Limit: 10, Timeframe: tf, ArtistID: int(id)})
+	lastPage := pageFromQuery(r)
+	lastList, lastTotal := s.lastPlayed(ctx, loc, db.GetItemsOpts{
+		Page: lastPage, Limit: itemsPerPage, Timeframe: tf, ArtistID: int(id),
+	})
+	lastList.Pager = newPager(r, lastPage, itemsPerPage, lastTotal)
+	page.LastPlayed = lastList
 
-	s.render(w, "media", page)
+	s.renderPage(w, r, "media", "mediaBody", page)
 }
 
 func (s *Server) albumPage(w http.ResponseWriter, r *http.Request) {
@@ -177,9 +182,14 @@ func (s *Server) albumPage(w http.ResponseWriter, r *http.Request) {
 		page.TopTracks.Items = trackRows(res.Items)
 	}
 	page.TopTracks.finish()
-	page.LastPlayed = s.lastPlayed(ctx, loc, db.GetItemsOpts{Page: 1, Limit: 10, Timeframe: tf, AlbumID: int(id)})
+	lastPage := pageFromQuery(r)
+	lastList, lastTotal := s.lastPlayed(ctx, loc, db.GetItemsOpts{
+		Page: lastPage, Limit: itemsPerPage, Timeframe: tf, AlbumID: int(id),
+	})
+	lastList.Pager = newPager(r, lastPage, itemsPerPage, lastTotal)
+	page.LastPlayed = lastList
 
-	s.render(w, "media", page)
+	s.renderPage(w, r, "media", "mediaBody", page)
 }
 
 func (s *Server) trackPage(w http.ResponseWriter, r *http.Request) {
@@ -237,7 +247,7 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	tf := db.Timeframe{Period: db.PeriodAllTime, Timezone: loc}
-	page.LastPlayed = s.lastPlayed(ctx, loc, db.GetItemsOpts{Page: 1, Limit: 20, Timeframe: tf, TrackID: int(id)})
+	page.LastPlayed, _ = s.lastPlayed(ctx, loc, db.GetItemsOpts{Page: 1, Limit: 20, Timeframe: tf, TrackID: int(id)})
 
 	s.render(w, "media", page)
 }
