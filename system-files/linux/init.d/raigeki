@@ -1,0 +1,29 @@
+#!/sbin/openrc-run
+
+# init.d file for raigeki
+
+# supervisor=supervise-daemon
+# respawn_delay=15
+
+name="$RC_SVCNAME"
+description="raigeki audio scrobbler!"
+
+command=/usr/local/bin/$RC_SVCNAME
+command_background="yes"
+command_user="raigeki"
+
+pidfile="/run/$RC_SVCNAME.pid"
+output_log="/var/log/$RC_SVCNAME.log"
+error_log="/var/log/$RC_SVCNAME.log"
+
+depend() {
+	after net firewall sshd
+}
+
+start_pre() {
+	# Check and set the required capabilities if not already set
+	current_cap=$(getcap "${command}" | awk '{print $2}')
+	if [ "${current_cap}" != "${required_cap}" ]; then
+		setcap "${required_cap}" "${command}"
+	fi
+}
