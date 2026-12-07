@@ -120,14 +120,24 @@ func (c *SubsonicClient) getEntity(ctx context.Context, endpoint string, result 
 	return nil
 }
 
-func (c *SubsonicClient) GetAlbumImage(ctx context.Context, mbid *uuid.UUID, artist, album string) (string, error) {
+// GetAlbumImage looks for the cover of an album. It first searches by the
+// MusicBrainz release ID, then by the release group: a server often knows a
+// different release of the same album (remaster, other pressing), and Navidrome
+// resolves release group IDs as well. Without any ID, or when both searches
+// come up empty, it falls back to the album title and artist name.
+func (c *SubsonicClient) GetAlbumImage(ctx context.Context, mbid, rgMbzID *uuid.UUID, artist, album string) (string, error) {
 	l := logger.FromContext(ctx)
 	resp := new(SubsonicAlbumResponse)
 	l.Debug().Msgf("Finding album image for %s from artist %s", album, artist)
-	// first try mbid search
-	if mbid != nil {
-		l.Debug().Str("mbid", mbid.String()).Msg("Searching album image by MBID")
-		err := c.getEntity(ctx, fmt.Sprintf(subsonicAlbumSearchFmtStr, c.authParams, url.QueryEscape(mbid.String())), resp)
+	// first try the release mbid, then the release group, because the server may
+	// hold another release of the same album
+	for _, id := range []*uuid.UUID{mbid, rgMbzID} {
+		if id == nil || *id == uuid.Nil {
+			continue
+		}
+		l.Debug().Str("mbid", id.String()).Msg("Searching album image by MBID")
+		resp = new(SubsonicAlbumResponse)
+		err := c.getEntity(ctx, fmt.Sprintf(subsonicAlbumSearchFmtStr, c.authParams, url.QueryEscape(id.String())), resp)
 		if err != nil {
 			return "", fmt.Errorf("GetAlbumImage: %v", err)
 		}

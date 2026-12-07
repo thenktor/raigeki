@@ -50,6 +50,14 @@ func matchAlbumByMbzReleaseID(ctx context.Context, d db.AlbumStore, opts Associa
 	a, err := d.GetAlbum(ctx, db.GetAlbumOpts{MusicBrainzID: opts.ReleaseMbzID})
 	if err == nil {
 		l.Debug().Msgf("Found release '%s' by MusicBrainz Release ID", a.Title)
+		if opts.ReleaseGroupMbzID != uuid.Nil && a.ReleaseGroupMbzID == nil {
+			if err := d.UpdateAlbum(ctx, db.UpdateAlbumOpts{
+				ID:                a.ID,
+				ReleaseGroupMbzID: opts.ReleaseGroupMbzID,
+			}); err != nil {
+				l.Err(err).Msg("matchAlbumByMbzReleaseID: failed to store the release group")
+			}
+		}
 		return &models.Album{
 			ID:             a.ID,
 			MbzID:          &opts.ReleaseMbzID,
@@ -83,13 +91,24 @@ func createOrUpdateAlbumWithMbzReleaseID(ctx context.Context, d db.AlbumStore, o
 	titles := []string{release.Title, opts.ReleaseName}
 	utils.Unique(&titles)
 
+	// The client may not send a release group, but MusicBrainz tells us which one
+	// this release belongs to. Learn it here so later listens and the image
+	// lookup can use it.
+	rgMbzID := opts.ReleaseGroupMbzID
+	if rgMbzID == uuid.Nil && release.ReleaseGroup.ID != "" {
+		if parsed, err := uuid.Parse(release.ReleaseGroup.ID); err == nil {
+			rgMbzID = parsed
+		}
+	}
+
 	l.Debug().Msgf("Searching for albums '%v' from artist id %d and no associated MusicBrainz ID in DB", titles, opts.Artists[0].ID)
 	album, err = d.GetAlbumWithNoMbzIDByTitles(ctx, opts.Artists[0].ID, titles)
 	if err == nil {
 		l.Debug().Msgf("Found album %s, updating with MusicBrainz Release ID...", album.Title)
 		err := d.UpdateAlbum(ctx, db.UpdateAlbumOpts{
-			ID:            album.ID,
-			MusicBrainzID: opts.ReleaseMbzID,
+			ID:                album.ID,
+			MusicBrainzID:     opts.ReleaseMbzID,
+			ReleaseGroupMbzID: rgMbzID,
 		})
 		if err != nil {
 			l.Err(err).Msg("createOrUpdateAlbumWithMbzReleaseID: failed to update album with MusicBrainz Release ID")
@@ -97,8 +116,8 @@ func createOrUpdateAlbumWithMbzReleaseID(ctx context.Context, d db.AlbumStore, o
 		}
 		l.Debug().Msgf("Updated album '%s' with MusicBrainz Release ID", album.Title)
 
-		if opts.ReleaseGroupMbzID != uuid.Nil {
-			aliases, err := opts.Mbzc.GetReleaseTitles(ctx, opts.ReleaseGroupMbzID)
+		if rgMbzID != uuid.Nil {
+			aliases, err := opts.Mbzc.GetReleaseTitles(ctx, rgMbzID)
 			if err == nil {
 				l.Debug().Msgf("Associating aliases '%s' with Release '%s'", aliases, album.Title)
 				err = d.SaveAlbumAliases(ctx, album.ID, aliases, "MusicBrainz")
@@ -126,9 +145,10 @@ func createOrUpdateAlbumWithMbzReleaseID(ctx context.Context, d db.AlbumStore, o
 		l.Debug().Msg("Searching for album images...")
 		var imgid uuid.UUID
 		imgUrl, err := images.GetAlbumImage(ctx, images.AlbumImageOpts{
-			Artists:      utils.UniqueIgnoringCase(slices.Concat(utils.FlattenMbzArtistCreditNames(release.ArtistCredit), utils.FlattenArtistNames(opts.Artists))),
-			Album:        release.Title,
-			ReleaseMbzID: &opts.ReleaseMbzID,
+			Artists:           utils.UniqueIgnoringCase(slices.Concat(utils.FlattenMbzArtistCreditNames(release.ArtistCredit), utils.FlattenArtistNames(opts.Artists))),
+			Album:             release.Title,
+			ReleaseMbzID:      &opts.ReleaseMbzID,
+			ReleaseGroupMbzID: &rgMbzID,
 		})
 
 		if err == nil && imgUrl != "" {
@@ -147,19 +167,20 @@ func createOrUpdateAlbumWithMbzReleaseID(ctx context.Context, d db.AlbumStore, o
 		}
 
 		album, err = d.SaveAlbum(ctx, db.SaveAlbumOpts{
-			Title:          release.Title,
-			MusicBrainzID:  opts.ReleaseMbzID,
-			ArtistIDs:      utils.FlattenArtistIDs(opts.Artists),
-			VariousArtists: variousArtists,
-			Image:          imgid,
-			ImageSrc:       imgUrl,
+			Title:             release.Title,
+			MusicBrainzID:     opts.ReleaseMbzID,
+			ReleaseGroupMbzID: rgMbzID,
+			ArtistIDs:         utils.FlattenArtistIDs(opts.Artists),
+			VariousArtists:    variousArtists,
+			Image:             imgid,
+			ImageSrc:          imgUrl,
 		})
 		if err != nil {
 			return nil, false, fmt.Errorf("createOrUpdateAlbumWithMbzReleaseID: %w", err)
 		}
 
-		if opts.ReleaseGroupMbzID != uuid.Nil {
-			aliases, err := opts.Mbzc.GetReleaseTitles(ctx, opts.ReleaseGroupMbzID)
+		if rgMbzID != uuid.Nil {
+			aliases, err := opts.Mbzc.GetReleaseTitles(ctx, rgMbzID)
 			if err == nil {
 				l.Debug().Msgf("Associating aliases '%s' with Release '%s'", aliases, album.Title)
 				err = d.SaveAlbumAliases(ctx, album.ID, aliases, "MusicBrainz")
@@ -203,8 +224,9 @@ func matchAlbumByTitle(ctx context.Context, d db.AlbumStore, opts AssociateAlbum
 		if a.MbzID == nil && opts.ReleaseMbzID != uuid.Nil {
 			l.Debug().Msgf("Updating album with id %d with MusicBrainz ID %s", a.ID, opts.ReleaseMbzID)
 			err = d.UpdateAlbum(ctx, db.UpdateAlbumOpts{
-				ID:            a.ID,
-				MusicBrainzID: opts.ReleaseMbzID,
+				ID:                a.ID,
+				MusicBrainzID:     opts.ReleaseMbzID,
+				ReleaseGroupMbzID: opts.ReleaseGroupMbzID,
 			})
 			if err != nil {
 				l.Err(err).Msg("matchAlbumByTitle: failed to associate existing release with MusicBrainz ID")
@@ -215,9 +237,10 @@ func matchAlbumByTitle(ctx context.Context, d db.AlbumStore, opts AssociateAlbum
 	} else {
 		var imgid uuid.UUID
 		imgUrl, err := images.GetAlbumImage(ctx, images.AlbumImageOpts{
-			Artists:      utils.FlattenArtistNames(opts.Artists),
-			Album:        opts.ReleaseName,
-			ReleaseMbzID: &opts.ReleaseMbzID,
+			Artists:           utils.FlattenArtistNames(opts.Artists),
+			Album:             opts.ReleaseName,
+			ReleaseMbzID:      &opts.ReleaseMbzID,
+			ReleaseGroupMbzID: &opts.ReleaseGroupMbzID,
 		})
 		if err == nil && imgUrl != "" {
 			imgid = uuid.New()
@@ -234,11 +257,12 @@ func matchAlbumByTitle(ctx context.Context, d db.AlbumStore, opts AssociateAlbum
 		}
 
 		a, err = d.SaveAlbum(ctx, db.SaveAlbumOpts{
-			Title:         releaseName,
-			ArtistIDs:     utils.FlattenArtistIDs(opts.Artists),
-			Image:         imgid,
-			MusicBrainzID: opts.ReleaseMbzID,
-			ImageSrc:      imgUrl,
+			Title:             releaseName,
+			ArtistIDs:         utils.FlattenArtistIDs(opts.Artists),
+			Image:             imgid,
+			MusicBrainzID:     opts.ReleaseMbzID,
+			ReleaseGroupMbzID: opts.ReleaseGroupMbzID,
+			ImageSrc:          imgUrl,
 		})
 		if err != nil {
 			return nil, false, fmt.Errorf("matchAlbumByTitle: %w", err)

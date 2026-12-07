@@ -298,6 +298,9 @@ func TestImportRaigeki(t *testing.T) {
 	album, err := store.GetAlbum(ctx, db.GetAlbumOpts{MusicBrainzID: giriReleaseMBID})
 	require.NoError(t, err)
 	assert.Equal(t, "GIRI GIRI", album.Title)
+	// ensure the release group from the export is kept
+	require.NotNil(t, album.ReleaseGroupMbzID)
+	assert.Equal(t, uuid.MustParse("11111111-1111-1111-1111-111111111101"), *album.ReleaseGroupMbzID)
 	// ensure album aliases are saved
 	artist, err = store.GetArtist(ctx, db.GetArtistOpts{Name: "NELKE"})
 	require.NoError(t, err)

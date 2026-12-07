@@ -1,0 +1,76 @@
+package catalog
+
+import (
+	"context"
+
+	"github.com/google/uuid"
+
+	"github.com/thenktor/raigeki/internal/db"
+	"github.com/thenktor/raigeki/internal/logger"
+	"github.com/thenktor/raigeki/internal/mbz"
+)
+
+const (
+	// releaseGroupBackfillBatch is the number of releases fetched per round.
+	releaseGroupBackfillBatch = 100
+	// releaseGroupBackfillMaxErrors stops the run when MusicBrainz is down
+	// instead of asking it once per release.
+	releaseGroupBackfillMaxErrors = 10
+)
+
+// BackfillReleaseGroupIDs resolves the MusicBrainz release group of every
+// release that has a release ID but no group yet. Clients send the group with
+// their listens, but the database predates that, and without it the image
+// lookup cannot retry with the release group.
+func BackfillReleaseGroupIDs(ctx context.Context, store db.AlbumStore, mbzc mbz.MusicBrainzCaller) error {
+	l := logger.FromContext(ctx)
+	l.Info().Msg("BackfillReleaseGroupIDs: Starting backfill of release groups")
+
+	var from int32
+	var consecutiveErrs int
+	for {
+		apps, err := store.AlbumsWithoutReleaseGroupID(ctx, from)
+		if err != nil {
+			return err
+		}
+		if len(apps) == 0 {
+			l.Info().Msg("BackfillReleaseGroupIDs: Finished")
+			return nil
+		}
+		for _, a := range apps {
+			from = a.ID
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			default:
+			}
+
+			release, err := mbzc.GetRelease(ctx, a.ReleaseMbzID)
+			if err != nil {
+				consecutiveErrs++
+				l.Debug().Err(err).Msgf("BackfillReleaseGroupIDs: Skipping release %d", a.ID)
+				if consecutiveErrs >= releaseGroupBackfillMaxErrors {
+					l.Warn().Msg("BackfillReleaseGroupIDs: MusicBrainz keeps failing, stopping")
+					return nil
+				}
+				continue
+			}
+			consecutiveErrs = 0
+
+			if release.ReleaseGroup.ID == "" {
+				continue
+			}
+			rgID, err := uuid.Parse(release.ReleaseGroup.ID)
+			if err != nil {
+				continue
+			}
+			if err := store.UpdateAlbum(ctx, db.UpdateAlbumOpts{ID: a.ID, ReleaseGroupMbzID: rgID}); err != nil {
+				l.Err(err).Msgf("BackfillReleaseGroupIDs: Failed to update album %d", a.ID)
+			}
+		}
+		if len(apps) < releaseGroupBackfillBatch {
+			l.Info().Msg("BackfillReleaseGroupIDs: Finished")
+			return nil
+		}
+	}
+}

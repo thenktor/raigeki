@@ -40,14 +40,17 @@ type SaveTrackOpts struct {
 }
 
 type SaveAlbumOpts struct {
-	Title          string
-	MusicBrainzID  uuid.UUID
-	Type           string
-	ArtistIDs      []int32
-	VariousArtists bool
-	Image          uuid.UUID
-	ImageSrc       string
-	Aliases        []string
+	Title         string
+	MusicBrainzID uuid.UUID
+	// ReleaseGroupMbzID groups all releases of an album. Optional, zero value
+	// means unknown.
+	ReleaseGroupMbzID uuid.UUID
+	Type              string
+	ArtistIDs         []int32
+	VariousArtists    bool
+	Image             uuid.UUID
+	ImageSrc          string
+	Aliases           []string
 }
 
 type SaveArtistOpts struct {
@@ -104,8 +107,11 @@ type UpdateArtistOpts struct {
 type UpdateAlbumOpts struct {
 	ID            int32
 	MusicBrainzID uuid.UUID
-	Image         uuid.UUID
-	ImageSrc      string
+	// ReleaseGroupMbzID is stored only if the album does not have one yet:
+	// releases of one group must not overwrite each other's value.
+	ReleaseGroupMbzID uuid.UUID
+	Image             uuid.UUID
+	ImageSrc          string
 	// ClearImage removes the stored image and its source. Takes precedence
 	// unless Image is set as well.
 	ClearImage           bool

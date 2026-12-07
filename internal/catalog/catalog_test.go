@@ -100,6 +100,10 @@ var (
 		uuid.MustParse("00000000-0000-0000-0000-000000000101"): {
 			Title: "AG! Calling",
 			ID:    "00000000-0000-0000-0000-000000000101",
+			ReleaseGroup: mbz.MusicBrainzReleaseGroupRef{
+				ID:    "00000000-0000-0000-0000-000000000011",
+				Title: "AG! Calling",
+			},
 			ArtistCredit: []mbz.MusicBrainzArtistCredit{
 				{
 					Artist: mbz.MusicBrainzArtist{

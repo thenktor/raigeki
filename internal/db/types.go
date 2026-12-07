@@ -33,6 +33,13 @@ type RankedItem[T any] struct {
 	Rank int64 `json:"rank"`
 }
 
+// AlbumMbzIDs is the MusicBrainz part of a release, used by the backfills that
+// resolve missing metadata without loading whole albums.
+type AlbumMbzIDs struct {
+	ID           int32
+	ReleaseMbzID uuid.UUID
+}
+
 type ExportItem struct {
 	ListenedAt         time.Time
 	UserID             int32
@@ -43,6 +50,7 @@ type ExportItem struct {
 	TrackAliases       []models.Alias
 	ReleaseID          int32
 	ReleaseMbid        *uuid.UUID
+	ReleaseGroupMbid   *uuid.UUID
 	ReleaseImage       *uuid.UUID
 	ReleaseImageSource string
 	VariousArtists     bool

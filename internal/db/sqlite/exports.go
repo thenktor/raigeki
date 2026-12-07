@@ -14,7 +14,8 @@ func (s *Sqlite) GetExportPage(ctx context.Context, opts db.GetExportPageOpts) (
 		SELECT l.listened_at, l.user_id, l.client,
 		       t.id AS track_id, t.musicbrainz_id AS track_mbid, t.duration,
 		       t.release_id,
-		       r.musicbrainz_id AS release_mbid, r.image, r.image_source, r.various_artists
+		       r.musicbrainz_id AS release_mbid, r.release_group_mbid,
+		       r.image, r.image_source, r.various_artists
 		FROM listens l
 		JOIN tracks t ON l.track_id = t.id
 		JOIN releases r ON t.release_id = r.id
@@ -36,14 +37,14 @@ func (s *Sqlite) GetExportPage(ctx context.Context, opts db.GetExportPageOpts) (
 		var item db.ExportItem
 		var listenedAt int64
 		var client sql.NullString
-		var trackMbid, releaseMbid, releaseImage, releaseImageSrc sql.NullString
+		var trackMbid, releaseMbid, releaseGroupMbid, releaseImage, releaseImageSrc sql.NullString
 		var variousArtists int
 
 		if err := rows.Scan(
 			&listenedAt, &item.UserID, &client,
 			&item.TrackID, &trackMbid, &item.TrackDuration,
 			&item.ReleaseID,
-			&releaseMbid, &releaseImage, &releaseImageSrc, &variousArtists,
+			&releaseMbid, &releaseGroupMbid, &releaseImage, &releaseImageSrc, &variousArtists,
 		); err != nil {
 			return nil, fmt.Errorf("GetExportPage: scan: %w", err)
 		}
@@ -54,10 +55,24 @@ func (s *Sqlite) GetExportPage(ctx context.Context, opts db.GetExportPageOpts) (
 		}
 		item.TrackMbid = parseNullableUUID(trackMbid)
 		item.ReleaseMbid = parseNullableUUID(releaseMbid)
+		item.ReleaseGroupMbid = parseNullableUUID(releaseGroupMbid)
 		item.ReleaseImage = parseNullableUUID(releaseImage)
 		item.ReleaseImageSource = releaseImageSrc.String
 		item.VariousArtists = variousArtists == 1
 
+		items = append(items, &item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// The aliases and artists are queried after the rows are closed: with a
+	// single connection (in-memory databases) a nested query would wait for
+	// itself forever.
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+
+	for _, item := range items {
 		trackAliases, err := s.getAliasesForEntity(ctx, "track_aliases", "track_id", item.TrackID)
 		if err != nil {
 			return nil, fmt.Errorf("GetExportPage: track aliases: %w", err)
@@ -75,11 +90,6 @@ func (s *Sqlite) GetExportPage(ctx context.Context, opts db.GetExportPageOpts) (
 			return nil, fmt.Errorf("GetExportPage: artists: %w", err)
 		}
 		item.Artists = artists
-
-		items = append(items, &item)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
 	}
 	return items, nil
 }

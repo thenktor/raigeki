@@ -89,6 +89,10 @@ func ImportRaigekiFile(ctx context.Context, store importStore, filename string) 
 		if data.Listens[i].Album.MBID != nil {
 			mbid = *data.Listens[i].Album.MBID
 		}
+		var rgMbid uuid.UUID
+		if data.Listens[i].Album.ReleaseGroupMBID != nil {
+			rgMbid = *data.Listens[i].Album.ReleaseGroupMBID
+		}
 		album, err := store.GetAlbum(ctx, db.GetAlbumOpts{
 			MusicBrainzID: mbid,
 			Title:         getPrimaryAliasFromAliasSlice(data.Listens[i].Album.Aliases),
@@ -103,13 +107,14 @@ func ImportRaigekiFile(ctx context.Context, store importStore, filename string) 
 			}
 			// save album
 			album, err = store.SaveAlbum(ctx, db.SaveAlbumOpts{
-				Title:          getPrimaryAliasFromAliasSlice(data.Listens[i].Album.Aliases),
-				Image:          imgid,
-				ImageSrc:       data.Listens[i].Album.ImageUrl,
-				MusicBrainzID:  mbid,
-				Aliases:        utils.FlattenAliases(data.Listens[i].Album.Aliases),
-				ArtistIDs:      artistIds,
-				VariousArtists: data.Listens[i].Album.VariousArtists,
+				Title:             getPrimaryAliasFromAliasSlice(data.Listens[i].Album.Aliases),
+				Image:             imgid,
+				ImageSrc:          data.Listens[i].Album.ImageUrl,
+				MusicBrainzID:     mbid,
+				ReleaseGroupMbzID: rgMbid,
+				Aliases:           utils.FlattenAliases(data.Listens[i].Album.Aliases),
+				ArtistIDs:         artistIds,
+				VariousArtists:    data.Listens[i].Album.VariousArtists,
 			})
 			if err != nil {
 				return fmt.Errorf("ImportRaigekiFile: %w", err)
@@ -119,6 +124,16 @@ func ImportRaigekiFile(ctx context.Context, store importStore, filename string) 
 			return fmt.Errorf("ImportRaigekiFile: %w", err)
 		} else {
 			albumId = album.ID
+			// the album exists already, but the export may know the release
+			// group that the stored row is still missing
+			if rgMbid != uuid.Nil && album.ReleaseGroupMbzID == nil {
+				if err := store.UpdateAlbum(ctx, db.UpdateAlbumOpts{
+					ID:                albumId,
+					ReleaseGroupMbzID: rgMbid,
+				}); err != nil {
+					l.Err(err).Msg("ImportRaigekiFile: failed to store the release group")
+				}
+			}
 		}
 
 		// call associate track

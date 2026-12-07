@@ -15,12 +15,21 @@ type MusicBrainzReleaseGroup struct {
 	Releases     []MusicBrainzRelease      `json:"releases"`
 }
 type MusicBrainzRelease struct {
-	Title              string                    `json:"title"`
-	ID                 string                    `json:"id"`
-	ArtistCredit       []MusicBrainzArtistCredit `json:"artist-credit"`
-	Status             string                    `json:"status"`
-	TextRepresentation TextRepresentation        `json:"text-representation"`
+	Title              string                     `json:"title"`
+	ID                 string                     `json:"id"`
+	ArtistCredit       []MusicBrainzArtistCredit  `json:"artist-credit"`
+	Status             string                     `json:"status"`
+	TextRepresentation TextRepresentation         `json:"text-representation"`
+	ReleaseGroup       MusicBrainzReleaseGroupRef `json:"release-group"`
 }
+
+// MusicBrainzReleaseGroupRef is the release group a release belongs to, as
+// returned together with the release.
+type MusicBrainzReleaseGroupRef struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+}
+
 type MusicBrainzArtistCredit struct {
 	Artist MusicBrainzArtist `json:"artist"`
 	Name   string            `json:"name"`
@@ -31,7 +40,7 @@ type TextRepresentation struct {
 }
 
 const releaseGroupFmtStr = "%s/ws/2/release-group/%s?inc=releases+artists"
-const releaseFmtStr = "%s/ws/2/release/%s?inc=artists"
+const releaseFmtStr = "%s/ws/2/release/%s?inc=artists+release-groups"
 
 func (c *MusicBrainzClient) GetReleaseGroup(ctx context.Context, id uuid.UUID) (*MusicBrainzReleaseGroup, error) {
 	mbzRG := new(MusicBrainzReleaseGroup)

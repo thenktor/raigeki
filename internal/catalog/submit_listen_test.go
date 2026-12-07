@@ -1184,3 +1184,53 @@ func TestSubmitListen_UsesTitleAliasesBeforeMusicBrainz(t *testing.T) {
 	assert.Equal(t, tracksBefore, tracksAfter, "the canonical title should match the existing track")
 	assert.Zero(t, mbzc.TrackCalls, "no MusicBrainz lookup expected when the title is known")
 }
+
+// The release group arrives with the listens of clients that send it, and it is
+// derivable from MusicBrainz when they do not. It has to be stored either way,
+// because the cover lookup falls back to it, and a known value must never be
+// replaced by a later listen.
+func TestSubmitListen_StoresReleaseGroup(t *testing.T) {
+	store := newTestDB()
+	ctx := context.Background()
+
+	releaseMbzID := uuid.MustParse("00000000-0000-0000-0000-000000000101")
+	releaseGroupMbzID := uuid.MustParse("00000000-0000-0000-0000-000000000011")
+
+	mbzc := &mbz.MbzMockCaller{
+		Artists:       mbzArtistData,
+		ReleaseGroups: mbzReleaseGroupData,
+		Releases:      mbzReleaseData,
+		Tracks:        mbzTrackData,
+	}
+
+	// no release group from the client: it is learned from MusicBrainz
+	err := catalog.SubmitListen(ctx, store, catalog.SubmitListenOpts{
+		MbzCaller:      mbzc,
+		ArtistNames:    []string{"ATARASHII GAKKO!"},
+		Artist:         "ATARASHII GAKKO!",
+		ArtistMbzIDs:   []uuid.UUID{uuid.MustParse("00000000-0000-0000-0000-000000000001")},
+		TrackTitle:     "Tokyo Calling",
+		RecordingMbzID: uuid.MustParse("00000000-0000-0000-0000-000000001001"),
+		ReleaseTitle:   "AG! Calling",
+		ReleaseMbzID:   releaseMbzID,
+		Time:           time.Now(),
+		UserID:         1,
+	})
+	require.NoError(t, err)
+
+	album, err := store.GetAlbum(ctx, db.GetAlbumOpts{MusicBrainzID: releaseMbzID})
+	require.NoError(t, err)
+	require.NotNil(t, album.ReleaseGroupMbzID)
+	require.Equal(t, releaseGroupMbzID, *album.ReleaseGroupMbzID)
+
+	// another release of the same group must not replace the stored value
+	otherGroup := uuid.MustParse("00000000-0000-0000-0000-000000000099")
+	require.NoError(t, store.UpdateAlbum(ctx, db.UpdateAlbumOpts{
+		ID:                album.ID,
+		ReleaseGroupMbzID: otherGroup,
+	}))
+	album, err = store.GetAlbum(ctx, db.GetAlbumOpts{ID: album.ID})
+	require.NoError(t, err)
+	require.NotNil(t, album.ReleaseGroupMbzID)
+	require.Equal(t, releaseGroupMbzID, *album.ReleaseGroupMbzID)
+}

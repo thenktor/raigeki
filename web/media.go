@@ -152,9 +152,16 @@ func (s *Server) albumPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if album.MbzID != nil {
 		page.Meta = append(page.Meta, metaPair{
-			Label: "MusicBrainz",
+			Label: "MusicBrainz release",
 			Value: album.MbzID.String(),
 			URL:   "https://musicbrainz.org/release/" + album.MbzID.String(),
+		})
+	}
+	if album.ReleaseGroupMbzID != nil {
+		page.Meta = append(page.Meta, metaPair{
+			Label: "MusicBrainz release group",
+			Value: album.ReleaseGroupMbzID.String(),
+			URL:   "https://musicbrainz.org/release-group/" + album.ReleaseGroupMbzID.String(),
 		})
 	}
 	if album.VariousArtists {

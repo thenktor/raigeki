@@ -47,6 +47,7 @@ type AlbumStore interface {
 	CountAlbums(ctx context.Context, timeframe Timeframe) (int64, error)
 	CountNewAlbums(ctx context.Context, timeframe Timeframe) (int64, error)
 	AlbumsWithoutImages(ctx context.Context, from int32) ([]*models.Album, error)
+	AlbumsWithoutReleaseGroupID(ctx context.Context, from int32) ([]AlbumMbzIDs, error)
 }
 
 type TrackStore interface {

@@ -252,6 +252,14 @@ func Run(
 	safeGo(l, "backfill-track-durations", func() {
 		catalog.BackfillTrackDurationsFromMusicBrainz(ctx, store, mbzC)
 	})
+	if !cfg.MusicBrainzDisabled() {
+		l.Info().Msg("Engine: Resolving missing release groups")
+		safeGo(l, "backfill-release-groups", func() {
+			if err := catalog.BackfillReleaseGroupIDs(ctx, store, mbzC); err != nil {
+				l.Err(err).Msg("Engine: Release group backfill failed")
+			}
+		})
+	}
 	l.Info().Msg("Engine: Attempting to fetch missing artist images")
 	safeGo(l, "fetch-artist-images", func() {
 		catalog.FetchMissingArtistImages(ctx, store)

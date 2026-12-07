@@ -76,9 +76,10 @@ func handlerFor(t *testing.T) http.Handler {
 			return
 		}
 		album, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{
-			Title:         "Test Album",
-			ArtistIDs:     []int32{artist.ID},
-			MusicBrainzID: uuid.MustParse("22222222-2222-2222-2222-222222222222"),
+			Title:             "Test Album",
+			ArtistIDs:         []int32{artist.ID},
+			MusicBrainzID:     uuid.MustParse("22222222-2222-2222-2222-222222222222"),
+			ReleaseGroupMbzID: uuid.MustParse("44444444-4444-4444-4444-444444444444"),
 		})
 		if err != nil {
 			setupErr = err
@@ -154,7 +155,10 @@ func TestPagesRender(t *testing.T) {
 		{"/rewind", []string{"Rewind"}},
 		{"/artist/1", []string{"Test Artist", "listens", `class="ph xl artist"`, `href="https://musicbrainz.org/artist/11111111-1111-1111-1111-111111111111"`}},
 		// albums and tracks without artwork fall back to the disc, artists to the silhouette
-		{"/album/1", []string{"Test Album", "Test Track", `class="ph xl disc"`, `href="https://musicbrainz.org/release/22222222-2222-2222-2222-222222222222"`}},
+		{"/album/1", []string{"Test Album", "Test Track", `class="ph xl disc"`,
+			`href="https://musicbrainz.org/release/22222222-2222-2222-2222-222222222222"`,
+			`href="https://musicbrainz.org/release-group/44444444-4444-4444-4444-444444444444"`,
+			"MusicBrainz release group"}},
 		{"/track/1", []string{"Test Track", "Test Artist", `class="ph xl disc"`, `href="https://musicbrainz.org/recording/33333333-3333-3333-3333-333333333333"`}},
 		{"/login", []string{"Log in"}},
 	}

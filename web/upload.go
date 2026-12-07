@@ -191,9 +191,10 @@ func (s *Server) resetAlbumImage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	imgURL, err := images.GetAlbumImage(ctx, images.AlbumImageOpts{
-		Artists:      artists,
-		Album:        album.Title,
-		ReleaseMbzID: album.MbzID,
+		Artists:           artists,
+		Album:             album.Title,
+		ReleaseMbzID:      album.MbzID,
+		ReleaseGroupMbzID: album.ReleaseGroupMbzID,
 	})
 	if err != nil || imgURL == "" {
 		l.Debug().AnErr("error", err).Msg("web: no new album image found")

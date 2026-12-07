@@ -154,9 +154,10 @@ func FetchMissingAlbumImages(ctx context.Context, store db.AlbumStore) error {
 
 			var imgid uuid.UUID
 			imgUrl, imgErr := images.GetAlbumImage(ctx, images.AlbumImageOpts{
-				Artists:      utils.FlattenSimpleArtistNames(album.Artists),
-				Album:        album.Title,
-				ReleaseMbzID: album.MbzID,
+				Artists:           utils.FlattenSimpleArtistNames(album.Artists),
+				Album:             album.Title,
+				ReleaseMbzID:      album.MbzID,
+				ReleaseGroupMbzID: album.ReleaseGroupMbzID,
 			})
 			if imgErr == nil && imgUrl != "" {
 				imgid = uuid.New()

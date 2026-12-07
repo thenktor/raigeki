@@ -57,12 +57,12 @@ func (s *Sqlite) GetAlbum(ctx context.Context, opts db.GetAlbumOpts) (*models.Al
 
 func (s *Sqlite) getAlbumByID(ctx context.Context, id int32) (*models.Album, error) {
 	var ret models.Album
-	var mbzID, image, imageSrc sql.NullString
+	var mbzID, rgMbzID, image, imageSrc sql.NullString
 	var variousArtists int
 	err := s.db.QueryRowContext(ctx, `
-		SELECT id, musicbrainz_id, image, image_source, various_artists, title
+		SELECT id, musicbrainz_id, release_group_mbid, image, image_source, various_artists, title
 		FROM releases_with_title WHERE id = ? LIMIT 1`, id).
-		Scan(&ret.ID, &mbzID, &image, &imageSrc, &variousArtists, &ret.Title)
+		Scan(&ret.ID, &mbzID, &rgMbzID, &image, &imageSrc, &variousArtists, &ret.Title)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("getAlbumByID: %w", db.ErrNotFound)
 	}
@@ -70,6 +70,7 @@ func (s *Sqlite) getAlbumByID(ctx context.Context, id int32) (*models.Album, err
 		return nil, fmt.Errorf("getAlbumByID: %w", err)
 	}
 	ret.MbzID = parseNullableUUID(mbzID)
+	ret.ReleaseGroupMbzID = parseNullableUUID(rgMbzID)
 	ret.Image = catalog.BuildImageList(parseNullableUUID(image))
 	ret.VariousArtists = variousArtists == 1
 
@@ -173,8 +174,8 @@ func (s *Sqlite) SaveAlbum(ctx context.Context, opts db.SaveAlbumOpts) (*models.
 		variousArtistsInt = 1
 	}
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO releases (musicbrainz_id, various_artists, image, image_source) VALUES (?,?,?,?)`,
-		nullableUUID(&opts.MusicBrainzID), variousArtistsInt,
+		`INSERT INTO releases (musicbrainz_id, release_group_mbid, various_artists, image, image_source) VALUES (?,?,?,?,?)`,
+		nullableUUID(&opts.MusicBrainzID), nullableUUID(&opts.ReleaseGroupMbzID), variousArtistsInt,
 		nullableUUID(&opts.Image),
 		sql.NullString{String: opts.ImageSrc, Valid: opts.ImageSrc != ""},
 	)
@@ -277,6 +278,15 @@ func (s *Sqlite) UpdateAlbum(ctx context.Context, opts db.UpdateAlbumOpts) error
 			`UPDATE releases SET musicbrainz_id = ? WHERE id = ?`,
 			opts.MusicBrainzID.String(), opts.ID); err != nil {
 			return fmt.Errorf("UpdateAlbum: mbzid: %w", err)
+		}
+	}
+	if opts.ReleaseGroupMbzID != uuid.Nil {
+		// Only fill, never replace: another release of the same group may
+		// already have taught us the value.
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE releases SET release_group_mbid = ? WHERE id = ? AND release_group_mbid IS NULL`,
+			opts.ReleaseGroupMbzID.String(), opts.ID); err != nil {
+			return fmt.Errorf("UpdateAlbum: release group: %w", err)
 		}
 	}
 	if opts.ClearImage && opts.Image == uuid.Nil {
@@ -515,7 +525,7 @@ func (s *Sqlite) GetTopAlbumsPaginated(ctx context.Context, opts db.GetItemsOpts
 
 func (s *Sqlite) AlbumsWithoutImages(ctx context.Context, from int32) ([]*models.Album, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, musicbrainz_id, image, image_source, various_artists, title
+		SELECT id, musicbrainz_id, release_group_mbid, image, image_source, various_artists, title
 		FROM releases_with_title
 		WHERE image IS NULL AND id > ?
 		ORDER BY id ASC LIMIT 20`,
@@ -530,12 +540,13 @@ func (s *Sqlite) AlbumsWithoutImages(ctx context.Context, from int32) ([]*models
 	var raw []albumRow
 	for rows.Next() {
 		var r albumRow
-		var mbzID, image, imageSrc sql.NullString
-		if err := rows.Scan(&r.album.ID, &mbzID, &image, &imageSrc, &r.variousArtists, &r.album.Title); err != nil {
+		var mbzID, rgMbzID, image, imageSrc sql.NullString
+		if err := rows.Scan(&r.album.ID, &mbzID, &rgMbzID, &image, &imageSrc, &r.variousArtists, &r.album.Title); err != nil {
 			rows.Close()
 			return nil, err
 		}
 		r.album.MbzID = parseNullableUUID(mbzID)
+		r.album.ReleaseGroupMbzID = parseNullableUUID(rgMbzID)
 		r.album.Image = catalog.BuildImageList(parseNullableUUID(image))
 		raw = append(raw, r)
 	}
@@ -625,4 +636,34 @@ func (s *Sqlite) CountNewAlbums(ctx context.Context, timeframe db.Timeframe) (in
 		)`,
 		t1.Unix(), t2.Unix()).Scan(&count)
 	return count, err
+}
+
+// AlbumsWithoutReleaseGroupID returns the releases that have a MusicBrainz
+// release ID but no release group yet, so the group can be looked up once
+// instead of on every image request.
+func (s *Sqlite) AlbumsWithoutReleaseGroupID(ctx context.Context, from int32) ([]db.AlbumMbzIDs, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, musicbrainz_id FROM releases
+		WHERE musicbrainz_id IS NOT NULL AND release_group_mbid IS NULL AND id > ?
+		ORDER BY id ASC LIMIT 100`,
+		from)
+	if err != nil {
+		return nil, fmt.Errorf("AlbumsWithoutReleaseGroupID: %w", err)
+	}
+	defer rows.Close()
+
+	var out []db.AlbumMbzIDs
+	for rows.Next() {
+		var id int32
+		var releaseMbzID string
+		if err := rows.Scan(&id, &releaseMbzID); err != nil {
+			return nil, err
+		}
+		parsed, err := uuid.Parse(releaseMbzID)
+		if err != nil {
+			continue
+		}
+		out = append(out, db.AlbumMbzIDs{ID: id, ReleaseMbzID: parsed})
+	}
+	return out, rows.Err()
 }

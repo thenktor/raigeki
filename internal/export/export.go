@@ -32,10 +32,13 @@ type RaigekiTrack struct {
 	Aliases  []models.Alias `json:"aliases"`
 }
 type RaigekiAlbum struct {
-	ImageUrl       string         `json:"image_url"`
-	MBID           *uuid.UUID     `json:"mbid"`
-	Aliases        []models.Alias `json:"aliases"`
-	VariousArtists bool           `json:"various_artists"`
+	ImageUrl string     `json:"image_url"`
+	MBID     *uuid.UUID `json:"mbid"`
+	// ReleaseGroupMBID groups the releases of an album. Older exports do not
+	// contain it, the importer treats a missing value as unknown.
+	ReleaseGroupMBID *uuid.UUID     `json:"release_group_mbid"`
+	Aliases          []models.Alias `json:"aliases"`
+	VariousArtists   bool           `json:"various_artists"`
 }
 type RaigekiArtist struct {
 	ImageUrl  string         `json:"image_url"`
@@ -133,10 +136,11 @@ func convertToExportFormat(item *db.ExportItem) *RaigekiListen {
 		},
 		Client: client,
 		Album: RaigekiAlbum{
-			MBID:           item.ReleaseMbid,
-			ImageUrl:       item.ReleaseImageSource,
-			VariousArtists: item.VariousArtists,
-			Aliases:        item.ReleaseAliases,
+			MBID:             item.ReleaseMbid,
+			ReleaseGroupMBID: item.ReleaseGroupMbid,
+			ImageUrl:         item.ReleaseImageSource,
+			VariousArtists:   item.VariousArtists,
+			Aliases:          item.ReleaseAliases,
 		},
 	}
 	for i := range item.Artists {

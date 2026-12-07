@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/thenktor/raigeki/queue"
 )
 
@@ -77,7 +79,7 @@ func TestSubsonicAlbumImageMatchesNameAndTitle(t *testing.T) {
 			initProviders(t)
 			c := newSubsonicStub(t, tc.payload)
 
-			got, err := c.GetAlbumImage(context.Background(), nil, tc.artist, tc.album)
+			got, err := c.GetAlbumImage(context.Background(), nil, nil, tc.artist, tc.album)
 			if err != nil {
 				if tc.want == "" {
 					return
@@ -91,5 +93,41 @@ func TestSubsonicAlbumImageMatchesNameAndTitle(t *testing.T) {
 				t.Fatalf("cover art = %q, want the id %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// Without a hit for the release ID the client retries with the release group:
+// a music server often holds a different release of the same album.
+func TestSubsonicAlbumImageFallsBackToReleaseGroup(t *testing.T) {
+	initProviders(t)
+
+	releaseID := "11111111-1111-1111-1111-111111111111"
+	groupID := "22222222-2222-2222-2222-222222222222"
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("query") == groupID {
+			io.WriteString(w, `{"subsonic-response":{"status":"ok","searchResult3":{"album":[`+
+				`{"name":"Darker Than Black","artist":"Cage","coverArt":"cover-from-group"}]}}}`)
+			return
+		}
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","searchResult3":{"album":[]}}}`)
+	}))
+	defer srv.Close()
+
+	c := &SubsonicClient{
+		url:          srv.URL,
+		authParams:   "apiKey=test",
+		requestQueue: queue.NewRequestQueue(5, 5),
+	}
+	defer c.Shutdown()
+
+	release := uuid.MustParse(releaseID)
+	group := uuid.MustParse(groupID)
+	got, err := c.GetAlbumImage(context.Background(), &release, &group, "CAGE", "Darker Than Black")
+	if err != nil {
+		t.Fatalf("GetAlbumImage: %v", err)
+	}
+	if !strings.Contains(got, "id=cover-from-group") {
+		t.Fatalf("cover art = %q, want the cover of the release group hit", got)
 	}
 }
