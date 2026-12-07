@@ -242,6 +242,10 @@ code {
 .item-body { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: .1rem; }
 .item-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .item-sub { color: var(--fg-3); font-size: .82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The artist names in track and listen rows are links; they stay in the muted
+   colour of the subtitle and only mark themselves on hover, so a row does not
+   turn into a collection of coloured words. */
+.item-sub a:hover { color: var(--fg); text-decoration: underline; }
 
 .bar { height: 3px; background: var(--bg-3); border-radius: 2px; overflow: hidden; margin-top: .15rem; }
 .bar-fill { height: 100%; background: linear-gradient(90deg, var(--primary-dim), var(--primary)); border-radius: 2px; }

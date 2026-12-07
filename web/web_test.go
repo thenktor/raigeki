@@ -140,6 +140,9 @@ func get(t *testing.T, h http.Handler, path string, headers map[string]string) *
 	return rec
 }
 
+// Track, listen and album rows link the artist to its page.
+const artistSub = `<span class="item-sub"><a href="/artist/1">Test Artist</a></span>`
+
 func TestPagesRender(t *testing.T) {
 	h := handlerFor(t)
 
@@ -147,11 +150,12 @@ func TestPagesRender(t *testing.T) {
 		path string
 		want []string
 	}{
-		{"/", []string{"Your listening", "Test Artist", "Test Track", "Top artists", `class="ph artist"`, `class="ph disc"`}},
-		{"/listens", []string{"Listens", "Test Track"}},
+		// track and listen rows link the artist, album rows keep the plain name
+		{"/", []string{"Your listening", "Test Artist", "Test Track", "Top artists", `class="ph artist"`, `class="ph disc"`, artistSub}},
+		{"/listens", []string{"Listens", "Test Track", artistSub}},
 		{"/chart/top/artists", []string{"Top artists", "Test Artist", `class="ph artist"`}},
-		{"/chart/top/albums", []string{"Top albums", "Test Album"}},
-		{"/chart/top/tracks", []string{"Top tracks", "Test Track"}},
+		{"/chart/top/albums", []string{"Top albums", "Test Album", artistSub}},
+		{"/chart/top/tracks", []string{"Top tracks", "Test Track", artistSub}},
 		{"/rewind", []string{"Rewind"}},
 		{"/artist/1", []string{"Test Artist", "listens", `class="ph xl artist"`, `href="https://musicbrainz.org/artist/11111111-1111-1111-1111-111111111111"`}},
 		// albums and tracks without artwork fall back to the disc, artists to the silhouette

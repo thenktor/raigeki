@@ -6,6 +6,8 @@
 </div>
 {{end}}
 
+{{define "artistLinks"}}{{range $i, $a := .}}{{if $i}}, {{end}}<a href="{{$a.URL}}">{{$a.Name}}</a>{{end}}{{end}}
+
 {{define "itemRow"}}
 <li class="item">
   <a class="art" href="{{.URL}}">
@@ -14,7 +16,7 @@
   </a>
   <div class="item-body">
     <a class="item-title" href="{{.URL}}">{{.Title}}</a>
-    {{if .Subtitle}}<span class="item-sub">{{.Subtitle}}</span>{{end}}
+    {{if .Artists}}<span class="item-sub">{{template "artistLinks" .Artists}}</span>{{end}}
     <div class="bar" aria-hidden="true"><div class="bar-fill" style="width:{{.BarWidth}}%"></div></div>
   </div>
   <div class="item-count">
@@ -48,7 +50,7 @@
     </a>
     <div class="listen-body">
       <a class="listen-track" href="/track/{{.TrackID}}">{{.Track}}</a>
-      <span class="item-sub">{{.Artists}}</span>
+      <span class="item-sub">{{template "artistLinks" .Artists}}</span>
     </div>
     <time class="listen-time" datetime="{{datetime .When .Loc}}" title="{{ago .When .Loc}}">
       <span class="listen-date">{{date .When .Loc}}</span>

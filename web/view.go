@@ -41,9 +41,12 @@ func hasImageList(i models.ImageList) bool {
 
 // itemRow is a single entry in a top-list (artists, albums, tracks).
 type itemRow struct {
-	Rank         int64
-	Title        string
-	Subtitle     string
+	Rank     int64
+	Title    string
+	Subtitle string
+	// Artists is set for track rows, where the name of each artist links to
+	// its page. Subtitle stays for rows without artist links.
+	Artists      []artistLink
 	Image        string
 	URL          string
 	Count        int64
@@ -108,7 +111,7 @@ func albumRows(items []db.RankedItem[*models.Album]) []itemRow {
 		out = append(out, itemRow{
 			Rank:         rank(v.Rank),
 			Title:        a.Title,
-			Subtitle:     artistNames(a.Artists),
+			Artists:      artistLinks(a.Artists),
 			Image:        imageURL(a.Image),
 			URL:          "/album/" + itoa(a.ID),
 			Count:        a.ListenCount,
@@ -126,7 +129,7 @@ func trackRows(items []db.RankedItem[*models.Track]) []itemRow {
 		out = append(out, itemRow{
 			Rank:         rank(v.Rank),
 			Title:        a.Title,
-			Subtitle:     artistNames(a.Artists),
+			Artists:      artistLinks(a.Artists),
 			Image:        imageURL(a.Image),
 			URL:          "/track/" + itoa(a.ID),
 			Count:        a.ListenCount,
@@ -148,7 +151,7 @@ func rank(r int64) int64 {
 type listenRow struct {
 	TrackID     int32
 	Track       string
-	Artists     string
+	Artists     []artistLink
 	Image       string
 	Placeholder string
 	When        time.Time
@@ -161,7 +164,7 @@ func listenRows(items []*models.Listen, loc *time.Location) []listenRow {
 		out = append(out, listenRow{
 			TrackID:     l.Track.ID,
 			Track:       l.Track.Title,
-			Artists:     artistNames(l.Track.Artists),
+			Artists:     artistLinks(l.Track.Artists),
 			Image:       imageURL(l.Track.Image),
 			Placeholder: "disc",
 			When:        l.Time,
@@ -245,6 +248,22 @@ func periodLinks(r *http.Request, current string) []periodLink {
 			URL:    urlWith(r, "period", p.v, "page", ""),
 			Active: p.v == current,
 		})
+	}
+	return out
+}
+
+// artistLink is one artist of a list row, linked to its page.
+type artistLink struct {
+	Name string
+	URL  string
+}
+
+// artistLinks turns the artists of an item into links. Track, listen and album
+// lists show them this way; there is no plain subtitle left in those rows.
+func artistLinks(a []models.SimpleArtist) []artistLink {
+	out := make([]artistLink, 0, len(a))
+	for _, v := range a {
+		out = append(out, artistLink{Name: v.Name, URL: "/artist/" + itoa(v.ID)})
 	}
 	return out
 }
