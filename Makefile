@@ -81,8 +81,13 @@ build: freebsd linux darwin windows
 .PHONY: sign
 sign: sign-windows sign-darwin
 
+.PHONY: notices
+# regenerates the license summary for the bundled dependencies
+notices:
+	@./make-third-party-notices.sh
+
 .PHONY: release
-release: check build make-freebsd-tar.sh make-linux-tar.sh make-darwin-tar.sh
+release: check notices build make-freebsd-tar.sh make-linux-tar.sh make-darwin-tar.sh
 	@echo ""
 	@./make-freebsd-tar.sh
 	@./make-linux-tar.sh
