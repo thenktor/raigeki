@@ -1,8 +1,9 @@
 module github.com/thenktor/raigeki
 
-go 1.27.0
+go 1.27.1
 
 require (
+	codeberg.org/unixery/buildinfo v0.3.0
 	github.com/disintegration/imaging v1.6.2
 	github.com/go-chi/chi/v5 v5.2.1
 	github.com/go-chi/cors v1.2.1

@@ -37,7 +37,7 @@ First, you need to install dependencies. Raigeki is written in pure Go: image pr
 sudo apt install make
 ```
 
-You will need Go 1.27 or newer, since the WebP encoder relies on `golang.org/x/sys` and recent standard library features.
+You will need Go 1.27.1 or newer; that is the version the module declares (the WebP encoder relies on `golang.org/x/sys` and recent standard library features).
 
 Then, clone the repository and execute the build command using the included Makefile:
 
