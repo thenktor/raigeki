@@ -107,7 +107,10 @@ code {
 .search-text { display: flex; flex-direction: column; min-width: 0; }
 .search-text strong { font-weight: 600; font-size: .9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .search-text small { color: var(--fg-3); font-size: .75rem; }
-.search-list img, .search-list .ph { border-radius: 4px; flex: none; }
+.search-list a { display: grid; grid-template-columns: auto 1fr; }
+.search-list li > a > * { grid-row: 1; }
+.search-list img, .search-list .ph { border-radius: 4px; flex: none; grid-column: 1; }
+.search-list .search-text { grid-column: 2; }
 
 .nav { display: flex; flex-direction: column; gap: .1rem; }
 .nav a, .nav-bottom a, .nav-bottom .link {
@@ -186,7 +189,14 @@ code {
 }
 .item:hover { background: var(--bg-3); }
 
-.art { flex: none; }
+.art { flex: none; display: grid; }
+/* The placeholder is always rendered and the artwork is stacked on top of it,
+   so an image that fails to load (cache entry gone, source offline) degrades to
+   the placeholder instead of leaving an empty slot. */
+.art > *, .media-art > * { grid-area: 1 / 1; }
+/* The placeholder's masked disc is painted in its own layer on top of later
+   siblings, so the artwork needs an explicit stacking order. */
+.art img, .media-art img, .search-list img { position: relative; z-index: 1; }
 .art img, .art .ph { width: 56px; height: 56px; border-radius: 7px; object-fit: cover; }
 .art.sm img, .art.sm .ph { width: 40px; height: 40px; }
 
@@ -341,6 +351,7 @@ code {
    media pages
 --------------------------------------------------------------------------- */
 .media-head { display: flex; gap: 1.75rem; align-items: flex-start; flex-wrap: wrap; }
+.media-art { display: grid; }
 .media-art img, .media-art .ph { width: 220px; height: 220px; border-radius: 12px; object-fit: cover; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
 .media-meta { display: flex; flex-direction: column; gap: .6rem; min-width: 0; flex: 1; }
 .kind { color: var(--primary); font-size: .75rem; text-transform: uppercase; letter-spacing: .1em; font-weight: 700; }
