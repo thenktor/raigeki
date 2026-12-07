@@ -1,0 +1,9 @@
+{{ define "main" }}
+<article class="home">
+  <h1>{{ .Title }}</h1>
+  <p class="lede">{{ .Description }}</p>
+  <p class="hero-image"><img src="/images/out.webp" alt="Screenshot of a Raigeki page"></p>
+  <p><a class="button" href="/guides/installation/">Get Started</a></p>
+  {{ .Content }}
+</article>
+{{ end }}

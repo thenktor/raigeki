@@ -1,0 +1,18 @@
+{{ define "main" }}
+<article>
+  <h1>{{ .Title }}</h1>
+  {{- with .Description }}
+  <p class="lede">{{ . }}</p>
+  {{- end }}
+  {{ .Content }}
+
+  <nav class="page-nav">
+    {{- with .Parent }}
+    <a href="{{ .RelPermalink }}">← {{ .Title }}</a>
+    {{- end }}
+    {{- with .NextInSection }}
+    <a class="next" href="{{ .RelPermalink }}">{{ .Title }} →</a>
+    {{- end }}
+  </nav>
+</article>
+{{ end }}

@@ -196,6 +196,15 @@ rsrc_windows_amd64.syso: tmp/icon.ico windows_versioninfo.json ${GIT_STATE}
 	fi
 
 #
+# DOCUMENTATION
+#
+# The docs site reuses the application favicon, so copy it over before building.
+.PHONY: docs
+docs:
+	@cp web/static/favicon.svg docs-hugo/static/favicon.svg
+	cd docs-hugo && hugo
+
+#
 # CLEANING
 #
 .PHONY: clean
@@ -206,9 +215,3 @@ clean:
 	rm -rf tmp/
 	rm -rf rsrc_windows_amd64.syso
 
-#
-# OLD
-#
-.PHONY: docs.dev
-docs.dev:
-	cd docs && yarn dev

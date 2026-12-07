@@ -1,0 +1,14 @@
+<nav class="sidebar">
+  {{- range site.Sections.ByWeight }}
+  <div class="nav-group">
+    <p class="nav-title">{{ .Title }}</p>
+    <ul>
+      {{- range .Pages.ByWeight }}
+      <li>
+        <a href="{{ .RelPermalink }}"{{ if eq $.RelPermalink .RelPermalink }} class="active"{{ end }}>{{ .Title }}</a>
+      </li>
+      {{- end }}
+    </ul>
+  </div>
+  {{- end }}
+</nav>

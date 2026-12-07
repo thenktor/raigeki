@@ -1,0 +1,9 @@
+{{- $title := .Attributes.title -}}
+{{- if $title }}
+<div class="code-block">
+  <p class="code-title">{{ $title }}</p>
+  {{ transform.Highlight .Inner .Type .Options }}
+</div>
+{{- else }}
+{{ transform.Highlight .Inner .Type .Options }}
+{{- end }}
