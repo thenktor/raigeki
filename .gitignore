@@ -8,4 +8,4 @@ rsrc_windows_*.syso
 codesign-cert.pfx
 test_config_dir
 .env
-raigeki
+/raigeki
