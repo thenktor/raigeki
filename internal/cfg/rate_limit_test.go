@@ -72,3 +72,10 @@ func TestMusicBrainzRateLimitNeedsMirror(t *testing.T) {
 		t.Fatalf("error = %q", err)
 	}
 }
+
+// The default has to be the value that MusicBrainz actually tolerates.
+func TestDefaultMusicBrainzRateLimit(t *testing.T) {
+	if defaultMusicBrainzRateLimit != 0.5 {
+		t.Fatalf("defaultMusicBrainzRateLimit = %v, want 0.5", defaultMusicBrainzRateLimit)
+	}
+}

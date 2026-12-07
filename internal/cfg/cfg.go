@@ -13,10 +13,11 @@ const (
 	// defaultBaseUrl        = "http://127.0.0.1"
 	defaultListenPort     = 4110
 	defaultMusicBrainzUrl = "https://musicbrainz.org"
-	// defaultMusicBrainzRateLimit stays below the one request per second that
-	// MusicBrainz asks clients not to exceed, the queue also serves the
-	// background backfills.
-	defaultMusicBrainzRateLimit = 0.9
+	// defaultMusicBrainzRateLimit is half of what MusicBrainz asks clients not to
+	// exceed. Measured against the real server, 0.9 requests per second still
+	// earned 503s: it declines everything from an IP once the average crosses
+	// one per second, and the retries of a declined request count as well.
+	defaultMusicBrainzRateLimit = 0.5
 	// minMusicBrainzRateLimit is the slowest rate that is still accepted.
 	minMusicBrainzRateLimit = 0.1
 	defaultLbzRelayUrl      = "https://api.listenbrainz.org/1"

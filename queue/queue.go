@@ -30,7 +30,7 @@ type RequestQueue struct {
 }
 
 // NewRequestQueue creates a new rate-limited request queue.
-// `rps` = requests per second (fractions are allowed, e.g. 0.9), `burst` = burst
+// `rps` = requests per second (fractions are allowed, e.g. 0.5), `burst` = burst
 // capacity
 func NewRequestQueue(rps float64, burst int) *RequestQueue {
 	if rps <= 0 {
