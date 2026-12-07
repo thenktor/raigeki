@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/thenktor/raigeki/internal/cfg"
@@ -27,6 +28,7 @@ type SubsonicAlbumResponse struct {
 		SearchResult3 struct {
 			Album []struct {
 				CoverArt string `json:"coverArt"`
+				Name     string `json:"name"`
 				Artist   string `json:"artist"`
 				MBID     string `json:"musicBrainzId"`
 			} `json:"album"`
@@ -131,7 +133,7 @@ func (c *SubsonicClient) GetAlbumImage(ctx context.Context, mbid *uuid.UUID, art
 		}
 		l.Debug().Any("subsonic_response", resp).Msg("")
 		if len(resp.SubsonicResponse.SearchResult3.Album) >= 1 {
-			return cfg.SubsonicUrl() + fmt.Sprintf(subsonicCoverArtFmtStr, c.authParams, url.QueryEscape(resp.SubsonicResponse.SearchResult3.Album[0].CoverArt)), nil
+			return c.coverArtURL(resp.SubsonicResponse.SearchResult3.Album[0].CoverArt), nil
 		}
 	}
 	// else do artist match
@@ -144,12 +146,40 @@ func (c *SubsonicClient) GetAlbumImage(ctx context.Context, mbid *uuid.UUID, art
 	if len(resp.SubsonicResponse.SearchResult3.Album) < 1 {
 		return "", fmt.Errorf("GetAlbumImage: failed to get album art from subsonic")
 	}
-	for _, album := range resp.SubsonicResponse.SearchResult3.Album {
-		if album.Artist == artist {
-			return cfg.SubsonicUrl() + fmt.Sprintf(subsonicCoverArtFmtStr, c.authParams, url.QueryEscape(album.CoverArt)), nil
+	// Prefer a hit that matches the title as well, because the ten results can
+	// contain other albums of the same artist. A pure artist match is still
+	// accepted as a fallback, the titles on both sides are spelled differently
+	// often enough.
+	fallback := ""
+	for _, hit := range resp.SubsonicResponse.SearchResult3.Album {
+		if !sameName(hit.Artist, artist) || hit.CoverArt == "" {
+			continue
+		}
+		if sameName(hit.Name, album) {
+			return c.coverArtURL(hit.CoverArt), nil
+		}
+		if fallback == "" {
+			fallback = hit.CoverArt
 		}
 	}
+	if fallback != "" {
+		return c.coverArtURL(fallback), nil
+	}
 	return "", fmt.Errorf("GetAlbumImage: failed to get album art from subsonic")
+}
+
+// coverArtURL builds the download URL of a cover art id, including the auth
+// parameters of this client.
+func (c *SubsonicClient) coverArtURL(id string) string {
+	return cfg.SubsonicUrl() + fmt.Sprintf(subsonicCoverArtFmtStr, c.authParams, url.QueryEscape(id))
+}
+
+// sameName compares two names the way a music server reports them. Surrounding
+// whitespace and case differences are common ("Cage" versus "CAGE" in the
+// listening history) and must not decide whether an image is found.
+func sameName(a, b string) bool {
+	a, b = strings.TrimSpace(a), strings.TrimSpace(b)
+	return a != "" && b != "" && strings.EqualFold(a, b)
 }
 
 func (c *SubsonicClient) GetArtistImage(ctx context.Context, mbid *uuid.UUID, artist string) (string, error) {
