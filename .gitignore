@@ -9,3 +9,8 @@ codesign-cert.pfx
 test_config_dir
 .env
 /raigeki
+
+# hugo build output
+docs-hugo/public/
+docs-hugo/resources/
+.hugo_build.lock

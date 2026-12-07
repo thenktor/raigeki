@@ -109,4 +109,4 @@ The HTML routes are served from `/`, the JSON API stays under `/apis/`, and the
 UI talks to the server through small `/_/...` fragment endpoints (search) and
 HTMX page reloads of `#content`.
 
-Only the documentation site (`docs/`) still uses Node.js/Yarn.
+The documentation site in `docs-hugo/` is a [Hugo](https://gohugo.io) project and needs no Node.js toolchain either: `hugo server --source docs-hugo` to preview it.

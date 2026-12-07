@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="{{ site.Language.Locale }}">
+<head>
+  {{- $title := cond .IsHome (printf "Docs | %s" site.Title) (printf "%s | %s" .Title site.Title) }}
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ $title }}</title>
+  {{- with (or .Description site.Params.description) }}
+  <meta name="description" content="{{ . }}">
+  {{- end }}
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/chroma.css">
+  {{- with site.Params.cloudflareBeacon }}
+  <script defer src="https://static.cloudflareinsights.com/beacon.min.js"
+          data-cf-beacon='{"token": "{{ . }}"}'></script>
+  {{- end }}
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/">
+      <img src="/favicon.svg" alt="">
+      <span class="brand-text">{{ site.Title }}</span>
+    </a>
+    <nav class="topnav">
+      <a href="{{ site.Params.github }}">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="layout">
+    {{- partial "sidebar.html" . }}
+    <main class="content">
+      {{- block "main" . }}{{ end }}
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <p>
+      {{ site.Title }} is a renamed fork of
+      <a href="https://github.com/gabehf/koito">Koito</a>, MIT licensed.
+      <a href="{{ site.Params.github }}/blob/main/LICENSE">License</a> ·
+      <a href="{{ site.Params.github }}/blob/main/THIRD_PARTY_NOTICES">Third party notices</a>
+    </p>
+  </footer>
+</body>
+</html>
