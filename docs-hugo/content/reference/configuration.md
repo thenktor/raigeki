@@ -12,147 +12,173 @@ The suffix `_FILE` is also supported for every environment variable. This allows
 If the environment variable is defined without **and** with the suffix at the same time, the content of the environment variable without the `_FILE` suffix will have the higher priority.
 {{< /caution >}}
 
-##### RAIGEKI_DEFAULT_USERNAME
+### RAIGEKI_DEFAULT_USERNAME
 
+- Required: `no`
 - Default: `admin`
 - Description: The username for the user that is created on first startup. Only applies when running Raigeki for the first time.
 
-##### RAIGEKI_DEFAULT_PASSWORD
+### RAIGEKI_DEFAULT_PASSWORD
 
+- Required: `no`
 - Default: `changeme`
 - Description: The password for the user that is created on first startup. Only applies when running Raigeki for the first time.
 
-##### RAIGEKI_DEFAULT_THEME
+### RAIGEKI_DEFAULT_THEME
 
+- Required: `no`
 - Default: `unto-others`
 - Description: The lowercase name of the default theme to be used by the client. Overridden if a user picks a theme in the theme switcher.
 
-##### RAIGEKI_LOGIN_GATE
+### RAIGEKI_LOGIN_GATE
 
+- Required: `no`
 - Default: `false`
 - Description: When `true`, Raigeki will not show any statistics unless the user is logged in.
 
-##### RAIGEKI_BIND_ADDR
+### RAIGEKI_BIND_ADDR
 
-- Description: The address to bind to. The default blank value is equivalent to `0.0.0.0`.
+- Required: `no`
+- Description: The address to bind to. When empty, Raigeki listens on all interfaces, IPv4 and IPv6 alike.
 
-##### RAIGEKI_LISTEN_PORT
+### RAIGEKI_LISTEN_PORT
 
+- Required: `no`
 - Default: `4110`
 - Description: The port Raigeki will listen on.
 
-##### RAIGEKI_ENABLE_STRUCTURED_LOGGING
+### RAIGEKI_ENABLE_STRUCTURED_LOGGING
 
+- Required: `no`
 - Default: `false`
 - Description: When set to `true`, will log in JSON format.
 
-##### RAIGEKI_LOG_LEVEL
+### RAIGEKI_LOG_LEVEL
 
+- Required: `no`
 - Default: `info`
 - Description: One of `debug | info | warn | error | fatal`
 
-##### RAIGEKI_ARTIST_SEPARATORS_REGEX
+### RAIGEKI_ARTIST_SEPARATORS_REGEX
 
+- Required: `no`
 - Default: `\s+·\s+`
 - Description: The list of regex patterns Raigeki will use to separate artist strings, separated by two semicolons (`;;`).
 
-##### RAIGEKI_MUSICBRAINZ_URL
+### RAIGEKI_MUSICBRAINZ_URL
 
+- Required: `no`
 - Default: `https://musicbrainz.org`
 - Description: The URL Raigeki will use to contact MusicBrainz. Replace this value if you have your own MusicBrainz mirror. Trailing slashes are ignored.
 
-##### RAIGEKI_MUSICBRAINZ_RATE_LIMIT
+### RAIGEKI_MUSICBRAINZ_RATE_LIMIT
 
+- Required: `no`
 - Default: `1`
 - Description: The number of requests to send to the MusicBrainz server per second. Unless you are using your own MusicBrainz mirror, **do not touch this value**.
 
-##### RAIGEKI_ENABLE_LBZ_RELAY
+### RAIGEKI_ENABLE_LBZ_RELAY
 
+- Required: `no`
 - Default: `false`
 - Description: Set to `true` if you want to relay requests from the ListenBrainz endpoints on your Raigeki server to another ListenBrainz compatible server.
 
-##### RAIGEKI_LBZ_RELAY_URL
+### RAIGEKI_LBZ_RELAY_URL
 
+- Required: `no`
 - Default: `https://api.listenbrainz.org/1`
 - Description: The base URL of the ListenBrainz API to relay to, including the version segment - Raigeki appends `/submit-listens` to it. Trailing slashes are ignored.
 
-##### RAIGEKI_LBZ_RELAY_TOKEN
+### RAIGEKI_LBZ_RELAY_TOKEN
 
-- Required: `true` if relays are enabled.
+- Required: `only` when `RAIGEKI_ENABLE_LBZ_RELAY` is `true`
 - Description: The ListenBrainz user token to authenticate the relayed requests with. Get it from https://listenbrainz.org/settings/ for the main instance, or from the corresponding settings page of the server you relay to.
 
-##### RAIGEKI_DB_DIR
+### RAIGEKI_DB_DIR
 
+- Required: `no`
 - Default: `/var/db/raigeki`
 - Description: The directory where the database, the import folders and the image cache are stored. Despite its former name it never contained a config file; configuration is done with environment variables only.
 
-##### RAIGEKI_FORCE_TZ
+### RAIGEKI_FORCE_TZ
 
+- Required: `no`
 - Description: A canonical IANA database time zone name (https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) that Raigeki will use to serve all clients. Overrides any timezones requested via a `tz` cookie or `tz` query parameter. Raigeki will fail to start if this value is invalid.
 
-##### RAIGEKI_DISABLE_DEEZER
+### RAIGEKI_DISABLE_DEEZER
 
+- Required: `no`
 - Default: `false`
 - Description: Disables Deezer as a source for finding artist and album images.
 
-##### RAIGEKI_DISABLE_COVER_ART_ARCHIVE
+### RAIGEKI_DISABLE_COVER_ART_ARCHIVE
 
+- Required: `no`
 - Default: `false`
 - Description: Disables Cover Art Archive as a source for finding album images.
 
-##### RAIGEKI_DISABLE_MUSICBRAINZ
+### RAIGEKI_DISABLE_MUSICBRAINZ
 
+- Required: `no`
 - Default: `false`
+- Description: Disables MusicBrainz entirely. Raigeki then skips alias, duration and MusicBrainz ID lookups, which is useful to make imports faster, at the cost of missing relationships and track durations.
 
-##### RAIGEKI_SUBSONIC_URL
+### RAIGEKI_SUBSONIC_URL
 
-- Required: `true` if RAIGEKI_SUBSONIC_PARAMS is set
+- Required: `only` when `RAIGEKI_SUBSONIC_PARAMS` is set
 - Description: The URL of your subsonic compatible music server. For example, `https://navidrome.mydomain.com`. Trailing slashes are ignored.
 
-##### RAIGEKI_SUBSONIC_PARAMS
+### RAIGEKI_SUBSONIC_PARAMS
 
-- Required: `true` if RAIGEKI_SUBSONIC_URL is set
+- Required: `only` when `RAIGEKI_SUBSONIC_URL` is set
 - Description: The `u`, `t`, and `s` authentication parameters to use for authenticated requests to your subsonic server, in the format `u=XXX&t=XXX&s=XXX`. An easy way to find them is to open the network tab in the developer tools of your browser of choice and copy them from a request.
   {{< caution >}}
   If Raigeki is unable to validate your Subsonic configuration, it will fail to start. If you notice your container isn't running after
   changing these parameters, check the logs!
   {{< /caution >}}
 
-##### RAIGEKI_LASTFM_API_KEY
+### RAIGEKI_LASTFM_API_KEY
 
-- Required: `false`
-- Description: Your LastFM API key, which will be used for fetching images if provided. You can get an API key [here](https://www.last.fm/api/authentication),
+- Required: `no`
+- Description: Your LastFM API key, which will be used for fetching images if provided. You can get an API key [here](https://www.last.fm/api/authentication).
 
-##### RAIGEKI_SKIP_IMPORT
+### RAIGEKI_SKIP_IMPORT
 
+- Required: `no`
 - Default: `false`
 - Description: Skips running the importer on startup.
 
-##### RAIGEKI_DISABLE_RATE_LIMIT
+### RAIGEKI_DISABLE_RATE_LIMIT
 
+- Required: `no`
 - Default: `false`
-- Description: When enabled, disables the rate limiter that Raigeki has on the `/apis/web/v1/login` endpoint.
+- Description: When enabled, disables the rate limiter that Raigeki has on the login endpoints, meaning `/apis/web/v1/login` and the login form of the web interface.
 
-##### RAIGEKI_THROTTLE_IMPORTS_MS
+### RAIGEKI_THROTTLE_IMPORTS_MS
 
+- Required: `no`
 - Default: `0`
 - Description: The amount of time to wait, in milliseconds, between listen imports. Can help when running Raigeki on low-powered machines.
 
-##### RAIGEKI_IMPORT_BEFORE_UNIX
+### RAIGEKI_IMPORT_BEFORE_UNIX
 
+- Required: `no`
 - Description: A unix timestamp. If an imported listen has a timestamp after this, it will be discarded.
 
-##### RAIGEKI_IMPORT_AFTER_UNIX
+### RAIGEKI_IMPORT_AFTER_UNIX
 
+- Required: `no`
 - Description: A unix timestamp. If an imported listen has a timestamp before this, it will be discarded.
 
-##### RAIGEKI_FETCH_IMAGES_DURING_IMPORT
+### RAIGEKI_FETCH_IMAGES_DURING_IMPORT
 
+- Required: `no`
 - Default: `false`
 - Description: When true, images will be downloaded and cached during imports.
 
-##### RAIGEKI_CORS_ALLOWED_ORIGINS
+### RAIGEKI_CORS_ALLOWED_ORIGINS
 
+- Required: `no`
 - Default: No CORS policy
 - Description: A comma separated list of origins to allow CORS requests from. The special value `*` allows CORS requests from all origins. Surrounded whitespace and trailing slashes are stripped from each entry, since the `Origin` header never carries a trailing slash.
 
