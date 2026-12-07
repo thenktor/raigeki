@@ -4,7 +4,7 @@ description: How to edit artist, album, and track information in your Raigeki in
 weight: 40
 ---
 
-In order to start editing information on your Raigeki instance, you need to be logged in. See the [Setting up the Scrobber](/guides/scrobbler) guide if you need to log in for the first time.
+In order to start editing information on your Raigeki instance, you need to be logged in. See the [Setting up the Scrobbler](/guides/scrobbler) guide if you need to log in for the first time.
 
 Once logged in, navigate to the page of the item you want to edit. For this example, we will use the fantastic Korean dream pop group OurR's track [Bloom](https://www.youtube.com/watch?v=USHrBJRmF-o).
 When you are logged in and on an artist, album, or track page, you will see the editing options on the top right.

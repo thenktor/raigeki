@@ -16,10 +16,10 @@ description: Explore your listening patterns, track your favorite artists, and r
   </div>
   <div class="card">
     <h3>Automatic data fetching</h3>
-    <p>Raigeki automatically fetches data from MusicBrainz and images from Deezer and Cover Art Archive to compliment what is provided by your music server.</p>
+    <p>Raigeki automatically fetches data from MusicBrainz and images from Deezer, Cover Art Archive, Last.fm and your Subsonic server to compliment what is provided by your music server.</p>
   </div>
   <div class="card">
     <h3>Themeable</h3>
-    <p>Raigeki ships with twelve different themes, now with support for custom themes!</p>
+    <p>Raigeki ships with thirteen different themes, so you can pick the look you like best.</p>
   </div>
 </div>

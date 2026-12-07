@@ -30,7 +30,7 @@ SQLite is the only supported database since `v0.2.1`. If you are still on an old
 
 ### How do I get the Subsonic params?
 
-The easiest way to get your Subsonic parameters to open your browser and sign into Navidrome, then press F12 to get to
+The easiest way to get your Subsonic parameters is to open your browser and sign into Navidrome, then press F12 to get to
 the developer options and navigate to the **Network** tab. Find a `getCoverArt` request (there should be a lot on the home
 page) and look for the part of the URL that looks like `u=<username>&t=<random_string>&s=<small_random_string>`. This
 is what you need to copy and provide to Raigeki.

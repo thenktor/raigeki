@@ -1,5 +1,5 @@
 ---
-title: Setting up the Scrobber
+title: Setting up the Scrobbler
 description: How to relay listens submitted to Raigeki to another ListenBrainz compatible server.
 weight: 30
 ---
@@ -28,7 +28,7 @@ Raigeki allows you to relay listens submitted via the ListenBrainz-compatible AP
 In order to use this feature, all you need to do is set the `RAIGEKI_ENABLE_LBZ_RELAY`, `RAIGEKI_LBZ_RELAY_URL`, and `RAIGEKI_LBZ_RELAY_TOKEN` variables in your environment.
 After setting these variables, be sure to restart your Raigeki instance to apply the settings.
 
-Once the relay is configured, Raigeki will automatically forward any requests it recieves on `/apis/listenbrainz/1` to the URL provided in the configuration.
+Once the relay is configured, Raigeki will automatically forward any requests it receives on `/apis/listenbrainz/1` to the URL provided in the configuration.
 
 {{< note >}}
 `RAIGEKI_LBZ_RELAY_URL` needs the full path to the ListenBrainz API of the server you relay to, including the version segment, because Raigeki appends `/submit-listens` to it.
