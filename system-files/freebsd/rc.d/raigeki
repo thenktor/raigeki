@@ -1,0 +1,133 @@
+#!/bin/sh
+#
+# Author: Thorsten Mühlfelder
+
+# PROVIDE: raigeki
+# REQUIRE: networking
+# KEYWORD:
+
+# To enable raigeki run: service raigeki enable
+# Or add the following lines to /etc/rc.conf to enable raigeki:
+# raigeki_enable="YES"
+
+# Note: raigeki by default is started as user called raigeki
+
+# Optional settings:
+# raigeki_config_file (string):  File with RAIGEKI_* environment variables, read at start (/usr/local/etc/raigeki.env)
+# raigeki_logfile (string):      Full path to the raigeki log file (/var/log/raigeki.log)
+# raigeki_restartdelay (string): If supervised restart the program after the specified delay in seconds (10)
+# raigeki_supervised (string):   Supervise and restart the program if it has been terminated (YES)
+# raigeki_user (string):         User/group to drop privileges to (raigeki)
+# raigeki_flags (string):        Extra flags passed to raigeki
+
+. /etc/rc.subr
+
+name=raigeki
+rcvar=raigeki_enable
+
+load_rc_config $name
+
+: ${raigeki_enable:="NO"}
+: ${raigeki_config_file:="/usr/local/etc/${name}.env"}
+: ${raigeki_logfile:="/var/log/raigeki.log"}
+: ${raigeki_restartdelay:="10"}
+: ${raigeki_supervised:="YES"}
+: ${raigeki_user:="raigeki"}
+: ${raigeki_flags:=""}
+
+pidfile=/var/run/raigeki.pid
+daemon_pidfile=/var/run/daemon_raigeki.pid
+procname=/usr/local/bin/raigeki
+
+command=/usr/sbin/daemon
+command_args="--child-pidfile ${pidfile} \
+              --supervisor-pidfile ${daemon_pidfile} \
+              --sighup \
+              --output-file ${raigeki_logfile} \
+              ${procname} ${raigeki_flags}"
+
+start_precmd=raigeki_start_precmd
+stop_cmd=raigeki_stop_cmd
+stop_postcmd=raigeki_stop_postcmd
+
+if checkyesno raigeki_supervised; then
+	# if supervision is activated, add the needed args to $command_args
+	# before $procname, e.g. directly at the begiinning
+	command_args="--restart --restart-delay ${raigeki_restartdelay} ${command_args}"
+fi
+
+# Exports the RAIGEKI_* lines from ${raigeki_config_file}. Values are taken
+# literally and never evaluated. Not called raigeki_env_file on purpose: rc.subr would
+# source that one (and execute).
+raigeki_load_env_file() {
+	_f="${raigeki_config_file}"
+	[ -r "${_f}" ] || return 0
+
+	# one grep drops comments, foreign variables and malformed names; the loop
+	# has to run in this shell, a pipe would put the exports into a subshell
+	_ifs=${IFS}
+	IFS='
+'
+	for _line in $(LC_ALL=C grep -E '^RAIGEKI_[A-Z0-9_]+=' "${_f}" | head -n 200); do
+		_key=${_line%%=*}
+		_value=${_line#*=}
+		case "${_value}" in
+		\"*\") _value=${_value#\"}; _value=${_value%\"} ;;
+		\'*\') _value=${_value#\'}; _value=${_value%\'} ;;
+		esac
+		export "${_key}=${_value}"
+	done
+	IFS=${_ifs}
+}
+
+raigeki_start_precmd() {
+	raigeki_load_env_file
+
+	# log file, check ownership and permissions
+	if [ -f "${raigeki_logfile}" ]; then
+		if [ "$(stat -f '%Su' "${raigeki_logfile}")" != "${raigeki_user}" ] || [ "$(stat -f '%Sg' "${raigeki_logfile}")" != "wheel" ]; then
+			info "Fixing owner of ${raigeki_logfile}"
+			chown "${raigeki_user}:wheel" "${raigeki_logfile}"
+		fi
+		if [ "$(stat -f '%Op' "${raigeki_logfile}")" != "100600" ]; then
+			info "Fixing permissions of ${raigeki_logfile}"
+			chmod 600 "${raigeki_logfile}"
+		fi
+	else
+		info "Creating ${raigeki_logfile}"
+		install -o "${raigeki_user}" -g wheel -m 600 /dev/null "${raigeki_logfile}"
+	fi
+	# pid files
+	install -o "${raigeki_user}" -m 644 /dev/null "${daemon_pidfile}"
+	install -o "${raigeki_user}" -m 644 /dev/null "${pidfile}"
+}
+
+raigeki_stop_cmd() {
+	# if supervision is used, a non-standard stop_cmd is needed:
+	# stop the supervisor daemon instead of the child, otherwise
+	# the supervisor daemon will restart the child
+	daemon_pid=$(check_pidfile $daemon_pidfile $command)
+	child_pid=$(check_pidfile $pidfile $procname)
+	if [ -n "$daemon_pid" ]; then
+		echo "Stopping ${name} (daemon)."
+		kill $sig_stop $daemon_pid
+	elif [ -n "$child_pid" ]; then
+		echo "${name} (daemon) not running? (check ${daemon_pidfile})."
+		echo "Stopping ${name}."
+		kill $sig_stop $child_pid
+	else
+		echo "${name} (daemon) not running? (check ${daemon_pidfile})."
+		echo "${name} not running? (check ${pidfile})."
+		return 1
+	fi
+	# wait for child to exit
+	[ -n "$child_pid" ] && wait_for_pids "$child_pid"
+
+}
+
+raigeki_stop_postcmd() {
+	rm -f "${daemon_pidfile}"
+	rm -f "${pidfile}"
+}
+
+run_rc_command "$1"
