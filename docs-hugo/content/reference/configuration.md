@@ -130,7 +130,7 @@ If the environment variable is defined without **and** with the suffix at the sa
 
 - Required: `only` when `RAIGEKI_SUBSONIC_PARAMS` is set
 - Default: empty
-- Description: The URL of your subsonic compatible music server. For example, `https://navidrome.mydomain.com`. Trailing slashes are ignored. Raigeki uses it for artwork only: it searches your server for the artist and album by name and downloads the images it finds. Listens are not submitted through Subsonic; Raigeki has to be its own client, see the [scrobbler guide](/guides/scrobbler). Subsonic is active only when `RAIGEKI_SUBSONIC_PARAMS` is set as well.
+- Description: The URL of your subsonic compatible music server. For example, `https://navidrome.mydomain.com`. Trailing slashes are ignored. Raigeki uses it for artwork only, for album covers and artist images alike: it searches the server for the release or the artist, by MusicBrainz ID first and by name otherwise, and downloads the image of the hit. Listens are not submitted through Subsonic; Raigeki has to be its own client, see the [scrobbler guide](/guides/scrobbler). Subsonic is active only when `RAIGEKI_SUBSONIC_PARAMS` is set as well.
 
 ### RAIGEKI_SUBSONIC_PARAMS
 

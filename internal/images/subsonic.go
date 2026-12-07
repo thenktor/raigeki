@@ -146,7 +146,7 @@ func (c *SubsonicClient) GetAlbumImage(ctx context.Context, mbid *uuid.UUID, art
 	}
 	for _, album := range resp.SubsonicResponse.SearchResult3.Album {
 		if album.Artist == artist {
-			return cfg.SubsonicUrl() + fmt.Sprintf(subsonicCoverArtFmtStr, c.authParams, url.QueryEscape(resp.SubsonicResponse.SearchResult3.Album[0].CoverArt)), nil
+			return cfg.SubsonicUrl() + fmt.Sprintf(subsonicCoverArtFmtStr, c.authParams, url.QueryEscape(album.CoverArt)), nil
 		}
 	}
 	return "", fmt.Errorf("GetAlbumImage: failed to get album art from subsonic")
