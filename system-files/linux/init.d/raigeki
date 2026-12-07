@@ -2,8 +2,8 @@
 
 # init.d file for raigeki
 
-# supervisor=supervise-daemon
-# respawn_delay=15
+supervisor=supervise-daemon
+respawn_delay=15
 
 name="$RC_SVCNAME"
 description="raigeki audio scrobbler!"
@@ -18,12 +18,4 @@ error_log="/var/log/$RC_SVCNAME.log"
 
 depend() {
 	after net firewall sshd
-}
-
-start_pre() {
-	# Check and set the required capabilities if not already set
-	current_cap=$(getcap "${command}" | awk '{print $2}')
-	if [ "${current_cap}" != "${required_cap}" ]; then
-		setcap "${required_cap}" "${command}"
-	fi
 }
