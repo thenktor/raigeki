@@ -18,6 +18,18 @@ However, this means that artist aliases will not be automatically fetched for im
 You can also use [your own MusicBrainz mirror](https://musicbrainz.org/doc/MusicBrainz_Server/Setup) and [disable MusicBrainz rate limiting](/reference/configuration/#raigeki_musicbrainz_rate_limit) in the config if you want imports to be faster.
 {{< /note >}}
 
+## Where import files go
+
+Every importer reads from the `import` directory inside the [database
+directory](/reference/configuration/#raigeki_db_dir), which is
+`/var/db/raigeki/import` by default. Raigeki creates that directory on start if
+it is missing, so you can also create it yourself and drop the files in. The
+settings page shows the path of your running instance under *Data*.
+
+Put the file there and restart Raigeki. A file that has been imported is moved
+to `import_complete` in the same directory, so it is not imported a second time
+on the next start.
+
 ## Spotify
 
 To get your data from Spotify, you first need to request your extended streaming history from [the Spotify privacy page](https://www.spotify.com/us/account/privacy/).

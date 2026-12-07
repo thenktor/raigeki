@@ -296,15 +296,14 @@ img {
 	color: var(--accent);
 }
 
-/* home */
-
-.hero-image {
-	margin: 0 0 1.5rem;
-}
-
-.hero-image img {
+/* screenshots in the content link to the full-size file */
+.content p > a > img {
 	border-radius: var(--radius);
 	border: 1px solid var(--bg-3);
+}
+
+.content p > a:hover > img {
+	border-color: var(--primary-dim);
 }
 
 .button {
