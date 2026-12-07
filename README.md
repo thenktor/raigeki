@@ -7,7 +7,7 @@ _Raigeki (雷撃) is Japanese for a lightning strike. It is also the name of a s
 Raigeki is a modern, themeable ListenBrainz-compatible scrobbler for self-hosters who want control over their data and insights into their listening habits.
 It supports relaying to other compatible scrobblers, so you can try it safely without replacing your current setup.
 
-Raigeki is a renamed fork of [Koito](https://github.com/gabehf/koito), originally written by [@gabehf](https://github.com/gabehf). The fork tries to be pure Go, no dependencies to node or cgo.
+Raigeki is a renamed fork of [Koito](https://github.com/gabehf/koito), originally written by [@gabehf](https://github.com/gabehf). The fork tries to be pure Go, no dependencies to node or cgo. I made the fork for my own needs: the goal was a plain cross-platform build on my development notebook, without relying on a GitHub Actions Docker build pipeline.
 
 > This project is under active development and still considered "unstable", which means the main branch can be unusable at times, and some breaking changes may occur. If you don't want to replace your current scrobbler
 > with Raigeki quite yet, you can [set up a relay](https://raigeki.io/guides/scrobbler/#set-up-a-relay) from Raigeki to another ListenBrainz-compatible
@@ -16,11 +16,11 @@ Raigeki is a renamed fork of [Koito](https://github.com/gabehf/koito), originall
 
 ## Features
 
-- ⚡ More performant than similar software
-- 🖌️ Sleek UI
-- 🔁 Compatible with anything that scrobbles to ListenBrainz
-- 🔌 Easy relay to your existing setup
-- 📂 Import support for Maloja, ListenBrainz, LastFM, and Spotify
+- Easy to build
+- Sleek UI
+- Compatible with anything that scrobbles to ListenBrainz
+- Easy relay to your existing setup
+- Import support for Maloja, ListenBrainz, LastFM, and Spotify
 
 ## Demo
 
@@ -28,7 +28,44 @@ There is no public demo instance for this fork yet.
 
 ## Installation
 
-See the [installation guide](https://raigeki.io/guides/installation/), or, if you just want to cut to the chase, use this docker compose file with a minimal configuration:
+Releases are not built by CI, they are built on the development machine:
+
+```sh
+make release
+```
+
+That runs `make check` (vet and the test suite), cross compiles freebsd, linux,
+darwin and windows, and packs one archive per platform into `tar/`:
+
+```
+tar/raigeki-linux-amd64.tar.xz
+tar/raigeki-freebsd-amd64.tar.xz
+tar/raigeki-darwin-arm64.tar.xz
+tar/raigeki-windows-amd64.tar.xz
+```
+
+Copy the archive for the target machine over, unpack it and run `install.sh` as
+root:
+
+```sh
+scp tar/raigeki-freebsd-amd64.tar.xz server:
+ssh server
+tar -xf raigeki-freebsd-amd64.tar.xz
+cd raigeki-freebsd-amd64
+su
+./install.sh
+```
+
+`su` keeps the working directory, so `./install.sh` still finds the unpacked
+`files/` next to it. If you have `sudo` installed, that works as well.
+
+On linux and freebsd the installer creates a dedicated user and group, installs
+the binary to `/usr/local/bin/raigeki` and sets up the service: on linux a
+systemd unit plus logrotate (or an init.d script on systems without systemd), on
+freebsd an rc.d script plus newsyslog. The systemd unit reads its environment
+from `/etc/default/raigeki`, so that is where the `RAIGEKI_*` variables go.
+
+If you prefer containers, the docker compose file with a minimal configuration:
 
 ```yaml
 services:
@@ -41,6 +78,9 @@ services:
       - ./raigeki:/var/db/raigeki
     restart: unless-stopped
 ```
+
+See the [installation guide](https://raigeki.io/guides/installation/) for the
+docker image in detail.
 
 ## Importing Data
 
