@@ -136,7 +136,7 @@ If the environment variable is defined without **and** with the suffix at the sa
 
 - Required: `only` when `RAIGEKI_SUBSONIC_URL` is set
 - Default: empty
-- Description: The `u`, `t`, and `s` authentication parameters to use for authenticated requests to your subsonic server, in the format `u=XXX&t=XXX&s=XXX`. Without them the server address is not used at all. An easy way to find them is to open the network tab in the developer tools of your browser of choice and copy them from a request.
+- Description: The `u`, `t`, and `s` authentication parameters to use for authenticated requests to your subsonic server, in the format `u=XXX&t=XXX&s=XXX`. Without them the server address is not used at all. An easy way to find them is to open the network tab in the developer tools of your browser of choice and copy them from a request. Servers that implement OpenSubsonic also accept an API key instead, which is the better choice because it does not expire and survives a password change: `apiKey=nds_…`, see the [Navidrome quickstart](/quickstart/navidrome/#how-do-i-get-the-subsonic-params). Do not send both forms at once, Navidrome rejects the request with error 43 if more than one authentication method is present.
   {{< caution >}}
   Raigeki sends a `ping` request with these parameters on startup and refuses to start if the server rejects them. If you notice your container isn't running after changing these parameters, check the logs!
   {{< /caution >}}
