@@ -75,8 +75,8 @@ If the environment variable is defined without **and** with the suffix at the sa
 ### RAIGEKI_MUSICBRAINZ_RATE_LIMIT
 
 - Required: `no`
-- Default: `1`
-- Description: The number of requests to send to the MusicBrainz server per second. Unless you are using your own MusicBrainz mirror, **do not touch this value**.
+- Default: `0.9`
+- Description: The number of requests to send to the MusicBrainz server per second, fractions allowed. Values between `0.1` and `1` work with any server; values above `1` require `RAIGEKI_MUSICBRAINZ_URL` to point at your own MusicBrainz mirror. Anything below `0.1` or a value that is not a number makes Raigeki refuse to start, only leaving the variable unset falls back to the default. The limit is shared by everything that talks to MusicBrainz: imports, the duration and release group backfills, and the alias lookups.
 
 ### RAIGEKI_ENABLE_LBZ_RELAY
 

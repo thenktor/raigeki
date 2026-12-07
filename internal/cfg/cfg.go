@@ -13,7 +13,13 @@ const (
 	// defaultBaseUrl        = "http://127.0.0.1"
 	defaultListenPort     = 4110
 	defaultMusicBrainzUrl = "https://musicbrainz.org"
-	defaultLbzRelayUrl    = "https://api.listenbrainz.org/1"
+	// defaultMusicBrainzRateLimit stays below the one request per second that
+	// MusicBrainz asks clients not to exceed, the queue also serves the
+	// background backfills.
+	defaultMusicBrainzRateLimit = 0.9
+	// minMusicBrainzRateLimit is the slowest rate that is still accepted.
+	minMusicBrainzRateLimit = 0.1
+	defaultLbzRelayUrl      = "https://api.listenbrainz.org/1"
 )
 
 const (
@@ -54,7 +60,7 @@ type config struct {
 	dbDir      string
 	// baseUrl              string
 	musicBrainzUrl         string
-	musicBrainzRateLimit   int
+	musicBrainzRateLimit   float64
 	logLevel               int
 	structuredLogging      bool
 	lbzRelayEnabled        bool
@@ -111,17 +117,25 @@ func loadConfig(getenv func(string) string, version string) (*config, error) {
 	if err != nil {
 		cfg.listenPort = defaultListenPort
 	}
-	cfg.musicBrainzRateLimit, err = strconv.Atoi(getenv(MUSICBRAINZ_RATE_LIMIT_ENV))
-	if err != nil {
-		cfg.musicBrainzRateLimit = 1
+	// Unset means default; a value that is set has to be sane. Anything below a
+	// tenth of a request per second is indistinguishable from a typo, and a
+	// silently corrected limit is the kind of mistake nobody finds later.
+	if raw := getenv(MUSICBRAINZ_RATE_LIMIT_ENV); raw != "" {
+		v, err := strconv.ParseFloat(raw, 64)
+		if err != nil || v < minMusicBrainzRateLimit {
+			return nil, fmt.Errorf("loadConfig: invalid configuration: %s must be a number of at least %g requests per second, got %q", MUSICBRAINZ_RATE_LIMIT_ENV, minMusicBrainzRateLimit, raw)
+		}
+		cfg.musicBrainzRateLimit = v
+	} else {
+		cfg.musicBrainzRateLimit = defaultMusicBrainzRateLimit
 	}
 	cfg.musicBrainzUrl = cleanURL(getenv(MUSICBRAINZ_URL_ENV))
 	if cfg.musicBrainzUrl == "" {
 		cfg.musicBrainzUrl = defaultMusicBrainzUrl
 	}
 
-	if cfg.musicBrainzUrl == defaultMusicBrainzUrl && cfg.musicBrainzRateLimit != 1 {
-		return nil, fmt.Errorf("loadConfig: invalid configuration: %s cannot be altered when %s is default", MUSICBRAINZ_RATE_LIMIT_ENV, MUSICBRAINZ_URL_ENV)
+	if cfg.musicBrainzUrl == defaultMusicBrainzUrl && cfg.musicBrainzRateLimit > 1 {
+		return nil, fmt.Errorf("loadConfig: invalid configuration: %s cannot be higher than 1 when %s is default", MUSICBRAINZ_RATE_LIMIT_ENV, MUSICBRAINZ_URL_ENV)
 	}
 
 	if parseBool(getenv(ENABLE_LBZ_RELAY_ENV)) {

@@ -30,7 +30,7 @@ func MusicBrainzUrl() string {
 	return globalConfig.musicBrainzUrl
 }
 
-func MusicBrainzRateLimit() int {
+func MusicBrainzRateLimit() float64 {
 	lock.RLock()
 	defer lock.RUnlock()
 	return globalConfig.musicBrainzRateLimit

@@ -30,12 +30,16 @@ type RequestQueue struct {
 }
 
 // NewRequestQueue creates a new rate-limited request queue.
-// `rps` = requests per second, `burst` = burst capacity
-func NewRequestQueue(rps int, burst int) *RequestQueue {
+// `rps` = requests per second (fractions are allowed, e.g. 0.9), `burst` = burst
+// capacity
+func NewRequestQueue(rps float64, burst int) *RequestQueue {
+	if rps <= 0 {
+		rps = 1
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	q := &RequestQueue{
 		client:  &http.Client{Timeout: 10 * time.Second},
-		limiter: rate.NewLimiter(rate.Every(time.Second/time.Duration(rps)), burst),
+		limiter: rate.NewLimiter(rate.Limit(rps), burst),
 		queue:   make(chan func(*http.Client), 100), // accepts wrapped closures
 		ctx:     ctx,
 		cancel:  cancel,
