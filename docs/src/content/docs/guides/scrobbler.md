@@ -30,6 +30,7 @@ After setting these variables, be sure to restart your Raigeki instance to apply
 Once the relay is configured, Raigeki will automatically forward any requests it recieves on `/apis/listenbrainz/1` to the URL provided in the configuration.
 
 :::note
-Be sure to include the full path to the ListenBrainz endpoint of the server you are relaying to in the `RAIGEKI_LBZ_RELAY_URL`.
-For example, to relay to the main ListenBrainz instance, you would set `RAIGEKI_ENABLE_LBZ_RELAY` to `https://api.listenbrainz.org/1`.
+`RAIGEKI_LBZ_RELAY_URL` needs the full path to the ListenBrainz API of the server you relay to, including the version segment, because Raigeki appends `/submit-listens` to it.
+It defaults to `https://api.listenbrainz.org/1`, so relaying to the main ListenBrainz instance only needs `RAIGEKI_ENABLE_LBZ_RELAY=true` and `RAIGEKI_LBZ_RELAY_TOKEN`.
 :::
+

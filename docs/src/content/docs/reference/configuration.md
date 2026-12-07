@@ -58,7 +58,7 @@ If the environment variable is defined without **and** with the suffix at the sa
 ##### RAIGEKI_MUSICBRAINZ_URL
 
 - Default: `https://musicbrainz.org`
-- Description: The URL Raigeki will use to contact MusicBrainz. Replace this value if you have your own MusicBrainz mirror.
+- Description: The URL Raigeki will use to contact MusicBrainz. Replace this value if you have your own MusicBrainz mirror. Trailing slashes are ignored.
 
 ##### RAIGEKI_MUSICBRAINZ_RATE_LIMIT
 
@@ -72,13 +72,13 @@ If the environment variable is defined without **and** with the suffix at the sa
 
 ##### RAIGEKI_LBZ_RELAY_URL
 
-- Required: `true` if relays are enabled.
-- Description: The URL to which relayed requests will be sent to.
+- Default: `https://api.listenbrainz.org/1`
+- Description: The base URL of the ListenBrainz API to relay to, including the version segment - Raigeki appends `/submit-listens` to it. Trailing slashes are ignored.
 
 ##### RAIGEKI_LBZ_RELAY_TOKEN
 
 - Required: `true` if relays are enabled.
-- Description: The user token to send with the relayed ListenBrainz requests.
+- Description: The ListenBrainz user token to authenticate the relayed requests with. Get it from https://listenbrainz.org/settings/ for the main instance, or from the corresponding settings page of the server you relay to.
 
 ##### RAIGEKI_DB_DIR
 
@@ -106,7 +106,7 @@ If the environment variable is defined without **and** with the suffix at the sa
 ##### RAIGEKI_SUBSONIC_URL
 
 - Required: `true` if RAIGEKI_SUBSONIC_PARAMS is set
-- Description: The URL of your subsonic compatible music server. For example, `https://navidrome.mydomain.com`.
+- Description: The URL of your subsonic compatible music server. For example, `https://navidrome.mydomain.com`. Trailing slashes are ignored.
 
 ##### RAIGEKI_SUBSONIC_PARAMS
 
@@ -153,5 +153,5 @@ If the environment variable is defined without **and** with the suffix at the sa
 ##### RAIGEKI_CORS_ALLOWED_ORIGINS
 
 - Default: No CORS policy
-- Description: A comma separated list of origins to allow CORS requests from. The special value `*` allows CORS requests from all origins.
+- Description: A comma separated list of origins to allow CORS requests from. The special value `*` allows CORS requests from all origins. Surrounded whitespace and trailing slashes are stripped from each entry, since the `Origin` header never carries a trailing slash.
 
