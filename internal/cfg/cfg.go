@@ -13,6 +13,7 @@ const (
 	// defaultBaseUrl        = "http://127.0.0.1"
 	defaultListenPort     = 4110
 	defaultMusicBrainzUrl = "https://musicbrainz.org"
+	defaultLbzRelayUrl    = "https://api.listenbrainz.org/1"
 )
 
 const (
@@ -114,7 +115,7 @@ func loadConfig(getenv func(string) string, version string) (*config, error) {
 	if err != nil {
 		cfg.musicBrainzRateLimit = 1
 	}
-	cfg.musicBrainzUrl = getenv(MUSICBRAINZ_URL_ENV)
+	cfg.musicBrainzUrl = cleanURL(getenv(MUSICBRAINZ_URL_ENV))
 	if cfg.musicBrainzUrl == "" {
 		cfg.musicBrainzUrl = defaultMusicBrainzUrl
 	}
@@ -126,7 +127,10 @@ func loadConfig(getenv func(string) string, version string) (*config, error) {
 	if parseBool(getenv(ENABLE_LBZ_RELAY_ENV)) {
 		cfg.lbzRelayEnabled = true
 		cfg.lbzRelayToken = getenv(LBZ_RELAY_TOKEN_ENV)
-		cfg.lbzRelayUrl = getenv(LBZ_RELAY_URL_ENV)
+		cfg.lbzRelayUrl = cleanURL(getenv(LBZ_RELAY_URL_ENV))
+		if cfg.lbzRelayUrl == "" {
+			cfg.lbzRelayUrl = defaultLbzRelayUrl
+		}
 	}
 
 	beforeutx, _ := strconv.ParseInt(getenv(IMPORT_BEFORE_UNIX_ENV), 10, 64)
@@ -149,7 +153,7 @@ func loadConfig(getenv func(string) string, version string) (*config, error) {
 	cfg.disableDeezer = parseBool(getenv(DISABLE_DEEZER_ENV))
 	cfg.disableCAA = parseBool(getenv(DISABLE_COVER_ART_ARCHIVE_ENV))
 	cfg.disableMusicBrainz = parseBool(getenv(DISABLE_MUSICBRAINZ_ENV))
-	cfg.subsonicUrl = getenv(SUBSONIC_URL_ENV)
+	cfg.subsonicUrl = cleanURL(getenv(SUBSONIC_URL_ENV))
 	cfg.subsonicParams = getenv(SUBSONIC_PARAMS_ENV)
 	cfg.subsonicEnabled = cfg.subsonicUrl != "" && cfg.subsonicParams != ""
 	if cfg.subsonicEnabled && (cfg.subsonicUrl == "" || cfg.subsonicParams == "") {
@@ -181,8 +185,11 @@ func loadConfig(getenv func(string) string, version string) (*config, error) {
 		cfg.dbDir = "/var/db/raigeki"
 	}
 
-	rawCors := getenv(CORS_ORIGINS_ENV)
-	cfg.allowedOrigins = strings.Split(rawCors, ",")
+	for _, origin := range strings.Split(getenv(CORS_ORIGINS_ENV), ",") {
+		if origin = cleanURL(origin); origin != "" {
+			cfg.allowedOrigins = append(cfg.allowedOrigins, origin)
+		}
+	}
 
 	if getenv(ARTIST_SEPARATORS_ENV) != "" {
 		for pattern := range strings.SplitSeq(getenv(ARTIST_SEPARATORS_ENV), ";;") {
@@ -220,6 +227,13 @@ func loadConfig(getenv func(string) string, version string) (*config, error) {
 		cfg.logLevel = 1
 	}
 	return cfg, nil
+}
+
+// cleanURL strips surrounding whitespace and trailing slashes from a base URL,
+// so that "https://example.org/ " and "https://example.org" are the same value
+// for everything that appends a path to it.
+func cleanURL(s string) string {
+	return strings.TrimRight(strings.TrimSpace(s), "/")
 }
 
 func parseBool(s string) bool {

@@ -324,7 +324,7 @@ func doLbzRelay(requestBytes []byte, l *zerolog.Logger) {
 		maxBackoff       = 40 * time.Second
 	)
 	l.Debug().Msg("doLbzRelay: Building ListenBrainz relay request")
-	req, err := http.NewRequest("POST", cfg.LbzRelayUrl()+"/submit-listens", bytes.NewBuffer(requestBytes))
+	req, err := http.NewRequest("POST", strings.TrimRight(cfg.LbzRelayUrl(), "/")+"/submit-listens", bytes.NewBuffer(requestBytes))
 	if err != nil {
 		l.Err(err).Msg("doLbzRelay: Failed to build ListenBrainz relay request")
 		return
