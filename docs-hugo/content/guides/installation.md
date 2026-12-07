@@ -50,6 +50,21 @@ systemd unit that reads its environment from `/etc/default/raigeki` (or an
 `/usr/local/etc/raigeki.env`. Enable the service with `systemctl enable --now
 raigeki` or `sysrc raigeki_enable=YES && service raigeki start`.
 
+## Checking the version
+
+The binary knows what it was built from. Without arguments it starts the
+server; with `version` it prints one line and exits:
+
+```sh
+raigeki version
+Raigeki v0.4.0 (f820fbb-dirty)
+```
+
+The commit is appended only when it tells you something the version does not
+already say, so a release built from the tag prints just `Raigeki v0.4.0`. The
+same line is the first entry in the log at every start, which makes it easy to
+compare what a running instance uses with the file in `/usr/local/bin`.
+
 ## Resetting the password
 
 If you lose the admin password, run the binary with the `reset-password`

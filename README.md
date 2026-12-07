@@ -106,6 +106,10 @@ make vet     # go vet ./...
 make docs    # build the Hugo site into docs-hugo/public
 ```
 
+The binary has two arguments besides starting the server: `raigeki version`
+prints the version and commit it was built from, `raigeki reset-password`
+generates a new admin password.
+
 The HTML routes are served from `/`, the JSON API stays under `/apis/`, and the
 UI talks to the server through small `/_/...` fragment endpoints (search) and
 HTMX page reloads of `#content`.

@@ -53,12 +53,17 @@ func initLogger(getenv func(string) string, version, commit string, w io.Writer)
 	}
 
 	ctx := logger.NewContext(l)
-	if commit != "" && commit != version {
-		l.Info().Msgf("Raigeki %s (%s)", version, commit)
-	} else {
-		l.Info().Msgf("Raigeki %s", version)
-	}
+	l.Info().Msg(VersionLine(version, commit))
 	return l, ctx, nil
+}
+
+// VersionLine is how Raigeki identifies itself in the log and for
+// `raigeki version`: the version, plus the commit when it adds information.
+func VersionLine(version, commit string) string {
+	if commit != "" && commit != version {
+		return fmt.Sprintf("Raigeki %s (%s)", version, commit)
+	}
+	return fmt.Sprintf("Raigeki %s", version)
 }
 
 func connectDB(l *zerolog.Logger) db.DB {

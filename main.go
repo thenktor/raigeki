@@ -77,6 +77,10 @@ func vcsInfo() (revision, mainVersion string) {
 func main() {
 	version, commit := buildInfo()
 
+	if len(os.Args) > 1 && os.Args[1] == "version" {
+		fmt.Println(engine.VersionLine(version, commit))
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "reset-password" {
 		if err := engine.ResetPassword(readEnvOrFile, os.Stdout, version, commit); err != nil {
 			fmt.Fprintf(os.Stderr, "%s\n", err)
