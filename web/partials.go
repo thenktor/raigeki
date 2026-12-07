@@ -29,7 +29,7 @@ func (s *Server) searchFragment(w http.ResponseWriter, r *http.Request) {
 
 	if artists, err := s.store.SearchArtists(ctx, q); err == nil {
 		for _, a := range artists {
-			results = append(results, searchResult{Kind: "Artist", Title: a.Name, Image: imageURL(a.Image), URL: "/artist/" + itoa(a.ID)})
+			results = append(results, searchResult{Kind: "Artist", Title: a.Name, Image: imageURL(a.Image), Placeholder: "artist", URL: "/artist/" + itoa(a.ID)})
 		}
 	} else {
 		l.Err(err).Msg("web: search artists")
