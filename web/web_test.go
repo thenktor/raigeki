@@ -146,14 +146,14 @@ func TestPagesRender(t *testing.T) {
 		path string
 		want []string
 	}{
-		{"/", []string{"Your listening", "Test Artist", "Test Track", "Top artists", `class="ph disc"`}},
+		{"/", []string{"Your listening", "Test Artist", "Test Track", "Top artists", `class="ph artist"`, `class="ph disc"`}},
 		{"/listens", []string{"Listens", "Test Track"}},
-		{"/chart/top/artists", []string{"Top artists", "Test Artist"}},
+		{"/chart/top/artists", []string{"Top artists", "Test Artist", `class="ph artist"`}},
 		{"/chart/top/albums", []string{"Top albums", "Test Album"}},
 		{"/chart/top/tracks", []string{"Top tracks", "Test Track"}},
 		{"/rewind", []string{"Rewind"}},
-		{"/artist/1", []string{"Test Artist", "listens", `href="https://musicbrainz.org/artist/11111111-1111-1111-1111-111111111111"`}},
-		// albums/tracks without artwork fall back to the disc placeholder
+		{"/artist/1", []string{"Test Artist", "listens", `class="ph xl artist"`, `href="https://musicbrainz.org/artist/11111111-1111-1111-1111-111111111111"`}},
+		// albums and tracks without artwork fall back to the disc, artists to the silhouette
 		{"/album/1", []string{"Test Album", "Test Track", `class="ph xl disc"`, `href="https://musicbrainz.org/release/22222222-2222-2222-2222-222222222222"`}},
 		{"/track/1", []string{"Test Track", "Test Artist", `class="ph xl disc"`, `href="https://musicbrainz.org/recording/33333333-3333-3333-3333-333333333333"`}},
 		{"/login", []string{"Log in"}},
@@ -274,7 +274,7 @@ func TestThemeCookie(t *testing.T) {
 
 func TestStaticAssets(t *testing.T) {
 	h := handlerFor(t)
-	for _, p := range []string{"/static/raigeki.css", "/static/htmx.min.js", "/static/disc.svg"} {
+	for _, p := range []string{"/static/raigeki.css", "/static/htmx.min.js", "/static/disc.svg", "/static/artist.svg"} {
 		if rec := get(t, h, p, nil); rec.Code != http.StatusOK || rec.Body.Len() == 0 {
 			t.Errorf("%s: status = %d, len = %d", p, rec.Code, rec.Body.Len())
 		}
@@ -459,8 +459,8 @@ func TestResetArtistImage(t *testing.T) {
 	if strings.Contains(page, `<img src="/image/`) {
 		t.Errorf("artist page still shows an artwork image after reset")
 	}
-	if !strings.Contains(page, `class="ph xl"`) {
-		t.Errorf("artist page does not fall back to the initial placeholder")
+	if !strings.Contains(page, `class="ph xl artist"`) {
+		t.Errorf("artist page does not fall back to the artist placeholder")
 	}
 }
 

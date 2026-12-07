@@ -79,6 +79,7 @@ func (s *Server) artistPage(w http.ResponseWriter, r *http.Request) {
 		ID:           artist.ID,
 		Title:        artist.Name,
 		Image:        imageURL(artist.Image),
+		Placeholder:  "artist",
 		ListenCount:  artist.ListenCount,
 		TimeListened: artist.TimeListened,
 		FirstListen:  artist.FirstListen,

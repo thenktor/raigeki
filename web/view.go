@@ -50,7 +50,7 @@ type itemRow struct {
 	TimeListened int64
 	BarWidth     int
 	// Placeholder is the CSS class used when the item has no image.
-	// Albums and tracks fall back to the generic disc artwork, artists to their initial.
+	// Albums and tracks fall back to the disc artwork, artists to the silhouette.
 	Placeholder string
 }
 
@@ -95,6 +95,7 @@ func artistRows(items []db.RankedItem[*models.Artist]) []itemRow {
 			URL:          "/artist/" + itoa(a.ID),
 			Count:        a.ListenCount,
 			TimeListened: a.TimeListened,
+			Placeholder:  "artist",
 		})
 	}
 	return out

@@ -213,17 +213,30 @@ code {
 .ph.sm { width: 32px; height: 32px; font-size: .85rem; border-radius: 5px; }
 .ph.xl { width: 220px; height: 220px; font-size: 4rem; border-radius: 12px; }
 
-/* Placeholder for albums and tracks without artwork. The disc icon is used as
-   an alpha mask so it takes its colour from the active theme instead of the
-   fill baked into the SVG. */
-.ph.disc::before {
+/* Placeholder for items without artwork: a disc for albums and tracks, a
+   silhouette for artists. The icon is used as an alpha mask so it takes its
+   colour from the active theme instead of the fill baked into the SVG. */
+.ph.disc::before,
+.ph.artist::before {
   content: "";
   width: 62%;
   height: 62%;
   background-color: var(--fg-3);
-  -webkit-mask: url("/static/disc.svg") center / contain no-repeat;
-  mask: url("/static/disc.svg") center / contain no-repeat;
   opacity: .85;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+.ph.disc::before {
+  -webkit-mask-image: url("/static/disc.svg");
+  mask-image: url("/static/disc.svg");
+}
+.ph.artist::before {
+  -webkit-mask-image: url("/static/artist.svg");
+  mask-image: url("/static/artist.svg");
 }
 
 .item-body { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: .1rem; }
