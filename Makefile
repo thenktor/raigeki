@@ -75,26 +75,21 @@ ${GIT_STATE}: git-state
 		mv ${GIT_STATE}.tmp ${GIT_STATE}; \
 	fi
 
-.PHONY: debug
-debug:
-	go run cmd/api/main.go
-
-.PHONY: test
-test:
-	go test ./... -timeout 60s
-
 .PHONY: build
-build: freebsd linux darwin
+build: freebsd linux darwin windows
 
 .PHONY: sign
 sign: sign-windows sign-darwin
 
 .PHONY: release
-release: make-release.sh bin/darwin-arm64/${NAME}-signed bin/windows-amd64/${NAME}-signed.exe
+release: check build make-freebsd-tar.sh make-linux-tar.sh make-darwin-tar.sh
 	@echo ""
-	@./make-release.sh
+	@./make-freebsd-tar.sh
+	@./make-linux-tar.sh
+	@./make-darwin-tar.sh
+	@./make-windows-tar.sh
 
-.PHONY: freebsd linux illumos darwin windows
+.PHONY: freebsd linux darwin windows
 freebsd: bin/freebsd-amd64/${NAME}
 linux: bin/linux-amd64/${NAME}
 darwin: bin/darwin-arm64/${NAME}
@@ -105,27 +100,46 @@ sign-darwin:  bin/darwin-arm64/${NAME}-signed
 sign-windows: bin/windows-amd64/${NAME}-signed.exe
 
 #
+# TESTING
+#
+.PHONY: debug
+debug:
+	go run .
+
+.PHONY: test
+test:
+	go test ./... -timeout 60s
+
+.PHONY: vet
+vet:
+	go vet ./...
+
+.PHONY: check
+check: vet test
+	@echo "vet and tests passed"
+
+#
 # BUILDING
 #
 bin/freebsd-amd64/${NAME}: $(SRCS) ${GIT_STATE}
 	@mkdir -p bin/freebsd-amd64/
 	@echo "Building freebsd-amd64..."
-	env GOOS=freebsd GOARCH=amd64 go build -trimpath -ldflags "-X '${BUILDINFO}.GitSha=${GIT_SHA}' -X '${BUILDINFO}.GitTag=${GIT_TAG}' -s -w" -o bin/freebsd-amd64/${NAME} ./cmd/api/main.go
+	env GOOS=freebsd GOARCH=amd64 go build -trimpath -ldflags "-X '${BUILDINFO}.GitSha=${GIT_SHA}' -X '${BUILDINFO}.GitTag=${GIT_TAG}' -s -w" -o bin/freebsd-amd64/${NAME}
 
 bin/linux-amd64/${NAME}: $(SRCS) ${GIT_STATE}
 	@mkdir -p bin/linux-amd64/
 	@echo "Building linux-amd64..."
-	env GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-X '${BUILDINFO}.GitSha=${GIT_SHA}' -X '${BUILDINFO}.GitTag=${GIT_TAG}' -s -w" -o bin/linux-amd64/${NAME} ./cmd/api/main.go
+	env GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-X '${BUILDINFO}.GitSha=${GIT_SHA}' -X '${BUILDINFO}.GitTag=${GIT_TAG}' -s -w" -o bin/linux-amd64/${NAME}
 
 bin/darwin-arm64/${NAME}: $(SRCS) ${GIT_STATE}
 	@mkdir -p bin/darwin-arm64/
 	@echo "Building darwin/arm64..."
-	env GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "-X '${BUILDINFO}.GitSha=${GIT_SHA}' -X '${BUILDINFO}.GitTag=${GIT_TAG}' -s -w" -o bin/darwin-arm64/${NAME} ./cmd/api/main.go
+	env GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "-X '${BUILDINFO}.GitSha=${GIT_SHA}' -X '${BUILDINFO}.GitTag=${GIT_TAG}' -s -w" -o bin/darwin-arm64/${NAME}
 
 bin/windows-amd64/${NAME}.exe: $(SRCS) ${GIT_STATE} rsrc_windows_amd64.syso
 	@mkdir -p bin/windows-amd64/
 	@echo "Building windows/amd64..."
-	env GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-X '${BUILDINFO}.GitSha=${GIT_SHA}' -X '${BUILDINFO}.GitTag=${GIT_TAG}' -s -w" -o bin/windows-amd64/${NAME}.exe ./cmd/api/main.go
+	env GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-X '${BUILDINFO}.GitSha=${GIT_SHA}' -X '${BUILDINFO}.GitTag=${GIT_TAG}' -s -w" -o bin/windows-amd64/${NAME}.exe
 
 .PHONY: run-darwin
 run-darwin: darwin
@@ -155,21 +169,21 @@ bin/windows-amd64/${NAME}-signed.exe: bin/windows-amd64/${NAME}.exe codesign-cer
 #
 # ICON
 #
-icon.ico: images/icon-fullsize.webp
+tmp/icon.ico: images/icon-fullsize.webp
 	@mkdir -p tmp/
-	magick images/icon-fullsize.webp -gravity center -crop 80%x80%+0-50 +repage -resize 16x16 -background none -alpha on -write tmp/icon-16px.png null:
-	magick images/icon-fullsize.webp -gravity center -crop 80%x80%+0-50 +repage -resize 32x32 -background none -alpha on -write tmp/icon-32px.png null:
-	magick images/icon-fullsize.webp -gravity center -crop 80%x80%+0-50 +repage -resize 48x48 -background none -alpha on -write tmp/icon-48px.png null:
-	magick images/icon-fullsize.webp -gravity center -crop 85%x85%+0-40 +repage -resize 64x64 -background none -alpha on -write tmp/icon-64px.png null:
-	magick images/icon-fullsize.webp -gravity center -crop 90%x90%+0-30 +repage -resize 128x128 -background none -alpha on -write tmp/icon-128px.png null:
+	magick images/icon-fullsize.webp -gravity center -crop 85%x85% +repage -resize 16x16 -background none -alpha on -write tmp/icon-16px.png null:
+	magick images/icon-fullsize.webp -gravity center -crop 85%x85% +repage -resize 32x32 -background none -alpha on -write tmp/icon-32px.png null:
+	magick images/icon-fullsize.webp -gravity center -crop 85%x85% +repage -resize 48x48 -background none -alpha on -write tmp/icon-48px.png null:
+	magick images/icon-fullsize.webp -gravity center -crop 85%x85% +repage -resize 64x64 -background none -alpha on -write tmp/icon-64px.png null:
+	magick images/icon-fullsize.webp -gravity center -crop 90%x90% +repage -resize 128x128 -background none -alpha on -write tmp/icon-128px.png null:
 	magick images/icon-fullsize.webp -resize 256x256 -write tmp/icon-256px.png null:
-	magick tmp/icon-16px.png tmp/icon-32px.png tmp/icon-48px.png tmp/icon-64px.png tmp/icon-128px.png tmp/icon-256px.png -background none -alpha on icon.ico
+	magick tmp/icon-16px.png tmp/icon-32px.png tmp/icon-48px.png tmp/icon-64px.png tmp/icon-128px.png tmp/icon-256px.png -background none -alpha on tmp/icon.ico
 
-rsrc_windows_amd64.syso: icon.ico windows_versioninfo.json ${GIT_STATE}
+rsrc_windows_amd64.syso: tmp/icon.ico windows_versioninfo.json ${GIT_STATE}
 	@if [ -n "$(GOVERSIONINFO)" ] && [ -x "$(GOVERSIONINFO)" ]; then \
-		"$(GOVERSIONINFO)" -64 -arm=false -icon icon.ico -o $@ $(VERSIONINFO_FLAGS) windows_versioninfo.json; \
+		"$(GOVERSIONINFO)" -64 -arm=false -icon tmp/icon.ico -o $@ $(VERSIONINFO_FLAGS) windows_versioninfo.json; \
 	elif [ -x "$(HOME)/go/bin/goversioninfo" ]; then \
-		"$(HOME)/go/bin/goversioninfo" -64 -arm=false -icon icon.ico -o $@ $(VERSIONINFO_FLAGS) windows_versioninfo.json; \
+		"$(HOME)/go/bin/goversioninfo" -64 -arm=false -icon tmp/icon.ico -o $@ $(VERSIONINFO_FLAGS) windows_versioninfo.json; \
 	else \
 		echo "WARNING: goversioninfo not found in PATH or at $(HOME)/go/bin/goversioninfo"; \
 		echo "WARNING: will not create a Windows app icon or version info."; \
@@ -185,7 +199,7 @@ clean:
 	rm -rf bin/
 	rm -rf release/
 	rm -rf tmp/
-	rm -rf icon.ico rsrc_windows_amd64.syso
+	rm -rf rsrc_windows_amd64.syso
 
 #
 # OLD
