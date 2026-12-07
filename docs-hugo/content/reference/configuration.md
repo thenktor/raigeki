@@ -130,16 +130,15 @@ If the environment variable is defined without **and** with the suffix at the sa
 
 - Required: `only` when `RAIGEKI_SUBSONIC_PARAMS` is set
 - Default: empty
-- Description: The URL of your subsonic compatible music server. For example, `https://navidrome.mydomain.com`. Trailing slashes are ignored.
+- Description: The URL of your subsonic compatible music server. For example, `https://navidrome.mydomain.com`. Trailing slashes are ignored. Raigeki uses it for artwork only: it searches your server for the artist and album by name and downloads the images it finds. Listens are not submitted through Subsonic; Raigeki has to be its own client, see the [scrobbler guide](/guides/scrobbler). Subsonic is active only when `RAIGEKI_SUBSONIC_PARAMS` is set as well.
 
 ### RAIGEKI_SUBSONIC_PARAMS
 
 - Required: `only` when `RAIGEKI_SUBSONIC_URL` is set
 - Default: empty
-- Description: The `u`, `t`, and `s` authentication parameters to use for authenticated requests to your subsonic server, in the format `u=XXX&t=XXX&s=XXX`. An easy way to find them is to open the network tab in the developer tools of your browser of choice and copy them from a request.
+- Description: The `u`, `t`, and `s` authentication parameters to use for authenticated requests to your subsonic server, in the format `u=XXX&t=XXX&s=XXX`. Without them the server address is not used at all. An easy way to find them is to open the network tab in the developer tools of your browser of choice and copy them from a request.
   {{< caution >}}
-  If Raigeki is unable to validate your Subsonic configuration, it will fail to start. If you notice your container isn't running after
-  changing these parameters, check the logs!
+  Raigeki sends a `ping` request with these parameters on startup and refuses to start if the server rejects them. If you notice your container isn't running after changing these parameters, check the logs!
   {{< /caution >}}
 
 ### RAIGEKI_LASTFM_API_KEY
