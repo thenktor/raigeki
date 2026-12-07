@@ -31,7 +31,7 @@ import (
 	"github.com/thenktor/raigeki/internal/utils"
 )
 
-func initLogger(getenv func(string) string, version string, w io.Writer) (*zerolog.Logger, context.Context, error) {
+func initLogger(getenv func(string) string, version, commit string, w io.Writer) (*zerolog.Logger, context.Context, error) {
 	if err := cfg.Load(getenv, version); err != nil {
 		return nil, nil, fmt.Errorf("failed to load configuration: %w", err)
 	}
@@ -53,7 +53,11 @@ func initLogger(getenv func(string) string, version string, w io.Writer) (*zerol
 	}
 
 	ctx := logger.NewContext(l)
-	l.Info().Msgf("Raigeki %s", version)
+	if commit != "" && commit != version {
+		l.Info().Msgf("Raigeki %s (%s)", version, commit)
+	} else {
+		l.Info().Msgf("Raigeki %s", version)
+	}
 	return l, ctx, nil
 }
 
@@ -74,8 +78,9 @@ func Run(
 	getenv func(string) string,
 	w io.Writer,
 	version string,
+	commit string,
 ) error {
-	l, ctx, err := initLogger(getenv, version, w)
+	l, ctx, err := initLogger(getenv, version, commit, w)
 	if err != nil {
 		log.Fatalf("Engine: %v", err)
 	}

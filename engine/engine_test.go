@@ -62,7 +62,7 @@ func TestMain(m *testing.M) {
 		log.Fatalf("Could not load cfg: %s", err)
 	}
 
-	go engine.Run(getenv, os.Stdout, "vTest")
+	go engine.Run(getenv, os.Stdout, "vTest", "testsha")
 
 	// Wait until the web server is reachable
 	for i := range 20 {

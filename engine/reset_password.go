@@ -10,8 +10,8 @@ import (
 	"github.com/thenktor/raigeki/internal/utils"
 )
 
-func ResetPassword(getenv func(string) string, w io.Writer, version string) error {
-	l, ctx, err := initLogger(getenv, version, w)
+func ResetPassword(getenv func(string) string, w io.Writer, version, commit string) error {
+	l, ctx, err := initLogger(getenv, version, commit, w)
 	if err != nil {
 		return fmt.Errorf("ResetPassword: %w", err)
 	}

@@ -2,24 +2,89 @@ package main
 
 import (
 	"fmt"
-	"os"
-	"strings"
 	"log"
+	"os"
+	"runtime/debug"
+	"strings"
 
+	"codeberg.org/unixery/buildinfo"
 	"github.com/thenktor/raigeki/engine"
 )
 
-var Version = "dev"
+// buildInfo reports what the binary was built from: the version to show and the
+// commit it came from. The values the linker set win (see Makefile and
+// Dockerfile), the record the go toolchain stamps into the binary is the
+// fallback, and `go run` without ldflags leaves both empty.
+func buildInfo() (version, commit string) {
+	if buildinfo.GitTag != "" && buildinfo.GitTag != "n/a" {
+		version = buildinfo.GitTag
+	}
+	if buildinfo.GitSha != "" && buildinfo.GitSha != "n/a" {
+		commit = buildinfo.GitSha
+	}
+
+	revision, mainVersion := vcsInfo()
+	if commit == "" {
+		commit = revision
+	}
+	if version == "" {
+		switch {
+		case revision != "":
+			version = revision
+		case mainVersion != "":
+			version = mainVersion
+		default:
+			version = "dev"
+		}
+	}
+
+	return version, commit
+}
+
+// vcsInfo returns the short commit the go toolchain recorded, suffixed with
+// -dirty when the tree was not clean, plus the module version it derived from
+// the repository tags.
+func vcsInfo() (revision, mainVersion string) {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return "", ""
+	}
+
+	var modified bool
+	for _, s := range info.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			revision = s.Value
+		case "vcs.modified":
+			modified = s.Value == "true"
+		}
+	}
+
+	if len(revision) > 7 {
+		revision = revision[:7]
+	}
+	if revision != "" && modified {
+		revision += "-dirty"
+	}
+
+	if v := info.Main.Version; v != "" && v != "(devel)" {
+		mainVersion = v
+	}
+
+	return revision, mainVersion
+}
 
 func main() {
+	version, commit := buildInfo()
+
 	if len(os.Args) > 1 && os.Args[1] == "reset-password" {
-		if err := engine.ResetPassword(readEnvOrFile, os.Stdout, Version); err != nil {
+		if err := engine.ResetPassword(readEnvOrFile, os.Stdout, version, commit); err != nil {
 			fmt.Fprintf(os.Stderr, "%s\n", err)
 			os.Exit(1)
 		}
 		return
 	}
-	if err := engine.Run(readEnvOrFile, os.Stdout, Version); err != nil {
+	if err := engine.Run(readEnvOrFile, os.Stdout, version, commit); err != nil {
 		fmt.Fprintf(os.Stderr, "%s\n", err)
 		os.Exit(1)
 	}

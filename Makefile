@@ -104,7 +104,7 @@ sign-windows: bin/windows-amd64/${NAME}-signed.exe
 #
 .PHONY: debug
 debug:
-	go run .
+	go run -ldflags "-X '${BUILDINFO}.GitSha=${GIT_SHA}' -X '${BUILDINFO}.GitTag=${GIT_TAG}'" .
 
 .PHONY: test
 test:
