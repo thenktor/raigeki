@@ -25,3 +25,8 @@ install -v -m755 files/rc.d/${name} /usr/local/etc/rc.d/
 # log rotation
 mkdir -p /usr/local/etc/newsyslog.conf.d/
 install -v -m644 files/newsyslog.conf.d/${name}.conf /usr/local/etc/newsyslog.conf.d/
+
+# configuration, installed once and never overwritten
+if [ ! -e /usr/local/etc/${name}.env ]; then
+	install -v -o root -g wheel -m 640 env.example /usr/local/etc/${name}.env
+fi

@@ -22,6 +22,10 @@ install -v -m755 bin/${name} /usr/local/bin/${name}
 if [ -d /lib/systemd/system/ ]; then
 	install -v -m644 files/systemd/${name}.service /lib/systemd/system/
 	systemctl daemon-reload
+	# configuration for EnvironmentFile=, installed once and never overwritten
+	if [ ! -e /etc/default/${name} ]; then
+		install -v -o root -g root -m 640 env.example /etc/default/${name}
+	fi
 elif [ -d /etc/init.d/ ]; then
 	install -v -m644 files/init.d/${name} /etc/init.d/
 fi
