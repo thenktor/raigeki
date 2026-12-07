@@ -13,9 +13,9 @@ import (
 const (
 	// releaseGroupBackfillBatch is the number of releases fetched per round.
 	releaseGroupBackfillBatch = 100
-	// releaseGroupBackfillMaxErrors stops the run when MusicBrainz is down
-	// instead of asking it once per release.
-	releaseGroupBackfillMaxErrors = 10
+	// backfillMaxErrors stops a MusicBrainz backfill that keeps failing instead
+	// of asking once per entity and flooding the log with 503s.
+	backfillMaxErrors = 10
 )
 
 // BackfillReleaseGroupIDs resolves the MusicBrainz release group of every
@@ -49,8 +49,8 @@ func BackfillReleaseGroupIDs(ctx context.Context, store db.AlbumStore, mbzc mbz.
 			if err != nil {
 				consecutiveErrs++
 				l.Debug().Err(err).Msgf("BackfillReleaseGroupIDs: Skipping release %d", a.ID)
-				if consecutiveErrs >= releaseGroupBackfillMaxErrors {
-					l.Warn().Msg("BackfillReleaseGroupIDs: MusicBrainz keeps failing, stopping")
+				if consecutiveErrs >= backfillMaxErrors {
+					l.Warn().Msg("BackfillReleaseGroupIDs: MusicBrainz keeps failing, stopping; the remaining releases are retried on the next start")
 					return nil
 				}
 				continue

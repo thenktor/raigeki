@@ -19,6 +19,7 @@ func BackfillTrackDurationsFromMusicBrainz(
 	l.Info().Msg("BackfillTrackDurationsFromMusicBrainz: Starting backfill of track durations from MusicBrainz")
 
 	var from int32 = 0
+	var consecutiveErrs int
 
 	for {
 		l.Debug().Int32("ID", from).Msg("Fetching tracks to backfill from ID")
@@ -51,11 +52,17 @@ func BackfillTrackDurationsFromMusicBrainz(
 
 			mbzTrack, err := mbzCaller.GetTrack(ctx, *track.MbzID)
 			if err != nil {
+				consecutiveErrs++
 				l.Err(err).
 					Str("title", track.Title).
 					Msg("BackfillTrackDurationsFromMusicBrainz: Failed to fetch track from MusicBrainz")
+				if consecutiveErrs >= backfillMaxErrors {
+					l.Warn().Msg("BackfillTrackDurationsFromMusicBrainz: MusicBrainz keeps failing, stopping; the remaining tracks are retried on the next start")
+					return nil
+				}
 				continue
 			}
+			consecutiveErrs = 0
 
 			if mbzTrack.LengthMs <= 0 {
 				l.Debug().

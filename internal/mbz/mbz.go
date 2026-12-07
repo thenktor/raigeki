@@ -78,7 +78,24 @@ const (
 	maxAttempts    = 3
 	retryBaseDelay = 500 * time.Millisecond
 	retryMaxDelay  = 5 * time.Second
+	// retryMargin is added to every wait. Retry-After is what the server
+	// measured on its side, so landing exactly on the boundary tends to earn
+	// another 503. Half the round trip plus scheduling jitter is what has to be
+	// covered, 50ms does that with room to spare and costs nothing: it only
+	// applies to the two retries of a request that failed anyway.
+	retryMargin = 50 * time.Millisecond
 )
+
+// retryDelay returns how long to wait before the next attempt: the server's
+// Retry-After when it sent one, an increasing delay otherwise, plus the margin
+// and capped at retryMaxDelay.
+func retryDelay(attempt int, retryAfter time.Duration) time.Duration {
+	delay := retryAfter
+	if delay <= 0 {
+		delay = retryBaseDelay * time.Duration(attempt)
+	}
+	return min(delay+retryMargin, retryMaxDelay)
+}
 
 func (c *MusicBrainzClient) getEntity(ctx context.Context, fmtStr string, id uuid.UUID, result any) error {
 	l := logger.FromContext(ctx)
@@ -102,11 +119,7 @@ func (c *MusicBrainzClient) getEntity(ctx context.Context, fmtStr string, id uui
 			return fmt.Errorf("getEntity: %w", err)
 		}
 
-		delay := statusErr.retryAfter
-		if delay <= 0 {
-			delay = retryBaseDelay * time.Duration(attempt)
-		}
-		delay = min(delay, retryMaxDelay)
+		delay := retryDelay(attempt, statusErr.retryAfter)
 		l.Warn().Str("status", statusErr.status).Int("attempt", attempt).
 			Dur("retry_in", delay).Msg("MusicBrainz is busy, retrying")
 
