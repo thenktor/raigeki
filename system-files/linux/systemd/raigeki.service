@@ -1,0 +1,15 @@
+[Unit]
+Description=raigeki audio scrobbler
+Requires=network-online.target
+
+[Service]
+Type=simple
+User=raigeki
+Group=raigeki
+EnvironmentFile=/etc/default/raigeki
+ExecStart=/usr/local/bin/raigeki
+Restart=always
+RestartSec=30sec
+
+[Install]
+WantedBy=multi-user.target
