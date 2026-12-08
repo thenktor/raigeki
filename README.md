@@ -123,6 +123,7 @@ commands:
   add-apikey            create an api key and print it
   list-apikeys          list the api keys with their id
   set-mbid              set the MusicBrainz ID of an artist, album or track
+  rename-apikey         change the label of an api key
   delete-apikey         delete an api key, needs -id
   delete-artist         delete an artist, its albums and their listens, needs -id
   delete-album          delete an album with its tracks and their listens, needs -id

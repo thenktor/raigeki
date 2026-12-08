@@ -114,9 +114,11 @@ type command struct {
 	kind  bool
 	alias bool
 	mbid  bool
-	// label registers -label, rename registers -name.
-	label  bool
-	rename bool
+	// label registers -label, labelRequired makes it mandatory (the key is
+	// created without one, renamed with one). rename registers -name.
+	label         bool
+	labelRequired bool
+	rename        bool
 	// track and artist name the flags that take an id of that kind.
 	track  string
 	artist string
@@ -256,6 +258,9 @@ func run(args []string, out io.Writer, version, commit string) error {
 		if cmd.alias && strings.TrimSpace(f.alias) == "" {
 			return usageError{fmt.Sprintf("%s needs -alias, run %q for an overview", cmd.name, "raigeki help")}
 		}
+		if cmd.labelRequired && strings.TrimSpace(f.label) == "" {
+			return usageError{fmt.Sprintf("%s needs -label, run %q for an overview", cmd.name, "raigeki help")}
+		}
 		if cmd.rename && strings.TrimSpace(f.name) == "" {
 			return usageError{fmt.Sprintf("%s needs -name, run %q for an overview", cmd.name, "raigeki help")}
 		}
@@ -333,6 +338,17 @@ func commands(version, commit string, out io.Writer) []command {
 			mbid:   true,
 			run: func(f flags) error {
 				return engine.SetMBID(readEnvOrFile, out, os.Stdin, version, commit, f.kind, f.id, f.mbid, f.force)
+			},
+		},
+		{
+			name:          "rename-apikey",
+			usage:         "change the label of an api key",
+			id:            "id",
+			idHelp:        "the id of the api key, see list-apikeys",
+			label:         true,
+			labelRequired: true,
+			run: func(f flags) error {
+				return engine.RenameApiKey(readEnvOrFile, out, version, commit, f.id, f.label)
 			},
 		},
 		{

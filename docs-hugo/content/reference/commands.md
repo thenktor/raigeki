@@ -20,6 +20,7 @@ commands:
   add-apikey            create an api key and print it
   list-apikeys          list the api keys with their id
   set-mbid              set the MusicBrainz ID of an artist, album or track
+  rename-apikey         change the label of an api key
   delete-apikey         delete an api key, needs -id
   delete-artist         delete an artist, its albums and their listens, needs -id
   delete-album          delete an album with its tracks and their listens, needs -id
@@ -341,6 +342,17 @@ ID  LABEL      USER  CREATED (UTC)        KEY
 2   Navidrome  1     2026-12-04 14:31:47  HLtfmFmo6f8Qt8fzln1IbJPMFSVjg9e3y2sEEB7WB--vebf8
 ```
 
+The label is what identifies a key, so it is worth keeping it current when a
+client moves:
+
+```sh
+sudo -u raigeki raigeki rename-apikey -id 2 -label "Navidrome (kitchen)"
+Renamed the api key 2 from "Navidrome" to "Navidrome (kitchen)"
+```
+
+`-label` is required here; leading and trailing spaces are removed. The key
+itself does not change, so the client keeps working.
+
 To revoke one — for example because a device is gone — delete it by that id:
 
 ```sh
@@ -348,7 +360,8 @@ sudo -u raigeki raigeki delete-apikey -id 2
 ```
 
 The command names the label, asks for the word `DELETE` and takes `-force`. A key
-can also be created in the web interface under *Settings → API keys*.
+can also be created — and its label changed — in the web interface under
+*Settings → API keys*.
 
 {{< danger >}}
 The client that uses this key stops working immediately. No data is lost — create

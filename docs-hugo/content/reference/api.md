@@ -144,19 +144,16 @@ and no merge, and the MusicBrainz ID is set on the server as well. See
 
 ## Account
 
-| Request | Payload / Answer |
-|---|---|
-| `PATCH /apis/web/v1/user/apikeys/{id}` | `{"label": "…"}` |
-
-Signing in and out happens in the web interface — `/login` and `/logout` — and is
-not part of this API. Nothing here changes the account itself: the name is
+This API does not change the account: signing in and out is the form in the web
+interface (`/login` and `/logout`), the name is
 [renamed on the server](/reference/commands#renaming-the-user), the password is
 [reset there](/reference/commands#resetting-the-password) or changed in the web
-interface under *Settings*, which asks for the current one. Keys are created and
-removed on the server too — `raigeki add-apikey`, `raigeki list-apikeys`,
-`raigeki delete-apikey`, see
-[Managing API keys](/reference/commands#managing-api-keys); this API lists them
-and relabels them.
+interface under *Settings*, which asks for the current one.
+
+API keys are the same: created, relabelled and deleted on the server with
+`add-apikey`, `rename-apikey`, `list-apikeys` and `delete-apikey`, see
+[Managing API keys](/reference/commands#managing-api-keys). The only thing left
+here is `GET /apis/web/v1/user/apikeys`, which lists them.
 
 ## Images
 

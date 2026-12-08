@@ -261,3 +261,18 @@ func TestRunSetPrimaryAliasNeedsFlags(t *testing.T) {
 		}
 	}
 }
+
+func TestRunRenameApiKeyNeedsFlags(t *testing.T) {
+	for _, args := range [][]string{
+		{"rename-apikey"},
+		{"rename-apikey", "-label", "Navidrome"},
+		{"rename-apikey", "-id", "2"},
+		{"rename-apikey", "-id", "2", "-label", "  "},
+	} {
+		var out bytes.Buffer
+		var ue usageError
+		if err := run(args, &out, "v0.4.0", "1b2c3d4"); !errors.As(err, &ue) {
+			t.Errorf("%v: got %v, want a usage error", args, err)
+		}
+	}
+}

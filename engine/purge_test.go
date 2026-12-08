@@ -1083,3 +1083,59 @@ func TestSetPrimaryAliasData(t *testing.T) {
 	// the alias is not created on the way
 	assert.Equal(t, map[string]bool{"Ozzy Osbourne": false, "オジー・オズボーン": true}, aliases(t, store, 1))
 }
+
+// Relabelling a key: the store scopes the update to a user id, which the command
+// takes from the key itself since there is no session.
+func TestRenameApiKeyData(t *testing.T) {
+	newStore := func(t *testing.T) (*sqlite.Sqlite, int32) {
+		t.Helper()
+		ctx := context.Background()
+		store, err := sqlite.NewInMemory()
+		require.NoError(t, err)
+		user, err := store.SaveUser(ctx, db.SaveUserOpts{Username: "admin", Password: "hunter2hunter2", Role: models.UserRoleAdmin})
+		require.NoError(t, err)
+		_, err = store.SaveApiKey(ctx, db.SaveApiKeyOpts{UserID: user.ID, Key: "secret123", Label: "Navidrome"})
+		require.NoError(t, err)
+		return store, user.ID
+	}
+
+	t.Run("renamed", func(t *testing.T) {
+		ctx := context.Background()
+		store, _ := newStore(t)
+		l := zerolog.Nop()
+
+		require.NoError(t, renameApiKeyData(ctx, &l, store, 1, "  Navidrome Küche  "))
+		keys, err := store.GetAllApiKeys(ctx)
+		require.NoError(t, err)
+		require.Len(t, keys, 1)
+		assert.Equal(t, "Navidrome Küche", keys[0].Label)
+		assert.Equal(t, "secret123", keys[0].Key, "the secret does not change with the label")
+	})
+
+	t.Run("same label", func(t *testing.T) {
+		ctx := context.Background()
+		store, _ := newStore(t)
+		l := zerolog.Nop()
+
+		require.NoError(t, renameApiKeyData(ctx, &l, store, 1, "Navidrome"))
+		keys, err := store.GetAllApiKeys(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, "Navidrome", keys[0].Label)
+	})
+
+	t.Run("unknown id", func(t *testing.T) {
+		ctx := context.Background()
+		store, _ := newStore(t)
+		l := zerolog.Nop()
+
+		require.ErrorContains(t, renameApiKeyData(ctx, &l, store, 999, "x"), "no api key with id 999")
+	})
+
+	t.Run("blank label", func(t *testing.T) {
+		ctx := context.Background()
+		store, _ := newStore(t)
+		l := zerolog.Nop()
+
+		require.ErrorContains(t, renameApiKeyData(ctx, &l, store, 1, "   "), "must not be blank")
+	})
+}

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -95,6 +96,66 @@ func addApiKeyData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Wri
 
 	l.Info().Msgf("Created the api key %q (%d) for user %q", saved.Label, saved.ID, user.Username)
 	return writeApiKeys(w, []models.ApiKey{*saved})
+}
+
+// RenameApiKey changes the label of an API key, which is what the commands and
+// the web interface show instead of the secret.
+func RenameApiKey(getenv func(string) string, w io.Writer, version, commit string, id int32, label string) error {
+	l, ctx, err := initLogger(getenv, version, commit, w)
+	if err != nil {
+		return fmt.Errorf("RenameApiKey: %w", err)
+	}
+
+	store := connectDB(l)
+	defer store.Close(ctx)
+
+	if err := renameApiKeyData(ctx, l, store, id, label); err != nil {
+		return fmt.Errorf("RenameApiKey: %w", err)
+	}
+	return nil
+}
+
+// renameApiKeyData is the part that talks to the database, separated so a test
+// can hand in its own store.
+func renameApiKeyData(ctx context.Context, l *zerolog.Logger, store db.DB, id int32, label string) error {
+	label = strings.TrimSpace(label)
+	if label == "" {
+		return errors.New("the label must not be blank")
+	}
+
+	// The store scopes the update to a user id, and there is no session here, so
+	// take the owner from the key itself. Without that the update would touch no
+	// row and report success.
+	keys, err := store.GetAllApiKeys(ctx)
+	if err != nil {
+		return fmt.Errorf("read the api keys: %w", err)
+	}
+	var key *models.ApiKey
+	for i := range keys {
+		if keys[i].ID == id {
+			key = &keys[i]
+			break
+		}
+	}
+	if key == nil {
+		return fmt.Errorf("no api key with id %d, see list-apikeys", id)
+	}
+
+	if key.Label == label {
+		l.Info().Msgf("The api key %d is already called %q", id, label)
+		return nil
+	}
+
+	if err := store.UpdateApiKeyLabel(ctx, db.UpdateApiKeyLabelOpts{
+		UserID: key.UserID,
+		ID:     id,
+		Label:  label,
+	}); err != nil {
+		return fmt.Errorf("rename the api key %d: %w", id, err)
+	}
+
+	l.Info().Msgf("Renamed the api key %d from %q to %q", id, key.Label, label)
+	return nil
 }
 
 // DeleteApiKey deletes one API key by its id.

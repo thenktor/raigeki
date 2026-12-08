@@ -444,12 +444,15 @@ func TestDeleteApiKeyIsNotInTheAPI(t *testing.T) {
 	truncateTestData(t)
 	t.Run("Submit Listens", doSubmitListens)
 
-	resp, err := makeAuthRequest(t, session, "DELETE", "/apis/web/v1/user/apikeys/1", nil)
-	require.NoError(t, err)
-	// the path still serves a GET, so only the method is gone
-	assert.Equal(t, 405, resp.StatusCode, "the route is gone")
+	// deleting and relabelling a key are commands on the server; no method is
+	// left on this path, so it is not found at all
+	for _, method := range []string{"DELETE", "PATCH"} {
+		resp, err := makeAuthRequest(t, session, method, "/apis/web/v1/user/apikeys/1", strings.NewReader(`{"label":"x"}`))
+		require.NoError(t, err)
+		assert.Equal(t, 404, resp.StatusCode, method+" is gone")
+	}
 
-	resp, err = makeAuthRequest(t, session, "GET", "/apis/web/v1/user/apikeys", nil)
+	resp, err := makeAuthRequest(t, session, "GET", "/apis/web/v1/user/apikeys", nil)
 	require.NoError(t, err)
 	assert.Equal(t, 200, resp.StatusCode, "the keys are still listed")
 
@@ -814,11 +817,13 @@ func TestAuth(t *testing.T) {
 	expected.UserName = "test"
 	assert.True(t, assert.ObjectsAreEqual(expected, actual))
 
-	// changes api key label
+	// changes api key label — a command on the server now
 	login(t) // i dont care about using the new session anymore
-	resp, err = makeAuthRequest(t, s, "PATCH", "/apis/web/v1/user/apikeys/2", strings.NewReader(`{"label":"well tested"}`))
+	require.NoError(t, engine.RenameApiKey(noEnv, io.Discard, "vTest", "testsha", 2, "well tested"))
+	// the path had only that method, so nothing answers it now
+	resp, err = makeAuthRequest(t, s, "PATCH", "/apis/web/v1/user/apikeys/2", strings.NewReader(`{"label":"x"}`))
 	require.NoError(t, err)
-	assert.Equal(t, 204, resp.StatusCode)
+	assert.Equal(t, 404, resp.StatusCode)
 	resp, err = makeAuthRequest(t, s, "GET", "/apis/web/v1/user/apikeys", nil)
 	require.NoError(t, err)
 	var keys []models.ApiKey
