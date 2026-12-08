@@ -118,6 +118,7 @@ lists them:
 
 commands:
   version               print the version and the commit it was built from
+  check                 report rows the cleanup missed and check the listen counters
 
   reset-password        generate a new admin password and invalidate the sessions
   rename-user           rename the admin user

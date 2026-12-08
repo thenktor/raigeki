@@ -334,6 +334,14 @@ func commands(version, commit string, out io.Writer) []command {
 			},
 		},
 		{
+			section: "info",
+			name:    "check",
+			usage:   "report rows the cleanup missed and check the listen counters",
+			run: func(flags) error {
+				return engine.Check(readEnvOrFile, out, version, commit)
+			},
+		},
+		{
 			section: "account",
 			name:    "reset-password",
 			usage:   "generate a new admin password and invalidate the sessions",

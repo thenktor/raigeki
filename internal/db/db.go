@@ -3,6 +3,7 @@ package db
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -132,6 +133,33 @@ type ExportStore interface {
 	GetExportPage(ctx context.Context, opts GetExportPageOpts) ([]*ExportItem, error)
 }
 
+// OrphanStore reports the rows the cleanup after a merge or a delete is meant to
+// remove. Nothing prunes them on its own, so they accumulate silently.
+type OrphanStore interface {
+	// OrphanCounts returns tracks without any artist, releases without any
+	// artist link, artists without any track and tracks without a listen.
+	OrphanCounts(ctx context.Context) (Orphans, error)
+}
+
+// Orphans is what a check counts. The names are the ones the report prints.
+type Orphans struct {
+	TracksWithoutArtists   int64
+	ReleasesWithoutArtists int64
+	ArtistsWithoutTracks   int64
+	TracksWithoutListens   int64
+}
+
+// String returns the number of rows that are actually broken: a track without a
+// listen is allowed, it is only waiting for one.
+func (o Orphans) String() string {
+	return fmt.Sprintf("%d", o.Broken())
+}
+
+// Broken is every count except the tracks that have no listen yet.
+func (o Orphans) Broken() int64 {
+	return o.TracksWithoutArtists + o.ReleasesWithoutArtists + o.ArtistsWithoutTracks
+}
+
 type DB interface {
 	ArtistStore
 	AlbumStore
@@ -140,6 +168,7 @@ type DB interface {
 	UserStore
 	ImageStore
 	ExportStore
+	OrphanStore
 	Ping(ctx context.Context) error
 	Close(ctx context.Context)
 	PurgeAllData(ctx context.Context) error

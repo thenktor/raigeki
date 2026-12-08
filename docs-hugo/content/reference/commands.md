@@ -15,6 +15,7 @@ to the server and its database. `raigeki help` prints the list:
 
 commands:
   version               print the version and the commit it was built from
+  check                 report rows the cleanup missed and check the listen counters
 
   reset-password        generate a new admin password and invalidate the sessions
   rename-user           rename the admin user
@@ -83,6 +84,33 @@ The commit is appended only when it tells you something the version does not
 already say, so a release built from the tag prints just `Raigeki v0.4.0`. The
 same line is the first entry in the log at every start, which makes it easy to
 compare what a running instance uses with the file in `/usr/local/bin`.
+
+## Checking the library
+
+Merging and deleting clean up after themselves, but only the rows they know about.
+`check` reports what is left over, and whether the per-track listen counters still
+agree with the listens table:
+
+```sh
+sudo -u raigeki raigeki check
+ORPHANS
+tracks without an artist    0
+releases without an artist  0
+artists without a track     0
+tracks without a listen     0
+
+LISTEN COUNTERS
+sum of tracks.listen_count  18888
+listens in the table        18888
+
+Nothing to report.
+```
+
+The command changes nothing and exits `0` when everything is in order, `1` when a
+row is orphaned or the counters disagree. A track without a listen is not an
+error: it is waiting for one, or a merge has yet to pick it up. The other three
+counts should stay at `0` — an artist without a track or a release without an
+artist is a leftover, and nothing removes it on its own.
 
 ## Resetting the password
 

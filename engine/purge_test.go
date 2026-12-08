@@ -1392,3 +1392,62 @@ func TestAddTrackArtistData(t *testing.T) {
 		require.ErrorContains(t, addTrackArtistData(ctx, &l, store, 99, []int32{2}), "no track with id 99")
 	})
 }
+
+// The check command reports what nothing prunes on its own, and says nothing when
+// the library is in order.
+func TestCheckData(t *testing.T) {
+	newStore := func(t *testing.T) *sqlite.Sqlite {
+		t.Helper()
+		ctx := context.Background()
+		store, err := sqlite.NewInMemory()
+		require.NoError(t, err)
+		_, err = store.SaveUser(ctx, db.SaveUserOpts{Username: "admin", Password: "hunter2hunter2", Role: models.UserRoleAdmin})
+		require.NoError(t, err)
+		artist, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Sayuri"})
+		require.NoError(t, err)
+		album, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "Sanketsu Girl", ArtistIDs: []int32{artist.ID}})
+		require.NoError(t, err)
+		_, err = store.SaveTrack(ctx, db.SaveTrackOpts{Title: "Tower of Flower", AlbumID: album.ID, ArtistIDs: []int32{artist.ID}})
+		require.NoError(t, err)
+		return store
+	}
+
+	t.Run("clean", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+
+		var out bytes.Buffer
+		require.NoError(t, checkData(ctx, &l, store, &out))
+		assert.Contains(t, out.String(), "Nothing to report.")
+	})
+
+	t.Run("orphans", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+
+		// an artist that never got a track: what delete-artist leaves behind
+		_, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Endhammer"})
+		require.NoError(t, err)
+
+		var out bytes.Buffer
+		err = checkData(ctx, &l, store, &out)
+		require.ErrorContains(t, err, "1 orphaned rows")
+		assert.Contains(t, out.String(), "artists without a track")
+		assert.Contains(t, out.String(), "nothing removes them on its own")
+	})
+
+	t.Run("counters off", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+
+		require.NoError(t, store.Exec(`UPDATE tracks SET listen_count = 5 WHERE id = 1`))
+
+		var out bytes.Buffer
+		err := checkData(ctx, &l, store, &out)
+		require.ErrorContains(t, err, "5 listens counted against 0 stored")
+		assert.Contains(t, out.String(), "off by 5")
+	})
+}
