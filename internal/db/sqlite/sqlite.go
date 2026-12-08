@@ -279,31 +279,123 @@ func parseNullableUUID(s sql.NullString) *uuid.UUID {
 	return &u
 }
 
-// cleanOrphanedEntries removes tracks with no listens, cleans artist_release
-// associations where the artist has no tracks in the release, and removes
-// artists with no tracks. Mirrors PG CleanOrphanedEntries + the orphan trigger.
-func cleanOrphanedEntries(ctx context.Context, tx *sql.Tx) error {
-	// delete tracks with no listens (e.g. the "from" track after a merge); the
-	// counter says so without looking at the listens table
-	if _, err := tx.ExecContext(ctx, `DELETE FROM tracks WHERE listen_count = 0`); err != nil {
-		return err
+// cleanArtist deletes an artist that has no track left. Removing an artist from a
+// track can leave it without any, and nothing else would notice.
+func cleanArtist(ctx context.Context, tx *sql.Tx, artistID int32) error {
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM artists
+		WHERE id = ?
+		  AND NOT EXISTS (SELECT 1 FROM artist_tracks WHERE artist_id = ?)`,
+		artistID, artistID); err != nil {
+		return fmt.Errorf("cleanArtist: %w", err)
 	}
-	// delete artist_releases where the artist has no tracks in that release;
-	// the trigger trg_delete_orphan_releases then removes fully-empty releases
+	return nil
+}
+
+// cleanTrack deletes a track that has neither an artist nor a listen left. A track
+// that still has listens is kept: it is a leftover with a name and a history, and
+// deleting it would throw listening data away that nobody asked to remove.
+func cleanTrack(ctx context.Context, tx *sql.Tx, trackID int32) error {
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM tracks
+		WHERE id = ?
+		  AND listen_count = 0
+		  AND NOT EXISTS (SELECT 1 FROM artist_tracks WHERE track_id = ?)`,
+		trackID, trackID); err != nil {
+		return fmt.Errorf("cleanTrack: %w", err)
+	}
+	return nil
+}
+
+// cleanRelease tidies up after a release lost tracks or artist links:
+//
+//   - artist links of that release whose artist has no track in it any more,
+//   - the release itself when no track is left, and with it the artists that no
+//     longer have a track anywhere,
+//   - tracks of that release that have neither an artist nor a listen left.
+//
+// Scoped to the one release on purpose: a merge or a delete must not decide about
+// rows of an unrelated artist, which is what the previous library-wide sweep did
+// — and what made it collide with a running import.
+func cleanRelease(ctx context.Context, tx *sql.Tx, releaseID int32) error {
+	// The artists to look at after the release is gone, collected while their
+	// links still exist.
+	rows, err := tx.QueryContext(ctx,
+		`SELECT artist_id FROM artist_releases WHERE release_id = ?`, releaseID)
+	if err != nil {
+		return fmt.Errorf("cleanRelease: read artists: %w", err)
+	}
+	var artistIDs []int32
+	for rows.Next() {
+		var id int32
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return fmt.Errorf("cleanRelease: scan artist: %w", err)
+		}
+		artistIDs = append(artistIDs, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("cleanRelease: read artists: %w", err)
+	}
+
+	// An artist that is still on the release but on none of its tracks does not
+	// belong there any more; the trigger removes the release when that was its
+	// last link.
 	if _, err := tx.ExecContext(ctx, `
 		DELETE FROM artist_releases
-		WHERE NOT EXISTS (
+		WHERE release_id = ?
+		  AND NOT EXISTS (
 			SELECT 1 FROM artist_tracks at2
 			JOIN tracks t ON at2.track_id = t.id
 			WHERE at2.artist_id = artist_releases.artist_id
-			  AND t.release_id = artist_releases.release_id
-		)`); err != nil {
-		return err
+			  AND t.release_id = ?)`,
+		releaseID, releaseID); err != nil {
+		return fmt.Errorf("cleanRelease: stale artist links: %w", err)
 	}
-	// delete artists with no remaining track associations
-	if _, err := tx.ExecContext(ctx,
-		`DELETE FROM artists WHERE id NOT IN (SELECT DISTINCT artist_id FROM artist_tracks)`); err != nil {
-		return err
+
+	// The release itself, when the merge moved its last track away. Its aliases
+	// and links go with it through the cascades.
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM releases
+		WHERE id = ?
+		  AND NOT EXISTS (SELECT 1 FROM tracks WHERE release_id = ?)`,
+		releaseID, releaseID); err != nil {
+		return fmt.Errorf("cleanRelease: delete release: %w", err)
+	}
+
+	for _, artistID := range artistIDs {
+		if err := cleanArtist(ctx, tx, artistID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// cleanReleaseTracks removes the tracks of a release that have neither an artist
+// nor a listen left, the tracks a delete or a merge can leave behind.
+func cleanReleaseTracks(ctx context.Context, tx *sql.Tx, releaseID int32) error {
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM tracks WHERE release_id = ?`, releaseID)
+	if err != nil {
+		return fmt.Errorf("cleanReleaseTracks: %w", err)
+	}
+	var trackIDs []int32
+	for rows.Next() {
+		var id int32
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return fmt.Errorf("cleanReleaseTracks: scan: %w", err)
+		}
+		trackIDs = append(trackIDs, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("cleanReleaseTracks: %w", err)
+	}
+	for _, trackID := range trackIDs {
+		if err := cleanTrack(ctx, tx, trackID); err != nil {
+			return err
+		}
 	}
 	return nil
 }

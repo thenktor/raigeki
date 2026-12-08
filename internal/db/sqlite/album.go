@@ -326,8 +326,41 @@ func (s *Sqlite) UpdateAlbum(ctx context.Context, opts db.UpdateAlbumOpts) error
 }
 
 func (s *Sqlite) DeleteAlbum(ctx context.Context, id int32) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM releases WHERE id = ?`, id)
-	return err
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("DeleteAlbum: BeginTx: %w", err)
+	}
+	defer tx.Rollback()
+
+	rows, err := tx.QueryContext(ctx,
+		`SELECT artist_id FROM artist_releases WHERE release_id = ?`, id)
+	if err != nil {
+		return fmt.Errorf("DeleteAlbum: read artists: %w", err)
+	}
+	var artistIDs []int32
+	for rows.Next() {
+		var artistID int32
+		if err := rows.Scan(&artistID); err != nil {
+			rows.Close()
+			return fmt.Errorf("DeleteAlbum: scan artist: %w", err)
+		}
+		artistIDs = append(artistIDs, artistID)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("DeleteAlbum: read artists: %w", err)
+	}
+
+	// Tracks and their listens go with the album through the cascade.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM releases WHERE id = ?`, id); err != nil {
+		return fmt.Errorf("DeleteAlbum: delete: %w", err)
+	}
+	for _, artistID := range artistIDs {
+		if err := cleanArtist(ctx, tx, artistID); err != nil {
+			return fmt.Errorf("DeleteAlbum: %w", err)
+		}
+	}
+	return tx.Commit()
 }
 
 func (s *Sqlite) DeleteAlbumAlias(ctx context.Context, id int32, alias string) error {
@@ -614,8 +647,12 @@ func (s *Sqlite) MergeAlbums(ctx context.Context, fromId, toId int32, replaceIma
 		}
 	}
 
-	if err := cleanOrphanedEntries(ctx, tx); err != nil {
-		return fmt.Errorf("MergeAlbums: clean: %w", err)
+	// The merged-in album has no track left after the move above.
+	if err := cleanReleaseTracks(ctx, tx, fromId); err != nil {
+		return fmt.Errorf("MergeAlbums: %w", err)
+	}
+	if err := cleanRelease(ctx, tx, fromId); err != nil {
+		return fmt.Errorf("MergeAlbums: %w", err)
 	}
 	return tx.Commit()
 }

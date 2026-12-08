@@ -88,11 +88,12 @@ type submitListenStore interface {
 //
 // The whole association is retried once when the write hits a foreign key: a
 // command on the server (a merge, a delete) can remove an album or a track
-// between the moment this function resolved it and the moment it writes, because
-// cleanOrphanedEntries sweeps the whole library and not only what the merge
-// touched. The second attempt resolves everything again — the album and track may
-// be gone, the artists are not affected — so the listen lands where it belongs
-// instead of being lost with an error in the log.
+// between the moment this function resolved it and the moment it writes. The
+// cleanup those commands run is scoped to their own items, but a track the import
+// has just created and not yet written a listen for is exactly an item a merge
+// may remove. The second attempt resolves everything again — the album and track
+// may be gone, the artists are not affected — so the listen lands where it
+// belongs instead of being lost with an error in the log.
 func SubmitListen(ctx context.Context, store submitListenStore, opts SubmitListenOpts) error {
 	err := submitListenOnce(ctx, store, opts)
 	if err == nil || !isForeignKeyFailure(err) {

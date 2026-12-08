@@ -105,6 +105,19 @@ func getApiKey(t *testing.T, session string) {
 	})
 }
 
+// assertNoOrphans fails when a merge or a delete left a row behind that has no
+// place in the library: a track without an artist or a listen, a release without
+// an artist, an artist without a track.
+func assertNoOrphans(t *testing.T, why string) {
+	t.Helper()
+	orphans, err := store.OrphanCounts(context.Background())
+	require.NoError(t, err)
+	assert.Zero(t, orphans.TracksWithoutArtists, "%s: tracks without an artist", why)
+	assert.Zero(t, orphans.ReleasesWithoutArtists, "%s: releases without an artist", why)
+	assert.Zero(t, orphans.ArtistsWithoutTracks, "%s: artists without a track", why)
+	assert.Zero(t, orphans.TracksWithoutListens, "%s: tracks without a listen", why)
+}
+
 // truncateTestData removes all music data from the server's database, leaving
 // users, sessions, and api_keys intact. Deleting artists cascades to
 // artist_aliases, artist_tracks, and artist_releases; the orphan trigger then
@@ -367,6 +380,7 @@ func TestMerge(t *testing.T) {
 	t.Run("Submit Listens", doSubmitListens)
 
 	require.NoError(t, engine.MergeTrack(noEnv, io.Discard, strings.NewReader("MERGE\n"), "vTest", "testsha", 2, 1, false))
+	assertNoOrphans(t, "merge-track")
 	resp, err := http.DefaultClient.Get(host() + "/apis/web/v1/track/2")
 	require.NoError(t, err)
 	var track models.Track
@@ -377,6 +391,7 @@ func TestMerge(t *testing.T) {
 	t.Run("Submit Listens", doSubmitListens)
 
 	require.NoError(t, engine.MergeArtist(noEnv, io.Discard, strings.NewReader("MERGE\n"), "vTest", "testsha", 2, 1, false, false))
+	assertNoOrphans(t, "merge-artist")
 	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/artist/2")
 	require.NoError(t, err)
 	var artist models.Artist
@@ -387,6 +402,7 @@ func TestMerge(t *testing.T) {
 	t.Run("Submit Listens", doSubmitListens)
 
 	require.NoError(t, engine.MergeAlbum(noEnv, io.Discard, strings.NewReader("MERGE\n"), "vTest", "testsha", 2, 1, false, false))
+	assertNoOrphans(t, "merge-album")
 	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/album/2")
 	require.NoError(t, err)
 	var album models.Album
@@ -401,6 +417,7 @@ func TestMerge_ConflictingListens(t *testing.T) {
 	t.Run("Submit Listens For Merge Conflict", doSubmitListensForMergeConflict)
 
 	require.NoError(t, engine.MergeArtist(noEnv, io.Discard, strings.NewReader("MERGE\n"), "vTest", "testsha", 1, 2, false, false))
+	assertNoOrphans(t, "merge-artist with conflicts")
 
 	resp, err := http.DefaultClient.Get(host() + "/apis/web/v1/artist/1")
 	require.NoError(t, err)
@@ -1131,6 +1148,7 @@ func TestUpdateArtists_Track(t *testing.T) {
 
 	// happy path: remove artist 2 from track 1 — a command on the server now
 	require.NoError(t, engine.RemoveTrackArtist(noEnv, io.Discard, strings.NewReader("DELETE\n"), "vTest", "testsha", 1, 2, false))
+	assertNoOrphans(t, "remove-track-artist")
 
 	exists, err = store.RowExists(`
 		SELECT EXISTS (

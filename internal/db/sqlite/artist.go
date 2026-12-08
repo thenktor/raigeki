@@ -235,8 +235,74 @@ func (s *Sqlite) UpdateArtist(ctx context.Context, opts db.UpdateArtistOpts) err
 }
 
 func (s *Sqlite) DeleteArtist(ctx context.Context, id int32) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM artists WHERE id = ?`, id)
-	return err
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("DeleteArtist: BeginTx: %w", err)
+	}
+	defer tx.Rollback()
+
+	// The tracks and releases this artist was part of, collected before the
+	// cascades remove the links.
+	trackIDs, err := artistTrackIDs(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	releaseIDs, err := artistReleaseIDs(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+
+	if _, err := tx.ExecContext(ctx, `DELETE FROM artists WHERE id = ?`, id); err != nil {
+		return fmt.Errorf("DeleteArtist: delete: %w", err)
+	}
+
+	// An album where the artist was the last one is gone already; clean up the
+	// ones that stayed, and the tracks that lost their only artist.
+	for _, releaseID := range releaseIDs {
+		if err := cleanReleaseTracks(ctx, tx, releaseID); err != nil {
+			return fmt.Errorf("DeleteArtist: %w", err)
+		}
+		if err := cleanRelease(ctx, tx, releaseID); err != nil {
+			return fmt.Errorf("DeleteArtist: %w", err)
+		}
+	}
+	for _, trackID := range trackIDs {
+		if err := cleanTrack(ctx, tx, trackID); err != nil {
+			return fmt.Errorf("DeleteArtist: %w", err)
+		}
+	}
+	return tx.Commit()
+}
+
+// artistTrackIDs lists the tracks of an artist, artistReleaseIDs the albums it is
+// linked to.
+func artistTrackIDs(ctx context.Context, tx *sql.Tx, artistID int32) ([]int32, error) {
+	return idsOf(ctx, tx, `SELECT track_id FROM artist_tracks WHERE artist_id = ?`, artistID, "artistTrackIDs")
+}
+
+func artistReleaseIDs(ctx context.Context, tx *sql.Tx, artistID int32) ([]int32, error) {
+	return idsOf(ctx, tx, `SELECT release_id FROM artist_releases WHERE artist_id = ?`, artistID, "artistReleaseIDs")
+}
+
+// idsOf runs a one-column id query and collects the result.
+func idsOf(ctx context.Context, tx *sql.Tx, stmt string, arg int32, name string) ([]int32, error) {
+	rows, err := tx.QueryContext(ctx, stmt, arg)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	defer rows.Close()
+	var ids []int32
+	for rows.Next() {
+		var id int32
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("%s: scan: %w", name, err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	return ids, nil
 }
 
 func (s *Sqlite) DeleteArtistAlias(ctx context.Context, id int32, alias string) error {
@@ -615,8 +681,8 @@ func (s *Sqlite) MergeArtists(ctx context.Context, fromId, toId int32, replaceIm
 	if _, err := tx.ExecContext(ctx, `DELETE FROM artists WHERE id = ?`, fromId); err != nil {
 		return fmt.Errorf("MergeArtists: delete from: %w", err)
 	}
-	if err := cleanOrphanedEntries(ctx, tx); err != nil {
-		return fmt.Errorf("MergeArtists: clean: %w", err)
-	}
+	// Nothing to clean up: the links of the merged-in artist were moved to the
+	// target, or dropped where the target already had one, so no track lost its
+	// last artist and no release its last link.
 	return tx.Commit()
 }

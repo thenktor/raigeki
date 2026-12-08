@@ -119,5 +119,13 @@ func deleteData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer
 		return fmt.Errorf("delete %s %d: %w", set.noun, id, err)
 	}
 	l.Info().Msgf("Deleted the %s %q (%d) and everything that hung on it", set.noun, label, id)
+
+	// A track that keeps listens but lost its only artist is left alone: deleting
+	// it would throw listening data away that nobody asked to remove. Say that it
+	// is there instead of claiming everything is gone.
+	if orphans, err := store.OrphanCounts(ctx); err == nil && orphans.Broken() > 0 {
+		l.Warn().Msgf("%d rows in the library have no artist any more; %q shows them",
+			orphans.Broken(), "raigeki check")
+	}
 	return nil
 }

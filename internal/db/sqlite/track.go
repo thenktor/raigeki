@@ -287,6 +287,11 @@ func (s *Sqlite) UpdateTrack(ctx context.Context, opts db.UpdateTrackOpts) error
 	}
 
 	if len(opts.RemoveArtists) > 0 {
+		var releaseID int32
+		if err := tx.QueryRowContext(ctx,
+			`SELECT release_id FROM tracks WHERE id = ?`, opts.ID).Scan(&releaseID); err != nil {
+			return fmt.Errorf("UpdateTrack: read the release of the track: %w", err)
+		}
 		for _, aid := range opts.RemoveArtists {
 			if _, err = tx.ExecContext(ctx, `DELETE FROM artist_tracks
 					WHERE artist_id = ?
@@ -296,9 +301,14 @@ func (s *Sqlite) UpdateTrack(ctx context.Context, opts db.UpdateTrackOpts) error
 			); err != nil {
 				return fmt.Errorf("UpdateTrack: RemoveArtists: %w", err)
 			}
+			// The artist may have no track left at all, and the release may no
+			// longer mention them.
+			if err := cleanArtist(ctx, tx, aid); err != nil {
+				return fmt.Errorf("UpdateTrack: %w", err)
+			}
 		}
-		if err = cleanOrphanedEntries(ctx, tx); err != nil {
-			return fmt.Errorf("UpdateTrack: CleanOrphanedEntries: %w", err)
+		if err := cleanRelease(ctx, tx, releaseID); err != nil {
+			return fmt.Errorf("UpdateTrack: %w", err)
 		}
 	}
 	return tx.Commit()
@@ -311,13 +321,57 @@ func (s *Sqlite) DeleteTrack(ctx context.Context, id int32) error {
 	}
 	defer tx.Rollback()
 
+	var releaseID int32
+	if err := tx.QueryRowContext(ctx,
+		`SELECT release_id FROM tracks WHERE id = ?`, id).Scan(&releaseID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("DeleteTrack: %w", db.ErrNotFound)
+		}
+		return fmt.Errorf("DeleteTrack: read the release: %w", err)
+	}
+	artistIDs, err := artistIDsOfTrack(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+
 	if _, err := tx.ExecContext(ctx, `DELETE FROM tracks WHERE id = ?`, id); err != nil {
 		return fmt.Errorf("DeleteTrack: delete: %w", err)
 	}
-	if err := cleanOrphanedEntries(ctx, tx); err != nil {
-		return fmt.Errorf("DeleteTrack: clean: %w", err)
+
+	// The artists that were only on this track lose their last one, and the
+	// release may be empty now.
+	for _, artistID := range artistIDs {
+		if err := cleanArtist(ctx, tx, artistID); err != nil {
+			return fmt.Errorf("DeleteTrack: %w", err)
+		}
+	}
+	if err := cleanRelease(ctx, tx, releaseID); err != nil {
+		return fmt.Errorf("DeleteTrack: %w", err)
 	}
 	return tx.Commit()
+}
+
+// artistIDsOfTrack lists the artists of a track before it is deleted or merged
+// away, so they can be cleaned up afterwards.
+func artistIDsOfTrack(ctx context.Context, tx *sql.Tx, trackID int32) ([]int32, error) {
+	rows, err := tx.QueryContext(ctx,
+		`SELECT artist_id FROM artist_tracks WHERE track_id = ?`, trackID)
+	if err != nil {
+		return nil, fmt.Errorf("artistIDsOfTrack: %w", err)
+	}
+	defer rows.Close()
+	var ids []int32
+	for rows.Next() {
+		var id int32
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("artistIDsOfTrack: scan: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("artistIDsOfTrack: %w", err)
+	}
+	return ids, nil
 }
 
 func (s *Sqlite) DeleteTrackAlias(ctx context.Context, id int32, alias string) error {
@@ -594,8 +648,25 @@ func (s *Sqlite) MergeTracks(ctx context.Context, fromId, toId int32) error {
 		}
 	}
 
-	if err := cleanOrphanedEntries(ctx, tx); err != nil {
-		return fmt.Errorf("MergeTracks: clean: %w", err)
+	// The listen count took care of the from-track before; say it now, so the
+	// merge does not depend on a sweep that no longer runs.
+	fromArtists, err := artistIDsOfTrack(ctx, tx, fromId)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM tracks WHERE id = ?`, fromId); err != nil {
+		return fmt.Errorf("MergeTracks: delete the merged-in track: %w", err)
+	}
+	for _, artistID := range fromArtists {
+		if err := cleanArtist(ctx, tx, artistID); err != nil {
+			return fmt.Errorf("MergeTracks: %w", err)
+		}
+	}
+	if err := cleanReleaseTracks(ctx, tx, fromRelease); err != nil {
+		return fmt.Errorf("MergeTracks: %w", err)
+	}
+	if err := cleanRelease(ctx, tx, fromRelease); err != nil {
+		return fmt.Errorf("MergeTracks: %w", err)
 	}
 	return tx.Commit()
 }

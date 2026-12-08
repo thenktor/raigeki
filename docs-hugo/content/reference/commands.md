@@ -169,6 +169,10 @@ command itself — the database does it:
 - Deleting a **track** removes its listens; if it was the last track of the
   album, the album goes as well.
 
+A track that keeps its listens but loses its only artist stays: deleting it would
+throw listening data away. The command says so afterwards, and
+[`raigeki check`](#checking-the-library) lists it.
+
 {{< danger >}}
 There is no undo.
 {{< /danger >}}
@@ -196,15 +200,17 @@ The aliases of the merged-in item are **not** moved — they are deleted with it
 If the other spellings should stay, add them to the target first. Merging an item
 into itself is refused, because that deletes it.
 
-A merge also cleans up after itself across the whole database: tracks without
-listens and artists without tracks disappear, and albums that lost their last
-artist go with them. That is why a merge can remove items that have nothing to do
-with the two IDs you passed.
+A merge then cleans up what it itself emptied: the merged-in track or album
+disappears, an artist that is no longer on any track of the album loses its link,
+and artists that have no track left are removed. Only the items of the two IDs you
+passed are touched — rows of unrelated artists stay where they are, which matters
+while an import is running.
 
-An import that is running at the same time can hit exactly that: it resolved an
-album and a track, the merge swept them away, and the write fails on the foreign
-key. Raigeki resolves both again and retries once, so the listen is stored with
-its own artists instead of being dropped with an error in the log.
+An import that is running at the same time still has a way to collide: it creates
+an album and a track before it writes the listen, and a delete that runs in that
+moment may take the half-written row away. The write then fails on the foreign key
+and Raigeki resolves album and track again and retries once, so the listen is
+stored with its own artists instead of being dropped with an error in the log.
 
 {{< danger >}}
 There is no undo. Check both IDs before you run it.
