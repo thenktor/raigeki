@@ -538,6 +538,14 @@ func (s *Sqlite) SetPrimaryTrackArtist(ctx context.Context, id int32, artistId i
 }
 
 func (s *Sqlite) CountArtists(ctx context.Context, timeframe db.Timeframe) (int64, error) {
+	if isAllTime(timeframe) {
+		var count int64
+		err := s.db.QueryRowContext(ctx, `
+			SELECT COUNT(DISTINCT at2.artist_id)
+			FROM artist_tracks at2 JOIN tracks t ON t.id = at2.track_id
+			WHERE t.listen_count > 0`).Scan(&count)
+		return count, err
+	}
 	t1, t2 := db.TimeframeToTimeRange(timeframe)
 	var count int64
 	err := s.db.QueryRowContext(ctx, `

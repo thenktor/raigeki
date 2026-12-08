@@ -621,6 +621,12 @@ func (s *Sqlite) MergeAlbums(ctx context.Context, fromId, toId int32, replaceIma
 }
 
 func (s *Sqlite) CountAlbums(ctx context.Context, timeframe db.Timeframe) (int64, error) {
+	if isAllTime(timeframe) {
+		var count int64
+		err := s.db.QueryRowContext(ctx,
+			`SELECT COUNT(DISTINCT release_id) FROM tracks WHERE listen_count > 0`).Scan(&count)
+		return count, err
+	}
 	t1, t2 := db.TimeframeToTimeRange(timeframe)
 	var count int64
 	err := s.db.QueryRowContext(ctx, `

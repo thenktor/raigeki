@@ -601,6 +601,12 @@ func (s *Sqlite) MergeTracks(ctx context.Context, fromId, toId int32) error {
 }
 
 func (s *Sqlite) CountTracks(ctx context.Context, timeframe db.Timeframe) (int64, error) {
+	if isAllTime(timeframe) {
+		var count int64
+		err := s.db.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM tracks WHERE listen_count > 0`).Scan(&count)
+		return count, err
+	}
 	t1, t2 := db.TimeframeToTimeRange(timeframe)
 	var count int64
 	err := s.db.QueryRowContext(ctx,

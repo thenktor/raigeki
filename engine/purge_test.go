@@ -11,6 +11,7 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/thenktor/raigeki/internal/catalog"
 	"github.com/thenktor/raigeki/internal/db"
 	"github.com/thenktor/raigeki/internal/db/sqlite"
 	"github.com/thenktor/raigeki/internal/models"
@@ -749,5 +750,113 @@ func TestSetMbidData(t *testing.T) {
 		track, err := store.GetTrack(ctx, db.GetTrackOpts{ID: 1})
 		require.NoError(t, err)
 		assert.Nil(t, track.MbzID)
+	})
+}
+
+// The counter on tracks follows every write path: insert, delete and the update
+// a merge does. Seconds are derived from the current durations, so a duration
+// that arrives later corrects the sum by itself.
+func TestListenCount(t *testing.T) {
+	newStore := func(t *testing.T) *sqlite.Sqlite {
+		t.Helper()
+		store, err := sqlite.NewInMemory()
+		require.NoError(t, err)
+		seedListens(t, store)
+		return store
+	}
+	allTime := db.Timeframe{Period: db.PeriodAllTime}
+	countOf := func(t *testing.T, store db.DB) (counted, total int64) {
+		t.Helper()
+		counted, total, err := store.ListenCountTotals(context.Background())
+		require.NoError(t, err)
+		return counted, total
+	}
+
+	t.Run("seed", func(t *testing.T) {
+		store := newStore(t)
+		counted, total := countOf(t, store)
+		assert.EqualValues(t, 2, total)
+		assert.Equal(t, total, counted, "the trigger kept the counter right")
+	})
+
+	t.Run("counts match the listens query", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+
+		listens, err := store.CountListens(ctx, allTime)
+		require.NoError(t, err)
+		tracks, err := store.CountTracks(ctx, allTime)
+		require.NoError(t, err)
+		albums, err := store.CountAlbums(ctx, allTime)
+		require.NoError(t, err)
+		artists, err := store.CountArtists(ctx, allTime)
+		require.NoError(t, err)
+		seconds, err := store.CountTimeListened(ctx, allTime)
+		require.NoError(t, err)
+
+		assert.EqualValues(t, 2, listens)
+		assert.EqualValues(t, 1, tracks)
+		assert.EqualValues(t, 1, albums)
+		assert.EqualValues(t, 1, artists)
+		assert.EqualValues(t, 0, seconds, "the seeded tracks carry no duration")
+	})
+
+	t.Run("delete", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		res, err := store.GetListensPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: 1, Timeframe: db.Timeframe{FromUnix: 1, ToUnix: time.Now().Unix()}})
+		require.NoError(t, err)
+		require.NoError(t, store.DeleteListen(ctx, 1, res.Items[0].Time))
+		counted, total := countOf(t, store)
+		assert.EqualValues(t, 1, total)
+		assert.Equal(t, total, counted)
+	})
+
+	t.Run("merge moves the listens", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		// a second track on the same album, so the merge has somewhere to go
+		other, err := store.SaveTrack(ctx, db.SaveTrackOpts{Title: "Other", AlbumID: 1, ArtistIDs: []int32{1}})
+		require.NoError(t, err)
+		require.NoError(t, store.SaveListen(ctx, db.SaveListenOpts{TrackID: other.ID, UserID: 1, Time: time.Now().Add(-3 * time.Hour)}))
+
+		require.NoError(t, store.MergeTracks(ctx, 1, other.ID))
+		counted, total := countOf(t, store)
+		assert.EqualValues(t, 3, total, "the listens moved, none got lost")
+		assert.Equal(t, total, counted, "the UPDATE trigger followed")
+	})
+
+	t.Run("duration arrives later", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		// a track without a duration, with listens on it
+		bare, err := store.SaveTrack(ctx, db.SaveTrackOpts{Title: "No Duration", AlbumID: 1, ArtistIDs: []int32{1}})
+		require.NoError(t, err)
+		require.NoError(t, store.SaveListen(ctx, db.SaveListenOpts{TrackID: bare.ID, UserID: 1, Time: time.Now().Add(-4 * time.Hour)}))
+
+		before, err := store.CountTimeListened(ctx, allTime)
+		require.NoError(t, err)
+		assert.EqualValues(t, 0, before, "the new listen adds nothing yet")
+
+		require.NoError(t, store.UpdateTrack(ctx, db.UpdateTrackOpts{ID: bare.ID, Duration: 245}))
+		after, err := store.CountTimeListened(ctx, allTime)
+		require.NoError(t, err)
+		assert.EqualValues(t, 245, after, "the sum picks the duration up without any rewrite")
+	})
+
+	t.Run("validator repairs drift", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+
+		// simulate a bug: a listen that got past the trigger
+		require.NoError(t, store.Exec(`DROP TRIGGER trg_listens_insert`))
+		require.NoError(t, store.Exec(`INSERT INTO listens (track_id, listened_at, user_id, client) VALUES (1, 999999999, 1, 'drift')`))
+		counted, total := countOf(t, store)
+		assert.EqualValues(t, 3, total)
+		assert.EqualValues(t, 2, counted, "the counter missed the row")
+
+		require.NoError(t, catalog.ValidateListenCounts(ctx, store))
+		counted, total = countOf(t, store)
+		assert.Equal(t, total, counted, "repaired")
 	})
 }

@@ -283,9 +283,9 @@ func parseNullableUUID(s sql.NullString) *uuid.UUID {
 // associations where the artist has no tracks in the release, and removes
 // artists with no tracks. Mirrors PG CleanOrphanedEntries + the orphan trigger.
 func cleanOrphanedEntries(ctx context.Context, tx *sql.Tx) error {
-	// delete tracks with no listens (e.g. the "from" track after a merge)
-	if _, err := tx.ExecContext(ctx,
-		`DELETE FROM tracks WHERE id NOT IN (SELECT DISTINCT track_id FROM listens)`); err != nil {
+	// delete tracks with no listens (e.g. the "from" track after a merge); the
+	// counter says so without looking at the listens table
+	if _, err := tx.ExecContext(ctx, `DELETE FROM tracks WHERE listen_count = 0`); err != nil {
 		return err
 	}
 	// delete artist_releases where the artist has no tracks in that release;
@@ -314,6 +314,11 @@ func (s *Sqlite) PurgeAllData(ctx context.Context) error {
 		return fmt.Errorf("PurgeAllData: BeginTx: %w", err)
 	}
 	defer tx.Rollback()
+	// The listen triggers count down per deleted row, so 500k listens would fire
+	// 500k updates. Reset the counters once instead, after the deletes.
+	if _, err := tx.ExecContext(ctx, `UPDATE tracks SET listen_count = 0`); err != nil {
+		return fmt.Errorf("PurgeAllData: reset listen counts: %w", err)
+	}
 	// Order respects foreign-key dependencies; cascades clean up junction and
 	// alias tables automatically.
 	for _, stmt := range []string{

@@ -78,6 +78,10 @@ type ListenStore interface {
 	// timestamps (both included) and reports how many rows it removed.
 	DeleteListensInRange(ctx context.Context, trackID int32, from, to time.Time) (int64, error)
 	CountListens(ctx context.Context, timeframe Timeframe) (int64, error)
+	// ListenCountTotals compares the per-track counters with the listens table,
+	// RepairListenCounts rewrites them. Both exist for the validation task.
+	ListenCountTotals(ctx context.Context) (counted, total int64, err error)
+	RepairListenCounts(ctx context.Context) (int64, error)
 	CountListensToItem(ctx context.Context, opts TimeListenedOpts) (int64, error)
 	CountTimeListened(ctx context.Context, timeframe Timeframe) (int64, error)
 	CountTimeListenedToItem(ctx context.Context, opts TimeListenedOpts) (int64, error)

@@ -79,6 +79,11 @@ func connectDB(l *zerolog.Logger) db.DB {
 	return s
 }
 
+// listenCountCheckInterval is how often the listen counters are compared with the
+// listens table. The check is two aggregates (sub-millisecond on 500k listens), so
+// hourly is cheap; a difference means a bug and is repaired.
+const listenCountCheckInterval = time.Hour
+
 func Run(
 	getenv func(string) string,
 	w io.Writer,
@@ -265,6 +270,17 @@ func Run(
 			}
 		})
 	}
+	l.Info().Msg("Engine: Validating the listen counters")
+	safeGo(l, "validate-listen-counts", func() {
+		if err := catalog.ValidateListenCounts(logger.NewContext(l), store); err != nil {
+			l.Err(err).Msg("Engine: Listen count validation failed")
+		}
+		for range time.NewTicker(listenCountCheckInterval).C {
+			if err := catalog.ValidateListenCounts(logger.NewContext(l), store); err != nil {
+				l.Err(err).Msg("Engine: Listen count validation failed")
+			}
+		}
+	})
 	l.Info().Msg("Engine: Attempting to fetch missing artist images")
 	safeGo(l, "fetch-artist-images", func() {
 		catalog.FetchMissingArtistImages(ctx, store)
