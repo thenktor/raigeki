@@ -93,6 +93,6 @@ This removes the item together with all of its children and their listens.
 
 {{< danger >}}
 Deleting cannot be undone. If you want to delete all listening data instead of a
-single item, the settings page has a **Purge data** button that asks for the word
-`PURGE`.
+single item, run `raigeki purge-database` on the server — see
+[Deleting all listening data]({{< relref "/guides/installation#deleting-all-listening-data" >}}).
 {{< /danger >}}

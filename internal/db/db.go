@@ -112,6 +112,12 @@ type ImageStore interface {
 	ImageHasAssociation(ctx context.Context, image uuid.UUID) (bool, error)
 	GetImageSource(ctx context.Context, image uuid.UUID) (string, error)
 	GetUserUploadedImageIDs(ctx context.Context) ([]uuid.UUID, error)
+	// The two pairs below wipe the stored pictures of every artist or album and
+	// report what was there, so a caller can delete the files from the cache.
+	GetArtistImageIDs(ctx context.Context) ([]uuid.UUID, error)
+	GetAlbumImageIDs(ctx context.Context) ([]uuid.UUID, error)
+	ClearArtistImages(ctx context.Context) (int64, error)
+	ClearAlbumImages(ctx context.Context) (int64, error)
 }
 
 type ExportStore interface {

@@ -1,7 +1,9 @@
 package main
 
 import (
+	"flag"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"runtime/debug"
@@ -81,6 +83,27 @@ func main() {
 		fmt.Println(engine.VersionLine(version, commit))
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "purge-database" {
+		// A destructive command: without -force it asks for a typed confirmation.
+		fs := flag.NewFlagSet("purge-database", flag.ExitOnError)
+		force := fs.Bool("force", false, "delete without asking for confirmation")
+		if err := fs.Parse(os.Args[2:]); err != nil {
+			os.Exit(2)
+		}
+		if err := engine.PurgeDatabase(readEnvOrFile, os.Stdout, os.Stdin, version, commit, *force); err != nil {
+			fmt.Fprintf(os.Stderr, "%s\n", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "purge-artist-images" {
+		runImagePurge(os.Args[1], engine.PurgeArtistImages, version, commit)
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "purge-album-images" {
+		runImagePurge(os.Args[1], engine.PurgeAlbumImages, version, commit)
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "reset-password" {
 		if err := engine.ResetPassword(readEnvOrFile, os.Stdout, version, commit); err != nil {
 			fmt.Fprintf(os.Stderr, "%s\n", err)
@@ -89,6 +112,19 @@ func main() {
 		return
 	}
 	if err := engine.Run(readEnvOrFile, os.Stdout, version, commit); err != nil {
+		fmt.Fprintf(os.Stderr, "%s\n", err)
+		os.Exit(1)
+	}
+}
+
+// runImagePurge parses -force for one of the image purge commands and runs it.
+func runImagePurge(name string, purge func(getenv func(string) string, w io.Writer, confirm io.Reader, version, commit string, force bool) error, version, commit string) {
+	fs := flag.NewFlagSet(name, flag.ExitOnError)
+	force := fs.Bool("force", false, "delete without asking for confirmation")
+	if err := fs.Parse(os.Args[2:]); err != nil {
+		os.Exit(2)
+	}
+	if err := purge(readEnvOrFile, os.Stdout, os.Stdin, version, commit, *force); err != nil {
 		fmt.Fprintf(os.Stderr, "%s\n", err)
 		os.Exit(1)
 	}

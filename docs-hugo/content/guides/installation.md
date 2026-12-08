@@ -76,3 +76,43 @@ sudo -u raigeki raigeki reset-password
 
 It generates a new random password, prints it to the log and invalidates all
 existing sessions.
+
+## Deleting all listening data
+
+To start over, delete the listens and with them every track, album and artist:
+
+```sh
+sudo -u raigeki raigeki purge-database
+```
+
+It tells you how many listens are about to go and asks for the word `PURGE`.
+With `-force` it does not ask, which is what you want in a script:
+
+```sh
+sudo -u raigeki raigeki purge-database -force
+```
+
+Users, password hashes, API keys and settings are kept, so you do not have to
+log in again afterwards. Stop the server first if you want the web UI to notice
+the empty library right away; it picks the data up again on the next start.
+
+## Deleting the stored pictures
+
+If you want to get rid of the artwork without touching the listening data, there
+are two commands for that:
+
+```sh
+sudo -u raigeki raigeki purge-artist-images
+sudo -u raigeki raigeki purge-album-images
+```
+
+Each one forgets the pictures in the database and deletes the files from the
+image cache, so Raigeki looks them up again the next time they are needed. They
+ask for the word `PURGE` as well, and take `-force` to skip the question:
+
+```sh
+sudo -u raigeki raigeki purge-album-images -force
+```
+
+Pictures you have uploaded yourself are forgotten by this too — they are not
+stored anywhere else.

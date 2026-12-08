@@ -107,7 +107,6 @@ func New(store db.DB) http.Handler {
 		r.Post("/settings/password", s.setPassword)
 		r.Post("/settings/apikeys", s.createAPIKey)
 		r.Post("/settings/apikeys/{id}/delete", s.deleteAPIKey)
-		r.Post("/settings/purge", s.purge)
 		r.Post("/artist/{id}/image", s.uploadArtistImage)
 		r.Post("/artist/{id}/image/reset", s.resetArtistImage)
 		r.Post("/album/{id}/image", s.uploadAlbumImage)

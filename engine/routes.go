@@ -128,7 +128,6 @@ func bindRoutes(
 			r.Patch("/user", handlers.UpdateUserHandler(db))
 
 			r.Get("/export", handlers.ExportHandler(db))
-			r.Delete("/data", handlers.PurgeAllDataHandler(db))
 		})
 	})
 

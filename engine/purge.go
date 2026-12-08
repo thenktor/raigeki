@@ -1,0 +1,83 @@
+package engine
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"time"
+
+	"github.com/rs/zerolog"
+	"github.com/thenktor/raigeki/internal/db"
+)
+
+// errNothingDeleted is returned when the user did not confirm; nothing has been
+// touched at that point.
+var errNothingDeleted = errors.New("nothing was deleted")
+
+// PurgeDatabase deletes all listening data: the listens and with them every
+// track, album and artist. Users, API keys and settings stay.
+func PurgeDatabase(getenv func(string) string, w io.Writer, confirm io.Reader, version, commit string, force bool) error {
+	l, ctx, err := initLogger(getenv, version, commit, w)
+	if err != nil {
+		return fmt.Errorf("PurgeDatabase: %w", err)
+	}
+
+	store := connectDB(l)
+	defer store.Close(ctx)
+
+	if err := purgeData(ctx, l, store, w, confirm, force); err != nil {
+		return fmt.Errorf("PurgeDatabase: %w", err)
+	}
+	return nil
+}
+
+// purgeData is the part that talks to the database, separated so a test can
+// hand in its own store.
+func purgeData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, confirm io.Reader, force bool) error {
+	// TimeframeToTimeRange needs a range; FromUnix 1 covers everything a listen
+	// can have.
+	all := db.Timeframe{FromUnix: 1, ToUnix: time.Now().Unix()}
+	listens, err := store.CountListens(ctx, all)
+	if err != nil {
+		return fmt.Errorf("count listens: %w", err)
+	}
+	if listens == 0 {
+		l.Info().Msg("There is no listening data to purge")
+		return nil
+	}
+
+	what := fmt.Sprintf("%d listens and with them every track, album and artist", listens)
+	ok, err := confirmed(w, confirm, force, what)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errNothingDeleted
+	}
+
+	if err := store.PurgeAllData(ctx); err != nil {
+		return fmt.Errorf("purge: %w", err)
+	}
+	l.Info().Msgf("Deleted %d listens and with them every track, album and artist", listens)
+	return nil
+}
+
+// confirmed asks for the word PURGE unless force is set. An empty answer, a
+// closed input or anything else means no.
+func confirmed(w io.Writer, confirm io.Reader, force bool, what string) (bool, error) {
+	if force {
+		return true, nil
+	}
+
+	fmt.Fprintf(w, "This deletes %s.\n", what)
+	fmt.Fprint(w, "Type PURGE to continue: ")
+
+	answer, err := bufio.NewReader(confirm).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return false, fmt.Errorf("read confirmation: %w", err)
+	}
+	return strings.TrimSpace(answer) == "PURGE", nil
+}

@@ -1,0 +1,202 @@
+package engine
+
+import (
+	"bytes"
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/rs/zerolog"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"github.com/thenktor/raigeki/internal/db"
+	"github.com/thenktor/raigeki/internal/db/sqlite"
+	"github.com/thenktor/raigeki/internal/models"
+)
+
+// seedListens fills an empty database with one artist, album, track and two
+// listens, so a purge has something to delete.
+func seedListens(t *testing.T, store db.DB) {
+	t.Helper()
+	ctx := context.Background()
+
+	user, err := store.SaveUser(ctx, db.SaveUserOpts{Username: "test", Password: "hunter2hunter2"})
+	require.NoError(t, err)
+	artist, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Test Artist"})
+	require.NoError(t, err)
+	album, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "Test Album", ArtistIDs: []int32{artist.ID}})
+	require.NoError(t, err)
+	track, err := store.SaveTrack(ctx, db.SaveTrackOpts{Title: "Test Track", AlbumID: album.ID, ArtistIDs: []int32{artist.ID}})
+	require.NoError(t, err)
+	for i := range 2 {
+		require.NoError(t, store.SaveListen(ctx, db.SaveListenOpts{
+			TrackID: track.ID,
+			UserID:  user.ID,
+			Client:  "test",
+			Time:    time.Now().Add(-time.Duration(i) * time.Hour),
+		}))
+	}
+}
+
+// listenCount counts everything, the same way the purge does.
+func listenCount(t *testing.T, store db.DB) int64 {
+	t.Helper()
+	n, err := store.CountListens(context.Background(), db.Timeframe{FromUnix: 1, ToUnix: time.Now().Unix()})
+	require.NoError(t, err)
+	return n
+}
+
+func TestPurgeDataNeedsTheWord(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		answer  string
+		force   bool
+		purged  bool
+		wantErr bool
+	}{
+		{name: "purge", answer: "PURGE\n", purged: true},
+		{name: "purge without newline", answer: "PURGE", purged: true},
+		{name: "force skips the question", answer: "", force: true, purged: true},
+		{name: "no", answer: "no\n", wantErr: true},
+		{name: "lower case", answer: "purge\n", wantErr: true},
+		{name: "empty input", answer: "", wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store, err := sqlite.NewInMemory()
+			require.NoError(t, err)
+			seedListens(t, store)
+			require.EqualValues(t, 2, listenCount(t, store))
+
+			var out bytes.Buffer
+			l := zerolog.Nop()
+			err = purgeData(context.Background(), &l, store, &out, strings.NewReader(tc.answer), tc.force)
+
+			if tc.wantErr {
+				require.Error(t, err)
+				assert.EqualValues(t, 2, listenCount(t, store), "nothing may be deleted")
+				return
+			}
+			require.NoError(t, err)
+			assert.EqualValues(t, 0, listenCount(t, store))
+			if tc.force {
+				assert.Empty(t, out.String(), "force asks nothing")
+			} else {
+				assert.Contains(t, out.String(), "This deletes 2 listens")
+			}
+		})
+	}
+}
+
+// The question is the last chance to stop: it names how much is about to go.
+func TestPurgeQuestionNamesTheAmount(t *testing.T) {
+	var out bytes.Buffer
+	ok, err := confirmed(&out, strings.NewReader("PURGE\n"), false, "18888 listens and with them every track, album and artist")
+	require.NoError(t, err)
+	assert.True(t, ok)
+	assert.Contains(t, out.String(), "This deletes 18888 listens and with them every track, album and artist.")
+	assert.Contains(t, out.String(), "Type PURGE to continue:")
+}
+
+// An empty database is not an error, it is just nothing to do.
+func TestPurgeEmptyDatabase(t *testing.T) {
+	store, err := sqlite.NewInMemory()
+	require.NoError(t, err)
+
+	var out bytes.Buffer
+	l := zerolog.Nop()
+	require.NoError(t, purgeData(context.Background(), &l, store, &out, strings.NewReader(""), false))
+	assert.Empty(t, out.String(), "no question when there is nothing to delete")
+}
+
+// seedImages gives one artist and one album a stored picture.
+func seedImages(t *testing.T, store db.DB) (artistID, albumID int32) {
+	t.Helper()
+	ctx := context.Background()
+
+	artist, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Test Artist"})
+	require.NoError(t, err)
+	album, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "Test Album", ArtistIDs: []int32{artist.ID}})
+	require.NoError(t, err)
+
+	artistImage := uuid.MustParse("77777777-7777-7777-7777-777777777777")
+	require.NoError(t, store.UpdateArtist(ctx, db.UpdateArtistOpts{ID: artist.ID, Image: artistImage, ImageSrc: "Test"}))
+	albumImage := uuid.MustParse("88888888-8888-8888-8888-888888888888")
+	require.NoError(t, store.UpdateAlbum(ctx, db.UpdateAlbumOpts{ID: album.ID, Image: albumImage, ImageSrc: "Test"}))
+	return artist.ID, album.ID
+}
+
+// hasImage reports whether the image list points at a real file. BuildImageList
+// renders the nil UUID for an entity without a picture.
+func hasImage(list models.ImageList) bool {
+	return !strings.HasPrefix(list.Large, "/image/00000000-0000-0000-0000-000000000000/")
+}
+
+// The image purge forgets the pictures in the database and deletes the files in
+// the cache — with a question, or without one when forced.
+func TestPurgeImages(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		set        imageSet
+		answer     string
+		force      bool
+		wantErr    bool
+		wantArtist bool // artist image still there afterwards?
+		wantAlbum  bool
+	}{
+		{name: "artists confirmed", set: artistImageSet, answer: "PURGE\n", wantAlbum: true},
+		{name: "albums confirmed", set: albumImageSet, answer: "PURGE\n", wantArtist: true},
+		{name: "artists forced", set: artistImageSet, force: true, wantAlbum: true},
+		{name: "artists refused", set: artistImageSet, answer: "no\n", wantErr: true, wantArtist: true, wantAlbum: true},
+		{name: "artists not confirmed", set: artistImageSet, answer: "", wantErr: true, wantArtist: true, wantAlbum: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			store, err := sqlite.NewInMemory()
+			require.NoError(t, err)
+			artistID, albumID := seedImages(t, store)
+
+			var removed []uuid.UUID
+			var out bytes.Buffer
+			l := zerolog.Nop()
+			err = purgeImageSet(ctx, &l, store, &out, strings.NewReader(tc.answer), tc.force, tc.set,
+				func(id uuid.UUID) error {
+					removed = append(removed, id)
+					return nil
+				})
+
+			if tc.wantErr {
+				require.Error(t, err)
+				assert.Empty(t, removed, "nothing may be removed from the cache")
+			} else {
+				require.NoError(t, err)
+				assert.Len(t, removed, 1, "exactly one cache file per purged image")
+				if tc.force {
+					assert.Empty(t, out.String(), "force asks nothing")
+				} else {
+					assert.Contains(t, out.String(), "Type PURGE to continue:")
+				}
+			}
+
+			artist, err := store.GetArtist(ctx, db.GetArtistOpts{ID: artistID})
+			require.NoError(t, err)
+			album, err := store.GetAlbum(ctx, db.GetAlbumOpts{ID: albumID})
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantArtist, hasImage(artist.Image), "artist image")
+			assert.Equal(t, tc.wantAlbum, hasImage(album.Image), "album image")
+		})
+	}
+}
+
+// Nothing to purge is not a question and not an error.
+func TestPurgeImagesWithoutImages(t *testing.T) {
+	store, err := sqlite.NewInMemory()
+	require.NoError(t, err)
+
+	var out bytes.Buffer
+	l := zerolog.Nop()
+	require.NoError(t, purgeImageSet(context.Background(), &l, store, &out, strings.NewReader(""), false,
+		artistImageSet, func(uuid.UUID) error { return nil }))
+	assert.Empty(t, out.String())
+}

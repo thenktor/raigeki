@@ -258,24 +258,6 @@ func (s *Server) deleteAPIKey(w http.ResponseWriter, r *http.Request) {
 	s.renderFragment(w, "apiKeyList", settingsPage{base: s.newBase(r, "", "settings"), Keys: keys})
 }
 
-func (s *Server) purge(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	user := middleware.GetUserFromContext(ctx)
-	if user.Role != models.UserRoleAdmin {
-		redirectWith(w, r, "/settings", "err", "Only admins can purge data")
-		return
-	}
-	if r.PostFormValue("confirm") != "PURGE" {
-		redirectWith(w, r, "/settings", "err", `Type PURGE to confirm`)
-		return
-	}
-	if err := s.store.PurgeAllData(ctx); err != nil {
-		redirectWith(w, r, "/settings", "err", "Purge failed: "+err.Error())
-		return
-	}
-	redirectWith(w, r, "/settings", "msg", "All listening data has been purged")
-}
-
 // ---------------------------------------------------------------------------
 // helpers
 // ---------------------------------------------------------------------------
