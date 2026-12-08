@@ -822,7 +822,7 @@ func TestUntoOthersIsDefault(t *testing.T) {
 func TestMediaLastPlayedPaging(t *testing.T) {
 	h := handlerFor(t)
 
-	for _, path := range []string{"/artist/1", "/album/1"} {
+	for _, path := range []string{"/artist/1", "/album/1", "/track/1"} {
 		body := get(t, h, path, nil).Body.String()
 		if !strings.Contains(body, `<span class="pager-info">Page 1 of 3 · 48 total</span>`) {
 			t.Errorf("%s: first page pager missing in %d bytes of body", path, len(body))
@@ -848,13 +848,6 @@ func TestMediaLastPlayedPaging(t *testing.T) {
 
 // The limit of the older lists stays: the track page shows the latest listens
 // without a pager.
-func TestTrackLastPlayedIsNotPaged(t *testing.T) {
-	h := handlerFor(t)
-	body := get(t, h, "/track/1", nil).Body.String()
-	if strings.Contains(body, `class="pager"`) {
-		t.Error("track page shows a pager, it is not paged")
-	}
-}
 
 // The header of a track page has two subtitle lines: the artist with the artist
 // icon, below it the album with the disc icon. Chips would only repeat them.
