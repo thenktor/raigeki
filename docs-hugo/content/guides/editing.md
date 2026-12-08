@@ -35,7 +35,8 @@ artist and album pages, because the image of a track is the image of its album.
 ## Metadata via the API
 
 The editing endpoints live under `/apis/web/v1` and authenticate with the API
-key from the settings page:
+key from the settings page. The [HTTP API reference](/reference/api) lists every
+endpoint with its parameters:
 
 ```sh
 export RAIGEKI=http://localhost:4110
@@ -78,6 +79,9 @@ curl -H "Authorization: Token $KEY" -H "Content-Type: application/json" \
 ```
 
 Set `replace_image` to `true` if the artwork of the merged-in item should win.
+The [HTTP API reference](/reference/api#writing) has the same request for albums
+and artists, and describes what a merge cleans up afterwards: tracks without
+listens and albums that lost their last artist disappear with it.
 
 {{< danger >}}
 Merging cannot be undone. Check both IDs before you run it.
@@ -89,7 +93,11 @@ Merging cannot be undone. Check both IDs before you run it.
 curl -H "Authorization: Token $KEY" -X DELETE "$RAIGEKI/apis/web/v1/artist/42"
 ```
 
-This removes the item together with all of its children and their listens.
+This removes the item together with all of its children and their listens — and
+with more than you may expect: deleting an artist also deletes every album where
+that artist was the last one. The
+[HTTP API reference](/reference/api#deleting-is-not-local) spells out which
+request removes what.
 
 {{< danger >}}
 Deleting cannot be undone. If you want to delete all listening data instead of a
