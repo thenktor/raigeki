@@ -99,7 +99,7 @@ timeframe is empty and the answer contains nothing. Always pass one.
 | `GET /apis/web/v1/listen-activity` | `{"activity": [{start_time, listens}], "streak": N}`, `range` and `step` control the buckets |
 | `GET /apis/web/v1/first-activity` | `{"time": "2005-02-13T23:51:14Z"}`, the first listen ever |
 | `GET /apis/web/v1/now-playing` | `{"currently_playing": bool, "track": {…}}` |
-| `GET /apis/web/v1/stats` | listen, track, album and artist counts plus averages |
+| `GET /apis/web/v1/stats` | listen, track, album and artist counts, minutes listened and the averages derived from them |
 | `GET /apis/web/v1/summary` | the rewind summary: top artists, albums, tracks and totals |
 | `GET /apis/web/v1/search?q=…` | artists, albums and tracks matching `q`; without `q` everything |
 | `GET /apis/web/v1/user` | the account behind the key: `{"id", "username", "role"}` |

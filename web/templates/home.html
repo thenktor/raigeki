@@ -15,9 +15,6 @@
     <div class="stat"><span class="stat-v">{{num .Stats.Artists}}</span><span class="stat-l">artists</span></div>
     <div class="stat"><span class="stat-v">{{num .Stats.Albums}}</span><span class="stat-l">albums</span></div>
     <div class="stat"><span class="stat-v">{{num .Stats.Tracks}}</span><span class="stat-l">tracks</span></div>
-    <div class="stat"><span class="stat-v">{{.Stats.DaysActive}}</span><span class="stat-l">active days</span></div>
-    <div class="stat"><span class="stat-v">{{.Stats.LongestStreak}}</span><span class="stat-l">longest streak</span></div>
-    <div class="stat"><span class="stat-v">{{printf "%.1f" .Stats.AvgDailyPlays}}</span><span class="stat-l">plays / active day</span></div>
   </section>
 
   {{template "activityChart" .Activity}}

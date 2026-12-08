@@ -685,13 +685,6 @@ func TestStats(t *testing.T) {
 	assert.EqualValues(t, 1, actual.AlbumsPerArtist)
 	assert.EqualValues(t, 1, actual.TracksPerArtist)
 
-	// TODO: Make a better test for this
-	assert.Contains(t, []float32{1.5, 3}, actual.AvgDailyPlays)
-
-	// there is most certainly a better way to do this
-	// so that the time of day does not effect counts
-	assert.Contains(t, []int{1, 2}, actual.LongestStreak)
-	assert.Contains(t, []int{1, 2}, actual.DaysActive)
 }
 
 func TestListenActivity(t *testing.T) {

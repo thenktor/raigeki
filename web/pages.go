@@ -22,9 +22,6 @@ type statsView struct {
 	Tracks          int64
 	Albums          int64
 	Artists         int64
-	DaysActive      int
-	LongestStreak   int
-	AvgDailyPlays   float64
 	TracksPerArtist float64
 	AlbumsPerArtist float64
 }
@@ -87,11 +84,6 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	stats.Albums, _ = s.store.CountAlbums(ctx, allTime)
 	stats.Artists, _ = s.store.CountArtists(ctx, allTime)
 	stats.TimeListened, _ = s.store.CountTimeListened(ctx, allTime)
-	stats.DaysActive, _ = s.store.GetActiveDays(ctx, loc)
-	stats.LongestStreak, _ = s.store.GetLongestListenStreak(ctx, db.ListenActivityOpts{Timezone: loc})
-	if stats.DaysActive > 0 {
-		stats.AvgDailyPlays = float64(stats.Listens) / float64(stats.DaysActive)
-	}
 	if stats.Artists > 0 {
 		stats.TracksPerArtist = float64(stats.Tracks) / float64(stats.Artists)
 		stats.AlbumsPerArtist = float64(stats.Albums) / float64(stats.Artists)
