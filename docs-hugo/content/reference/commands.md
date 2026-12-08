@@ -16,6 +16,7 @@ to the server and its database. `raigeki help` prints the list:
 commands:
   version               print the version and the commit it was built from
   reset-password        generate a new admin password and invalidate the sessions
+  rename-user           rename the admin user
   add-apikey            create an api key and print it
   list-apikeys          list the api keys with their id
   set-mbid              set the MusicBrainz ID of an artist, album or track
@@ -79,6 +80,22 @@ sudo -u raigeki raigeki reset-password
 
 It generates a new random password, prints it to the log and invalidates all
 existing sessions.
+
+## Renaming the user
+
+The instance has one account. Its name is what you type into the login field:
+
+```sh
+sudo -u raigeki raigeki rename-user -name thenktor
+Renamed the user "admin" to "thenktor"
+```
+
+Names are stored in lower case, so `-name Thenktor` becomes `thenktor`. The
+password is not touched — that is `reset-password` above, or *Settings* in the web
+interface, which asks for the current password.
+
+Existing sessions and API keys keep working: they belong to the account, not to
+its name.
 
 ## Deleting a single item
 

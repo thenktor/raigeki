@@ -105,7 +105,6 @@ func bindRoutes(
 			r.Patch("/user/apikeys/{id}", handlers.UpdateApiKeyLabelHandler(db))
 
 			r.Get("/user", handlers.MeHandler())
-			r.Patch("/user", handlers.UpdateUserHandler(db))
 
 			r.Get("/export", handlers.ExportHandler(db))
 		})

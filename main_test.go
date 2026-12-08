@@ -233,3 +233,16 @@ func TestRunAddAliasNeedsFlags(t *testing.T) {
 		}
 	}
 }
+
+func TestRunRenameUserNeedsName(t *testing.T) {
+	for _, args := range [][]string{
+		{"rename-user"},
+		{"rename-user", "-name", "   "},
+	} {
+		var out bytes.Buffer
+		var ue usageError
+		if err := run(args, &out, "v0.4.0", "1b2c3d4"); !errors.As(err, &ue) {
+			t.Errorf("%v: got %v, want a usage error", args, err)
+		}
+	}
+}

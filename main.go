@@ -88,6 +88,7 @@ type flags struct {
 	alias        string
 	mbid         string
 	label        string
+	name         string
 	track        int32
 	artist       int32
 	timestamp    int64
@@ -113,8 +114,9 @@ type command struct {
 	kind  bool
 	alias bool
 	mbid  bool
-	// label registers -label.
-	label bool
+	// label registers -label, rename registers -name.
+	label  bool
+	rename bool
 	// track and artist name the flags that take an id of that kind.
 	track  string
 	artist string
@@ -210,6 +212,9 @@ func run(args []string, out io.Writer, version, commit string) error {
 		if cmd.label {
 			fs.StringVar(&f.label, "label", "", "what the key is for, e.g. the name of the client")
 		}
+		if cmd.rename {
+			fs.StringVar(&f.name, "name", "", "the new name")
+		}
 		var trackID, artistID int
 		if cmd.track != "" {
 			fs.IntVar(&trackID, cmd.track, 0, "the id of the track")
@@ -251,6 +256,9 @@ func run(args []string, out io.Writer, version, commit string) error {
 		if cmd.alias && f.alias == "" {
 			return usageError{fmt.Sprintf("%s needs -alias, run %q for an overview", cmd.name, "raigeki help")}
 		}
+		if cmd.rename && strings.TrimSpace(f.name) == "" {
+			return usageError{fmt.Sprintf("%s needs -name, run %q for an overview", cmd.name, "raigeki help")}
+		}
 		if cmd.track != "" && f.track < 1 {
 			return usageError{fmt.Sprintf("%s needs -%s, run %q for an overview", cmd.name, cmd.track, "raigeki help")}
 		}
@@ -290,6 +298,14 @@ func commands(version, commit string, out io.Writer) []command {
 			usage: "generate a new admin password and invalidate the sessions",
 			run: func(flags) error {
 				return engine.ResetPassword(readEnvOrFile, out, version, commit)
+			},
+		},
+		{
+			name:   "rename-user",
+			usage:  "rename the admin user",
+			rename: true,
+			run: func(f flags) error {
+				return engine.RenameUser(readEnvOrFile, out, version, commit, f.name)
 			},
 		},
 		{

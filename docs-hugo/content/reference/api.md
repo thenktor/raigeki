@@ -149,11 +149,15 @@ and no merge, and the MusicBrainz ID is set on the server as well. See
 |---|---|
 | `POST /apis/web/v1/login` | `{"username": "…", "password": "…", "remember_me": false}`, sets the session cookie, `204` |
 | `POST /apis/web/v1/logout` | `204` |
-| `PATCH /apis/web/v1/user` | `{"username": "…", "password": "…"}`, both optional |
 | `PATCH /apis/web/v1/user/apikeys/{id}` | `{"label": "…"}` |
 
-A wrong password is `401 invalid credentials`. Keys are created and removed on the
-server — `raigeki add-apikey`, `raigeki list-apikeys`, `raigeki delete-apikey`, see
+A wrong password is `401 invalid credentials`. Nothing here changes the account
+itself: the name is
+[renamed on the server](/reference/commands#renaming-the-user), the password is
+[reset there](/reference/commands#resetting-the-password) or changed in the web
+interface under *Settings*, which asks for the current one. Keys are created and
+removed on the server too — `raigeki add-apikey`, `raigeki list-apikeys`,
+`raigeki delete-apikey`, see
 [Managing API keys](/reference/commands#managing-api-keys); this API lists them
 and relabels them.
 

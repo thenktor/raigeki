@@ -969,3 +969,74 @@ func TestAddApiKeyData(t *testing.T) {
 		require.ErrorContains(t, err, "no admin user found")
 	})
 }
+
+// Renaming the admin user, including what must be refused.
+func TestRenameUserData(t *testing.T) {
+	save := func(t *testing.T, store *sqlite.Sqlite, name string, role models.UserRole) {
+		t.Helper()
+		_, err := store.SaveUser(context.Background(), db.SaveUserOpts{Username: name, Password: "hunter2hunter2", Role: role})
+		require.NoError(t, err)
+	}
+	userName := func(t *testing.T, store *sqlite.Sqlite) string {
+		t.Helper()
+		user, err := store.GetAdminUser(context.Background())
+		require.NoError(t, err)
+		require.NotNil(t, user)
+		return user.Username
+	}
+
+	t.Run("renamed", func(t *testing.T) {
+		ctx := context.Background()
+		store, err := sqlite.NewInMemory()
+		require.NoError(t, err)
+		save(t, store, "admin", models.UserRoleAdmin)
+		l := zerolog.Nop()
+
+		require.NoError(t, renameUserData(ctx, &l, store, "  Thenktor  "))
+		// names are stored in lower case, same as the login looks them up
+		assert.Equal(t, "thenktor", userName(t, store))
+	})
+
+	t.Run("same name", func(t *testing.T) {
+		ctx := context.Background()
+		store, err := sqlite.NewInMemory()
+		require.NoError(t, err)
+		save(t, store, "admin", models.UserRoleAdmin)
+		l := zerolog.Nop()
+
+		// case does not matter, the stored name is lower case either way
+		require.ErrorContains(t, renameUserData(ctx, &l, store, "Admin"), `already called "admin"`)
+	})
+
+	t.Run("name taken", func(t *testing.T) {
+		ctx := context.Background()
+		store, err := sqlite.NewInMemory()
+		require.NoError(t, err)
+		save(t, store, "admin", models.UserRoleAdmin)
+		save(t, store, "other", models.UserRoleUser)
+		l := zerolog.Nop()
+
+		require.ErrorContains(t, renameUserData(ctx, &l, store, "other"), `a user named "other" already exists`)
+		assert.Equal(t, "admin", userName(t, store))
+	})
+
+	t.Run("blank name", func(t *testing.T) {
+		ctx := context.Background()
+		store, err := sqlite.NewInMemory()
+		require.NoError(t, err)
+		save(t, store, "admin", models.UserRoleAdmin)
+		l := zerolog.Nop()
+
+		require.ErrorContains(t, renameUserData(ctx, &l, store, "   "), "must not be blank")
+		assert.Equal(t, "admin", userName(t, store))
+	})
+
+	t.Run("no admin user", func(t *testing.T) {
+		ctx := context.Background()
+		store, err := sqlite.NewInMemory()
+		require.NoError(t, err)
+		l := zerolog.Nop()
+
+		require.ErrorContains(t, renameUserData(ctx, &l, store, "thenktor"), "no admin user found")
+	})
+}

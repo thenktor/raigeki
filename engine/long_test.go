@@ -8,6 +8,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"strconv"
@@ -718,8 +719,8 @@ func TestAuth(t *testing.T) {
 	s := resp.Cookies()[0].Value
 	require.NotEmpty(t, s)
 
-	// test update user
-	req, err := http.NewRequest("PATCH", host()+"/apis/web/v1/user", strings.NewReader(`{"username":"new","password":"supersecret"}`))
+	// renaming the user is a command on the server now; the route is gone
+	req, err := http.NewRequest("PATCH", host()+"/apis/web/v1/user", strings.NewReader(`{"username":"new"}`))
 	require.NoError(t, err)
 	req.AddCookie(&http.Cookie{
 		Name:  "raigeki_session",
@@ -727,7 +728,9 @@ func TestAuth(t *testing.T) {
 	})
 	resp, err = http.DefaultClient.Do(req)
 	require.NoError(t, err)
-	require.Equal(t, 204, resp.StatusCode)
+	require.Equal(t, 405, resp.StatusCode)
+
+	require.NoError(t, engine.RenameUser(noEnv, io.Discard, "vTest", "testsha", "new"))
 
 	// test /user with updated info
 	req, err = http.NewRequest("GET", host()+"/apis/web/v1/user", nil)
@@ -743,6 +746,25 @@ func TestAuth(t *testing.T) {
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&me))
 	require.Equal(t, "new", me.Username)
 
+	// the password is changed in the web interface, which is the only place left
+	// for it besides reset-password
+	changePassword := func(from, to string) {
+		t.Helper()
+		form := url.Values{}
+		form.Set("current_password", from)
+		form.Set("new_password", to)
+		form.Set("confirm_password", to)
+		req, err := http.NewRequest("POST", host()+"/settings/password", strings.NewReader(form.Encode()))
+		require.NoError(t, err)
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.AddCookie(&http.Cookie{Name: "raigeki_session", Value: s})
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		resp.Body.Close()
+		require.Equal(t, 200, resp.StatusCode, "redirects to /settings, which http.DefaultClient follows")
+	}
+	changePassword(cfg.DefaultPassword(), "supersecret")
+
 	// login with old password fails
 	resp, err = http.DefaultClient.Post(
 		host()+"/apis/web/v1/login",
@@ -751,16 +773,9 @@ func TestAuth(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 401, resp.StatusCode)
 
-	// reset update so other tests dont fail
-	req, err = http.NewRequest("PATCH", host()+"/apis/web/v1/user", strings.NewReader(`{"username":"`+cfg.DefaultUsername()+`","password":"`+cfg.DefaultPassword()+`"}`))
-	require.NoError(t, err)
-	req.AddCookie(&http.Cookie{
-		Name:  "raigeki_session",
-		Value: s,
-	})
-	resp, err = http.DefaultClient.Do(req)
-	require.NoError(t, err)
-	require.Equal(t, 204, resp.StatusCode)
+	// reset both so other tests dont fail
+	changePassword("supersecret", cfg.DefaultPassword())
+	require.NoError(t, engine.RenameUser(noEnv, io.Discard, "vTest", "testsha", cfg.DefaultUsername()))
 
 	// creates an api key — a command on the server now, the key is the last
 	// column it prints
@@ -826,7 +841,7 @@ func TestAuth(t *testing.T) {
 	assert.Equal(t, 405, resp.StatusCode)
 
 	// and a protected write without a session is still 401
-	req, err = http.NewRequest("PATCH", host()+"/apis/web/v1/user", strings.NewReader(`{"password":"x"}`))
+	req, err = http.NewRequest("POST", host()+"/apis/web/v1/track/1/artists", strings.NewReader(`{"artist_ids":[2]}`))
 	require.NoError(t, err)
 	resp, err = http.DefaultClient.Do(req)
 	require.NoError(t, err)
