@@ -687,14 +687,31 @@ func TestAliasesAndSearch(t *testing.T) {
 
 func TestStats(t *testing.T) {
 	truncateTestData(t)
-	// zeroes
-	resp, err := http.DefaultClient.Get(host() + "/apis/web/v1/stats")
-	t.Log(resp)
-	require.NoError(t, err)
+
+	// An empty library: the averages have no artists to divide by. The answer
+	// used to be 200 with an empty body, because NaN cannot be encoded as JSON.
+	// Not period=all_time on purpose — the answer is cached for 30 minutes and
+	// the second half of this test asks for exactly that.
+	for _, query := range []string{"", "?period=this_week", "?period=this_year"} {
+		resp, err := http.DefaultClient.Get(host() + "/apis/web/v1/stats" + query)
+		require.NoError(t, err)
+		require.Equal(t, 200, resp.StatusCode)
+		body, err := io.ReadAll(resp.Body)
+		require.NoError(t, err)
+		resp.Body.Close()
+		require.NotEmpty(t, body, "an empty library is still an answer")
+
+		var zero handlers.StatsResponse
+		require.NoError(t, json.Unmarshal(body, &zero), "body: %s", body)
+		assert.EqualValues(t, 0, zero.ListenCount)
+		assert.EqualValues(t, 0, zero.ArtistCount)
+		assert.EqualValues(t, 0, zero.TracksPerArtist)
+		assert.EqualValues(t, 0, zero.AlbumsPerArtist)
+	}
 
 	t.Run("Submit Listens", doSubmitListens)
 
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/stats?period=all_time")
+	resp, err := http.DefaultClient.Get(host() + "/apis/web/v1/stats?period=all_time")
 	t.Log(resp)
 	require.NoError(t, err)
 	var actual handlers.StatsResponse

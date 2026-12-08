@@ -109,9 +109,10 @@ timeframe is empty and the answer contains nothing. Always pass one.
 `buckets` is required by the `interest` endpoints; without it they answer
 `400 parameter 'buckets' must be an integer`.
 
-`/apis/web/v1/stats` needs a `period` or another timeframe. Without listens in
-the timeframe it answers `200` with an **empty body**, not with zeros — the
-average divides by zero and the JSON encoder gives up halfway through.
+`/apis/web/v1/stats` needs a `period` or another timeframe. An empty timeframe,
+and an empty library, answer with zeros — `tracks_per_artist` and
+`albums_per_artist` have no artists to divide by and stay `0`. The answer is kept
+for 30 minutes, so a freshly imported library is not in it right away.
 
 ## Writing
 

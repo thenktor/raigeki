@@ -93,8 +93,13 @@ func StatsHandler(store statsStore) http.HandlerFunc {
 			AlbumCount:      albums,
 			ArtistCount:     artists,
 			MinutesListened: timeListenedS / 60,
-			TracksPerArtist: float32(tracks) / float32(artists),
-			AlbumsPerArtist: float32(albums) / float32(artists),
+		}
+		// An empty timeframe has no artists to divide by. Without the check the
+		// averages are NaN, which the JSON encoder refuses — the answer used to
+		// be 200 with no body at all. The web home page has the same guard.
+		if artists > 0 {
+			resp.TracksPerArtist = float32(tracks) / float32(artists)
+			resp.AlbumsPerArtist = float32(albums) / float32(artists)
 		}
 
 		utils.WriteJSON(w, http.StatusOK, resp)
