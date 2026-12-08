@@ -146,13 +146,18 @@ run-darwin: darwin
 notices:
 	@./make-third-party-notices.sh
 
-.PHONY: release
-release: check notices build make-freebsd-tar.sh make-linux-tar.sh make-darwin-tar.sh
+RELEASES := freebsd linux darwin windows
+
+.PHONY: tar
+tar: $(addprefix tar-,$(RELEASES))
+
+# One target OS: "make tar-linux" builds linux-amd64 and packs it. The aggregate
+# "make tar" does all of them; the script and the binary a single target needs
+# follow from its name.
+.PHONY: $(addprefix tar-,$(RELEASES))
+$(addprefix tar-,$(RELEASES)): tar-%: check notices %
 	@echo ""
-	@./make-freebsd-tar.sh
-	@./make-linux-tar.sh
-	@./make-darwin-tar.sh
-	@./make-windows-tar.sh
+	@./make-$*-tar.sh
 
 #
 # SIGNING
@@ -214,7 +219,7 @@ docs:
 clean:
 	go clean
 	rm -rf bin/
-	rm -rf release/
+	rm -rf tar/
 	rm -rf tmp/
 	rm -rf rsrc_windows_amd64.syso
 
