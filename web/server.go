@@ -435,6 +435,26 @@ func fmtDuration(seconds int64) string {
 	}
 }
 
+// fmtTrackLength renders the length of a single track down to the second. The
+// coarse fmtDuration is for sums of listening time, where seconds are noise,
+// but a track length is what the track is measured by.
+func fmtTrackLength(seconds int64) string {
+	if seconds <= 0 {
+		return "—"
+	}
+	h := seconds / 3600
+	m := seconds % 3600 / 60
+	s := seconds % 60
+	switch {
+	case h > 0:
+		return fmt.Sprintf("%dh %dm %ds", h, m, s)
+	case m > 0:
+		return fmt.Sprintf("%dm %ds", m, s)
+	default:
+		return fmt.Sprintf("%ds", s)
+	}
+}
+
 func fmtDate(t time.Time, loc *time.Location) string {
 	if t.IsZero() || t.Unix() < 0 {
 		return "—"

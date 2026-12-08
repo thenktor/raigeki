@@ -224,7 +224,7 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	if track.Duration > 0 {
-		page.Meta = append(page.Meta, metaPair{Label: "Duration", Value: fmtDuration(int64(track.Duration))})
+		page.Meta = append(page.Meta, metaPair{Label: "Duration", Value: fmtTrackLength(int64(track.Duration))})
 	}
 	if al, err := s.store.GetAllTrackAliases(ctx, id); err == nil {
 		page.Aliases = al
