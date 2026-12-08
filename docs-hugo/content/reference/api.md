@@ -125,7 +125,6 @@ All of these need an API key or a session.
 | `POST /apis/web/v1/{kind}/{id}/aliases` | `{"alias": "…"}`, `201` |
 | `PATCH /apis/web/v1/{kind}/{id}/aliases/primary` | `{"alias": "…"}` |
 | `POST /apis/web/v1/track/{id}/artists` | `{"artist_ids": [1, 2]}` |
-| `DELETE /apis/web/v1/track/{id}/artists/{artist_id}` | — |
 | `PATCH /apis/web/v1/track/{id}/artists/{artist_id}` | `{"is_primary": true}` |
 | `PATCH /apis/web/v1/album/{id}/artists/{artist_id}` | `{"is_primary": true}` |
 | `PATCH /apis/web/v1/{kind}/{id}/image` | multipart upload, field `image` |
@@ -173,9 +172,8 @@ That is not a limitation of the transport: neither is a single row.
   artist disappear with them. That is why a merge can remove items that have
   nothing to do with the two IDs in the request.
 
-Only the deletes that belong to editing stay in the API: aliases, an artist on a
-track and a single listen. Read [Editing Data](/guides/editing) before you use
-them; there is no undo.
+The only delete that stays in the API is a single listen. Read
+[Editing Data](/guides/editing) before you use it; there is no undo.
 
 ## Account
 

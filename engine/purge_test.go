@@ -374,3 +374,78 @@ func TestDeleteAliasData(t *testing.T) {
 		require.ErrorContains(t, err, `has no alias "Alt name"`)
 	})
 }
+
+// Taking an artist off a track refuses the primary one and an artist that is not
+// on the track, and it does what it says after the word.
+func TestRemoveTrackArtistData(t *testing.T) {
+	// A duet: artist 1 is the primary one, the guest is the one that can go.
+	newStore := func(t *testing.T) (db.DB, int32, int32, int32) {
+		t.Helper()
+		ctx := context.Background()
+		store, err := sqlite.NewInMemory()
+		require.NoError(t, err)
+		seedListens(t, store)
+		guest, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Guest"})
+		require.NoError(t, err)
+		track, err := store.SaveTrack(ctx, db.SaveTrackOpts{
+			Title:     "Duet",
+			AlbumID:   1,
+			ArtistIDs: []int32{1, guest.ID},
+		})
+		require.NoError(t, err)
+		// A track without listens is removed by the cleanup that runs after the
+		// change, so the track under test needs one.
+		user, err := store.GetUserByUsername(ctx, "test")
+		require.NoError(t, err)
+		require.NoError(t, store.SaveListen(ctx, db.SaveListenOpts{
+			TrackID: track.ID, UserID: user.ID, Time: time.Now(),
+		}))
+		return store, track.ID, 1, guest.ID
+	}
+
+	t.Run("removed", func(t *testing.T) {
+		ctx := context.Background()
+		store, trackID, primary, guest := newStore(t)
+
+		var out bytes.Buffer
+		l := zerolog.Nop()
+		require.NoError(t, removeTrackArtistData(ctx, &l, store, &out, strings.NewReader("DELETE\n"), trackID, guest, false))
+		assert.Contains(t, out.String(), `This removes the artist "Guest" from the track "Duet".`)
+		assert.Contains(t, out.String(), "Type DELETE to continue:")
+
+		artists, err := store.GetArtistsForTrack(ctx, trackID)
+		require.NoError(t, err)
+		require.Len(t, artists, 1)
+		assert.EqualValues(t, primary, artists[0].ID)
+	})
+
+	t.Run("primary", func(t *testing.T) {
+		store, trackID, primary, _ := newStore(t)
+
+		var out bytes.Buffer
+		l := zerolog.Nop()
+		err := removeTrackArtistData(context.Background(), &l, store, &out, strings.NewReader("DELETE\n"), trackID, primary, true)
+		require.ErrorContains(t, err, "is the primary artist")
+	})
+
+	t.Run("not on the track", func(t *testing.T) {
+		store, trackID, _, _ := newStore(t)
+
+		var out bytes.Buffer
+		l := zerolog.Nop()
+		err := removeTrackArtistData(context.Background(), &l, store, &out, strings.NewReader("DELETE\n"), trackID, 424242, true)
+		require.ErrorContains(t, err, "no artist with id 424242")
+	})
+
+	t.Run("refused", func(t *testing.T) {
+		ctx := context.Background()
+		store, trackID, _, guest := newStore(t)
+
+		var out bytes.Buffer
+		l := zerolog.Nop()
+		require.Error(t, removeTrackArtistData(ctx, &l, store, &out, strings.NewReader("no\n"), trackID, guest, false))
+		artists, err := store.GetArtistsForTrack(ctx, trackID)
+		require.NoError(t, err)
+		assert.Len(t, artists, 2)
+	})
+}

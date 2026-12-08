@@ -26,6 +26,10 @@ import (
 	"github.com/thenktor/raigeki/internal/models"
 )
 
+// noEnv is the getenv the engine functions take: cfg is loaded in TestMain
+// already, so the values are not read again.
+func noEnv(string) string { return "" }
+
 var session string
 var apikey string
 var loginOnce sync.Once
@@ -344,8 +348,6 @@ func TestGetters(t *testing.T) {
 // Merging moved to the command line. These tests drive the engine functions
 // that the binary calls; they write to the same database the server reads.
 func TestMerge(t *testing.T) {
-	noEnv := func(string) string { return "" }
-
 	truncateTestData(t)
 	t.Run("Submit Listens", doSubmitListens)
 
@@ -380,8 +382,6 @@ func TestMerge(t *testing.T) {
 }
 
 func TestMerge_ConflictingListens(t *testing.T) {
-	noEnv := func(string) string { return "" }
-
 	truncateTestData(t)
 	t.Run("Submit Listens For Merge Conflict", doSubmitListensForMergeConflict)
 
@@ -397,6 +397,23 @@ func TestMerge_ConflictingListens(t *testing.T) {
 	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/artist/2")
 	require.NoError(t, err)
 	assert.Equal(t, 404, resp.StatusCode)
+}
+
+// Taking an artist off a track moved to the command line.
+func TestRemoveTrackArtistIsNotInTheAPI(t *testing.T) {
+	truncateTestData(t)
+	t.Run("Submit Listens", doSubmitListens)
+
+	resp, err := makeAuthRequest(t, session, "DELETE", "/apis/web/v1/track/1/artists/1", nil)
+	require.NoError(t, err)
+	// the path still serves a GET, so only the method is gone
+	assert.Equal(t, 405, resp.StatusCode, "the route is gone")
+
+	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/track/1/artists")
+	require.NoError(t, err)
+	assert.Equal(t, 200, resp.StatusCode, "the artists are still listed")
+
+	truncateTestData(t)
 }
 
 // The routes are gone: a merge over HTTP must not move anything.
@@ -1033,10 +1050,8 @@ func TestUpdateArtists_Track(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, exists, "expected artist 2 to be associated with track 1")
 
-	// happy path: remove artist 2 from track 1
-	resp, err = makeAuthRequest(t, session, "DELETE", "/apis/web/v1/track/1/artists/2", nil)
-	require.NoError(t, err)
-	require.Equal(t, http.StatusNoContent, resp.StatusCode)
+	// happy path: remove artist 2 from track 1 — a command on the server now
+	require.NoError(t, engine.RemoveTrackArtist(noEnv, io.Discard, strings.NewReader("DELETE\n"), "vTest", "testsha", 1, 2, false))
 
 	exists, err = store.RowExists(`
 		SELECT EXISTS (

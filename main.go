@@ -85,6 +85,8 @@ type flags struct {
 	replaceImage bool
 	kind         string
 	alias        string
+	track        int32
+	artist       int32
 }
 
 // command is one subcommand of the binary.
@@ -104,7 +106,10 @@ type command struct {
 	// kind and alias register -kind and -alias.
 	kind  bool
 	alias bool
-	run   func(flags) error
+	// track and artist name the flags that take an id of that kind.
+	track  string
+	artist string
+	run    func(flags) error
 }
 
 // usageError marks a command line the binary could not make sense of; it exits
@@ -164,9 +169,17 @@ func run(args []string, out io.Writer, version, commit string) error {
 		if cmd.alias {
 			fs.StringVar(&f.alias, "alias", "", "the alias exactly as it is stored")
 		}
+		var trackID, artistID int
+		if cmd.track != "" {
+			fs.IntVar(&trackID, cmd.track, 0, "the id of the track")
+		}
+		if cmd.artist != "" {
+			fs.IntVar(&artistID, cmd.artist, 0, "the id of the artist")
+		}
 		// flag exits with 2 on a wrong flag, which is what we want.
 		_ = fs.Parse(args[1:])
 		f.id, f.from = int32(id), int32(from)
+		f.track, f.artist = int32(trackID), int32(artistID)
 
 		if cmd.id != "" && f.id < 1 {
 			return usageError{fmt.Sprintf("%s needs -%s, run %q for an overview", cmd.name, cmd.id, "raigeki help")}
@@ -182,6 +195,12 @@ func run(args []string, out io.Writer, version, commit string) error {
 		}
 		if cmd.alias && f.alias == "" {
 			return usageError{fmt.Sprintf("%s needs -alias, run %q for an overview", cmd.name, "raigeki help")}
+		}
+		if cmd.track != "" && f.track < 1 {
+			return usageError{fmt.Sprintf("%s needs -%s, run %q for an overview", cmd.name, cmd.track, "raigeki help")}
+		}
+		if cmd.artist != "" && f.artist < 1 {
+			return usageError{fmt.Sprintf("%s needs -%s, run %q for an overview", cmd.name, cmd.artist, "raigeki help")}
 		}
 		return cmd.run(f)
 	}
@@ -247,6 +266,16 @@ func commands(version, commit string, out io.Writer) []command {
 			alias:  true,
 			run: func(f flags) error {
 				return engine.DeleteAlias(readEnvOrFile, out, os.Stdin, version, commit, f.kind, f.id, f.alias, f.force)
+			},
+		},
+		{
+			name:   "remove-track-artist",
+			usage:  "take one artist off a track",
+			force:  true,
+			track:  "track-id",
+			artist: "artist-id",
+			run: func(f flags) error {
+				return engine.RemoveTrackArtist(readEnvOrFile, out, os.Stdin, version, commit, f.track, f.artist, f.force)
 			},
 		},
 		{

@@ -66,6 +66,7 @@ commands:
   delete-album          delete an album with its tracks and their listens, needs -id
   delete-track          delete a track with its listens, needs -id
   delete-alias          delete one alias of an artist, album or track
+  remove-track-artist   take one artist off a track
   merge-artist          merge the artist -from-id into -into-id and delete the former
   merge-album           merge the album -from-id into -into-id and delete the former
   merge-track           merge the track -from-id into -into-id and delete the former
@@ -139,6 +140,21 @@ about the characters. The command asks for the word `DELETE`, `-force` skips it.
 
 The display name is not an alias that can be removed; make another alias primary
 first, or the entry would be left without a name.
+
+## Taking an artist off a track
+
+A track can have several artists; one of them is the primary one. An artist is
+taken off a track on the server:
+
+```sh
+sudo -u raigeki raigeki remove-track-artist -track-id 944 -artist-id 224
+```
+
+The primary artist cannot be removed — make another one primary first
+(`PATCH /apis/web/v1/track/{id}/artists/{artist_id}` with `{"is_primary": true}`),
+otherwise the track would be left without a name. If the artist had no other
+track, the artist itself is deleted with the last link. The command asks for the
+word `DELETE`, `-force` skips it.
 
 ## Merging two items
 

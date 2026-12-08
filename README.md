@@ -120,6 +120,7 @@ commands:
   delete-album          delete an album with its tracks and their listens, needs -id
   delete-track          delete a track with its listens, needs -id
   delete-alias          delete one alias of an artist, album or track
+  remove-track-artist   take one artist off a track
   merge-artist          merge the artist -from-id into -into-id and delete the former
   merge-album           merge the album -from-id into -into-id and delete the former
   merge-track           merge the track -from-id into -into-id and delete the former

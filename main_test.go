@@ -108,3 +108,18 @@ func TestRunDeleteAliasNeedsFlags(t *testing.T) {
 		}
 	}
 }
+
+// remove-track-artist needs both ids.
+func TestRunRemoveTrackArtistNeedsBothIDs(t *testing.T) {
+	for _, args := range [][]string{
+		{"remove-track-artist"},
+		{"remove-track-artist", "-track-id", "944"},
+		{"remove-track-artist", "-artist-id", "224"},
+	} {
+		var out bytes.Buffer
+		var ue usageError
+		if err := run(args, &out, "v0.4.0", "1b2c3d4"); !errors.As(err, &ue) {
+			t.Errorf("%v: got %v, want a usage error", args, err)
+		}
+	}
+}
