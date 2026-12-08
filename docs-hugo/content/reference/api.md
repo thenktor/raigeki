@@ -103,8 +103,7 @@ timeframe is empty and the answer contains nothing. Always pass one.
 | `GET /apis/web/v1/stats` | listen, track, album and artist counts, minutes listened and the averages derived from them |
 | `GET /apis/web/v1/summary` | the rewind summary: top artists, albums, tracks and totals |
 | `GET /apis/web/v1/search?q=…` | artists, albums and tracks matching `q`; without `q` everything |
-| `GET /apis/web/v1/user` | the account behind the key: `{"id", "username", "role"}` |
-| `GET /apis/web/v1/user/apikeys` | all keys of that account |
+| `GET /apis/web/v1/user/apikeys` | all keys of the account, with label and creation time |
 | `GET /apis/web/v1/export` | the whole library as a JSON download, see [importing](/guides/importing) |
 
 `buckets` is required by the `interest` endpoints; without it they answer

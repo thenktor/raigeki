@@ -737,23 +737,20 @@ func TestAuth(t *testing.T) {
 	})
 	resp, err = http.DefaultClient.Do(req)
 	require.NoError(t, err)
-	require.Equal(t, 405, resp.StatusCode)
+	// no method is left on this path, so it is not found at all
+	require.Equal(t, 404, resp.StatusCode)
 
 	require.NoError(t, engine.RenameUser(noEnv, io.Discard, "vTest", "testsha", "new"))
 
-	// test /user with updated info
-	req, err = http.NewRequest("GET", host()+"/apis/web/v1/user", nil)
+	// the name is changed where it is stored; the session survives because it
+	// belongs to the account, not to its name
+	me, err := store.GetAdminUser(context.Background())
 	require.NoError(t, err)
-	req.AddCookie(&http.Cookie{
-		Name:  "raigeki_session",
-		Value: s,
-	})
-	resp, err = http.DefaultClient.Do(req)
+	require.NotNil(t, me)
+	require.Equal(t, "new", me.Username)
+	resp, err = makeAuthRequest(t, s, "GET", "/apis/web/v1/user/apikeys", nil)
 	require.NoError(t, err)
 	require.Equal(t, 200, resp.StatusCode)
-	var me models.User
-	require.NoError(t, json.NewDecoder(resp.Body).Decode(&me))
-	require.Equal(t, "new", me.Username)
 
 	// the password is changed in the web interface, which is the only place left
 	// for it besides reset-password
@@ -845,7 +842,7 @@ func TestAuth(t *testing.T) {
 	require.True(t, cleared, "logout clears the session cookie")
 
 	// the session is gone in the database too
-	resp, err = makeAuthRequest(t, s, "GET", "/apis/web/v1/user", nil)
+	resp, err = makeAuthRequest(t, s, "GET", "/apis/web/v1/user/apikeys", nil)
 	require.NoError(t, err)
 	require.Equal(t, 401, resp.StatusCode)
 
