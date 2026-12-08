@@ -143,6 +143,9 @@ func get(t *testing.T, h http.Handler, path string, headers map[string]string) *
 // Track, listen and album rows link the artist to its page.
 const artistSub = `<span class="item-sub"><a href="/artist/1">Test Artist</a></span>`
 
+// The artist under the title of an album or track page is a link as well.
+const subtitleLink = `<p class="subtitle"><a href="/artist/1">Test Artist</a></p>`
+
 func TestPagesRender(t *testing.T) {
 	h := handlerFor(t)
 
@@ -159,11 +162,11 @@ func TestPagesRender(t *testing.T) {
 		{"/rewind", []string{"Rewind"}},
 		{"/artist/1", []string{"Test Artist", "listens", `class="ph xl artist"`, `href="https://musicbrainz.org/artist/11111111-1111-1111-1111-111111111111"`}},
 		// albums and tracks without artwork fall back to the disc, artists to the silhouette
-		{"/album/1", []string{"Test Album", "Test Track", `class="ph xl disc"`,
+		{"/album/1", []string{"Test Album", "Test Track", `class="ph xl disc"`, subtitleLink,
 			`href="https://musicbrainz.org/release/22222222-2222-2222-2222-222222222222"`,
 			`href="https://musicbrainz.org/release-group/44444444-4444-4444-4444-444444444444"`,
 			"MusicBrainz release group"}},
-		{"/track/1", []string{"Test Track", "Test Artist", `class="ph xl disc"`, `href="https://musicbrainz.org/recording/33333333-3333-3333-3333-333333333333"`}},
+		{"/track/1", []string{"Test Track", "Test Artist", `class="ph xl disc"`, subtitleLink, `href="https://musicbrainz.org/recording/33333333-3333-3333-3333-333333333333"`}},
 		{"/login", []string{"Log in"}},
 	}
 
@@ -849,5 +852,48 @@ func TestTrackLastPlayedIsNotPaged(t *testing.T) {
 	body := get(t, h, "/track/1", nil).Body.String()
 	if strings.Contains(body, `class="pager"`) {
 		t.Error("track page shows a pager, it is not paged")
+	}
+}
+
+// The artist is linked in the subtitle, so there is no second artist chip next
+// to it; the track page keeps the chip that leads to its album.
+func TestMediaHeaderHasNoArtistChip(t *testing.T) {
+	h := handlerFor(t)
+
+	album := get(t, h, "/album/1", nil).Body.String()
+	if strings.Contains(album, `class="chip"`) {
+		t.Error("album page still shows a chip next to the linked subtitle")
+	}
+
+	track := get(t, h, "/track/1", nil).Body.String()
+	if n := strings.Count(track, `class="chip"`); n != 1 {
+		t.Errorf("track page shows %d chips, want only the album one", n)
+	}
+	if !strings.Contains(track, `<a class="chip" href="/album/1">Album: Test Album</a>`) {
+		t.Error("track page is missing the album chip")
+	}
+}
+
+// One alias is the canonical name, which is already the title; the chips only
+// make sense from two aliases on.
+func TestAliasChipsNeedMoreThanOne(t *testing.T) {
+	h := handlerFor(t)
+
+	for _, path := range []string{"/artist/1", "/album/1", "/track/1"} {
+		if body := get(t, h, path, nil).Body.String(); strings.Contains(body, `class="aliases"`) {
+			t.Errorf("%s: single alias rendered as chip", path)
+		}
+	}
+
+	// a second alias turns the chips on
+	if err := testStore.SaveArtistAliases(context.Background(), 1, []string{"Test Artist Alias"}, "MusicBrainz"); err != nil {
+		t.Fatalf("SaveArtistAliases: %v", err)
+	}
+	body := get(t, h, "/artist/1", nil).Body.String()
+	if !strings.Contains(body, `class="aliases"`) {
+		t.Error("two aliases: chips are missing")
+	}
+	if !strings.Contains(body, `<span class="chip small" title="MusicBrainz">Test Artist Alias</span>`) {
+		t.Error("the second alias is not among the chips")
 	}
 }

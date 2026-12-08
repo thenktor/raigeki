@@ -22,10 +22,11 @@ type metaPair struct {
 
 type mediaPage struct {
 	base
-	Kind         string
-	ID           int32
-	Title        string
-	Subtitle     string
+	Kind  string
+	ID    int32
+	Title string
+	// Artists is the subtitle under the title, each name linked to its page.
+	Artists      []artistLink
 	Image        string
 	Placeholder  string
 	ListenCount  int64
@@ -144,16 +145,13 @@ func (s *Server) albumPage(w http.ResponseWriter, r *http.Request) {
 		Kind:         "album",
 		ID:           album.ID,
 		Title:        album.Title,
-		Subtitle:     artistNames(album.Artists),
+		Artists:      artistLinks(album.Artists),
 		Image:        imageURL(album.Image),
 		Placeholder:  "disc",
 		ListenCount:  album.ListenCount,
 		TimeListened: album.TimeListened,
 		FirstListen:  album.FirstListen,
 		AllTimeRank:  album.AllTimeRank,
-	}
-	for _, a := range album.Artists {
-		page.Links = append(page.Links, mediaLink{Name: a.Name, URL: "/artist/" + itoa(a.ID)})
 	}
 	if album.MbzID != nil {
 		page.Meta = append(page.Meta, metaPair{
@@ -214,7 +212,7 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request) {
 		Kind:         "track",
 		ID:           track.ID,
 		Title:        track.Title,
-		Subtitle:     artistNames(track.Artists),
+		Artists:      artistLinks(track.Artists),
 		Image:        imageURL(track.Image),
 		Placeholder:  "disc",
 		ListenCount:  track.ListenCount,
@@ -222,9 +220,6 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request) {
 		FirstListen:  track.FirstListen,
 		AllTimeRank:  track.AllTimeRank,
 		AlbumID:      track.AlbumID,
-	}
-	for _, a := range track.Artists {
-		page.Links = append(page.Links, mediaLink{Name: a.Name, URL: "/artist/" + itoa(a.ID)})
 	}
 	if track.MbzID != nil {
 		page.Meta = append(page.Meta, metaPair{
@@ -242,7 +237,7 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request) {
 	if track.AlbumID > 0 {
 		if album, err := s.store.GetAlbum(ctx, db.GetAlbumOpts{ID: track.AlbumID}); err == nil && album != nil {
 			page.AlbumTitle = album.Title
-			page.Links = append([]mediaLink{{Name: "Album: " + album.Title, URL: "/album/" + itoa(album.ID)}}, page.Links...)
+			page.Links = append(page.Links, mediaLink{Name: "Album: " + album.Title, URL: "/album/" + itoa(album.ID)})
 		}
 	}
 

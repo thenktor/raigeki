@@ -373,6 +373,7 @@ code {
 .media-meta { display: flex; flex-direction: column; gap: .6rem; min-width: 0; flex: 1; }
 .kind { color: var(--primary); font-size: .75rem; text-transform: uppercase; letter-spacing: .1em; font-weight: 700; }
 .subtitle { margin: 0; color: var(--fg-2); }
+.subtitle a:hover { text-decoration: underline; }
 
 .media-stats { display: flex; flex-wrap: wrap; gap: 1.5rem; }
 .media-stats div { display: flex; flex-direction: column; }

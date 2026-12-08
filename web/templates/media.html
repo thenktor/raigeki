@@ -12,7 +12,7 @@
       {{if .Message}}<p class="notice ok">{{.Message}}</p>{{end}}
       {{if .Error}}<p class="notice err">{{.Error}}</p>{{end}}
       <h1>{{.Title}}</h1>
-      {{if .Subtitle}}<p class="subtitle">{{.Subtitle}}</p>{{end}}
+      {{if .Artists}}<p class="subtitle">{{template "artistLinks" .Artists}}</p>{{end}}
 
       <div class="media-stats">
         <div><strong>{{num .ListenCount}}</strong><span>listens</span></div>
@@ -36,7 +36,9 @@
       </dl>
       {{end}}
 
-      {{if .Aliases}}
+      {{/* A single alias is the canonical name itself, showing it as a chip next
+           to the title only repeats the title. */}}
+      {{if gt (len .Aliases) 1}}
       <p class="aliases">
         {{range .Aliases}}<span class="chip small" title="{{.Source}}">{{.Alias}}</span>{{end}}
       </p>
