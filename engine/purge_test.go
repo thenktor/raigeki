@@ -1139,3 +1139,83 @@ func TestRenameApiKeyData(t *testing.T) {
 		require.ErrorContains(t, renameApiKeyData(ctx, &l, store, 1, "   "), "must not be blank")
 	})
 }
+
+// Adding a listen by hand, which POST /listens still does over HTTP.
+func TestAddListenData(t *testing.T) {
+	newStore := func(t *testing.T) *sqlite.Sqlite {
+		t.Helper()
+		ctx := context.Background()
+		store, err := sqlite.NewInMemory()
+		require.NoError(t, err)
+		_, err = store.SaveUser(ctx, db.SaveUserOpts{Username: "admin", Password: "hunter2hunter2", Role: models.UserRoleAdmin})
+		require.NoError(t, err)
+		artist, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Sayuri"})
+		require.NoError(t, err)
+		album, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "Sanketsu Girl", ArtistIDs: []int32{artist.ID}})
+		require.NoError(t, err)
+		_, err = store.SaveTrack(ctx, db.SaveTrackOpts{Title: "Tower of Flower", AlbumID: album.ID, ArtistIDs: []int32{artist.ID}})
+		require.NoError(t, err)
+		return store
+	}
+	count := func(t *testing.T, store *sqlite.Sqlite) int {
+		t.Helper()
+		n, err := store.Count(`SELECT COUNT(*) FROM listens`, 0, 0)
+		require.NoError(t, err)
+		return int(n)
+	}
+
+	t.Run("added", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+
+		require.NoError(t, addListenData(ctx, &l, store, 1, 1700000000, ""))
+		require.Equal(t, 1, count(t, store))
+
+		// the client falls back to the command line, so the feed says where it
+		// came from
+		var client string
+		require.NoError(t, store.QueryRow(`SELECT client FROM listens`).Scan(&client))
+		assert.Equal(t, "Command line", client)
+	})
+
+	t.Run("own client", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+
+		require.NoError(t, addListenData(ctx, &l, store, 1, 1700000000, "  Turntable  "))
+		var client string
+		require.NoError(t, store.QueryRow(`SELECT client FROM listens`).Scan(&client))
+		assert.Equal(t, "Turntable", client)
+	})
+
+	t.Run("twice is not an error and not a second listen", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+
+		require.NoError(t, addListenData(ctx, &l, store, 1, 1700000000, ""))
+		require.NoError(t, addListenData(ctx, &l, store, 1, 1700000000, ""))
+		assert.Equal(t, 1, count(t, store))
+	})
+
+	t.Run("no track", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+
+		require.ErrorContains(t, addListenData(ctx, &l, store, 99, 1700000000, ""), "no track with id 99")
+		assert.Equal(t, 0, count(t, store))
+	})
+
+	t.Run("future timestamp", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+
+		future := time.Now().Add(24 * time.Hour).Unix()
+		require.ErrorContains(t, addListenData(ctx, &l, store, 1, future, ""), "in the future")
+		assert.Equal(t, 0, count(t, store))
+	})
+}

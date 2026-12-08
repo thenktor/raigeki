@@ -2,13 +2,91 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/rs/zerolog"
 	"github.com/thenktor/raigeki/internal/db"
 )
+
+// AddListen adds one listen of a track at the given timestamp — what POST /listens
+// does over HTTP, for history a scrobbler never reported.
+func AddListen(getenv func(string) string, w io.Writer, version, commit string, trackID int32, timestamp int64, client string) error {
+	l, ctx, err := initLogger(getenv, version, commit, w)
+	if err != nil {
+		return fmt.Errorf("AddListen: %w", err)
+	}
+
+	store := connectDB(l)
+	defer store.Close(ctx)
+
+	if err := addListenData(ctx, l, store, trackID, timestamp, client); err != nil {
+		return fmt.Errorf("AddListen: %w", err)
+	}
+	return nil
+}
+
+// addListenData is the part that talks to the database, separated so a test can
+// hand in its own store.
+func addListenData(ctx context.Context, l *zerolog.Logger, store db.DB, trackID int32, timestamp int64, client string) error {
+	track, err := store.GetTrack(ctx, db.GetTrackOpts{ID: trackID})
+	if err != nil || track == nil {
+		return fmt.Errorf("no track with id %d", trackID)
+	}
+
+	// The API answers 400 for this, the command says which stamp is too late.
+	if now := time.Now().Unix(); timestamp > now {
+		return fmt.Errorf("the timestamp %s is in the future, now is %s",
+			listenTime(timestamp), listenTime(now))
+	}
+
+	// SaveListen inserts with OR IGNORE, so a second call would report success
+	// for a listen that was already there.
+	existing, err := store.GetListensPaginated(ctx, db.GetItemsOpts{
+		Page:      1,
+		Limit:     1,
+		TrackID:   int(trackID),
+		Timeframe: db.Timeframe{FromUnix: timestamp, ToUnix: timestamp},
+	})
+	if err != nil {
+		return fmt.Errorf("look for the listen: %w", err)
+	}
+	if existing != nil && existing.TotalCount > 0 {
+		l.Info().Msgf("The track %q already has a listen at %s", track.Title, listenTime(timestamp))
+		return nil
+	}
+
+	// Without a session the listen belongs to the admin, the only account these
+	// commands know about.
+	user, err := store.GetAdminUser(ctx)
+	if err != nil {
+		return fmt.Errorf("read the admin user: %w", err)
+	}
+	if user == nil {
+		return errors.New("no admin user found, start the server once to create it")
+	}
+
+	client = strings.TrimSpace(client)
+	if client == "" {
+		client = "Command line"
+	}
+
+	if err := store.SaveListen(ctx, db.SaveListenOpts{
+		TrackID: trackID,
+		Time:    time.Unix(timestamp, 0),
+		UserID:  user.ID,
+		Client:  client,
+	}); err != nil {
+		return fmt.Errorf("save the listen: %w", err)
+	}
+
+	l.Info().Msgf("Added the listen of the track %q (%d) at %s as %q",
+		track.Title, trackID, listenTime(timestamp), client)
+	return nil
+}
 
 // DeleteListen deletes one listen: the one of the track with trackID at the given
 // timestamp. Track and time together identify it.

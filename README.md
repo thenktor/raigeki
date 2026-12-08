@@ -132,6 +132,7 @@ commands:
   set-primary-alias     make an alias the name that is shown
   delete-alias          delete one alias of an artist, album or track
   remove-track-artist   take one artist off a track
+  add-listen            add one listen, needs -track-id and -timestamp
   delete-listen         delete one listen, needs -track-id and -timestamp
   delete-listen-range   delete the listens of a track in a range, needs -track-id, -after, -before
   merge-artist          merge the artist -from-id into -into-id and delete the former

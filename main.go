@@ -89,6 +89,7 @@ type flags struct {
 	mbid         string
 	label        string
 	name         string
+	client       string
 	track        int32
 	artist       int32
 	timestamp    int64
@@ -115,10 +116,12 @@ type command struct {
 	alias bool
 	mbid  bool
 	// label registers -label, labelRequired makes it mandatory (the key is
-	// created without one, renamed with one). rename registers -name.
+	// created without one, renamed with one). rename registers -name. client
+	// registers -client.
 	label         bool
 	labelRequired bool
 	rename        bool
+	client        bool
 	// track and artist name the flags that take an id of that kind.
 	track  string
 	artist string
@@ -216,6 +219,9 @@ func run(args []string, out io.Writer, version, commit string) error {
 		}
 		if cmd.rename {
 			fs.StringVar(&f.name, "name", "", "the new name")
+		}
+		if cmd.client {
+			fs.StringVar(&f.client, "client", "", "what reported the listen, defaults to \"Command line\"")
 		}
 		var trackID, artistID int
 		if cmd.track != "" {
@@ -433,6 +439,16 @@ func commands(version, commit string, out io.Writer) []command {
 			artist: "artist-id",
 			run: func(f flags) error {
 				return engine.RemoveTrackArtist(readEnvOrFile, out, os.Stdin, version, commit, f.track, f.artist, f.force)
+			},
+		},
+		{
+			name:      "add-listen",
+			usage:     "add one listen, needs -track-id and -timestamp",
+			track:     "track-id",
+			timestamp: "timestamp",
+			client:    true,
+			run: func(f flags) error {
+				return engine.AddListen(readEnvOrFile, out, version, commit, f.track, f.timestamp, f.client)
 			},
 		},
 		{

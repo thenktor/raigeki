@@ -136,7 +136,9 @@ is the display name are
 
 `POST /listens` adds a listen with the timestamp you give it — the way to write
 history that a scrobbler never reported. Posting the same track and timestamp
-twice is accepted and changes nothing.
+twice is accepted and changes nothing. The same is available on the server as
+[`raigeki add-listen`](/reference/commands#adding-a-listen), which also refuses a
+timestamp in the future instead of answering `400`.
 
 Removing or overwriting an item is not in this API at all: there is no `DELETE`
 and no merge, and the MusicBrainz ID is set on the server as well. See

@@ -29,6 +29,7 @@ commands:
   set-primary-alias     make an alias the name that is shown
   delete-alias          delete one alias of an artist, album or track
   remove-track-artist   take one artist off a track
+  add-listen            add one listen, needs -track-id and -timestamp
   delete-listen         delete one listen, needs -track-id and -timestamp
   delete-listen-range   delete the listens of a track in a range, needs -track-id, -after, -before
   merge-artist          merge the artist -from-id into -into-id and delete the former
@@ -268,6 +269,28 @@ A wrong ID sends every lookup for this item to the wrong entry — cover art,
 release group, duration, the matching of incoming listens. There is no way to
 clear it again, only to overwrite it with the right one.
 {{< /danger >}}
+
+## Adding a listen
+
+For history a scrobbler never reported — a record played on a turntable, a concert
+you were at:
+
+```sh
+sudo -u raigeki raigeki add-listen -track-id 446 -timestamp 1700000000
+Added the listen of the track "Seele" (446) at 2023-11-14 22:13:20 UTC as "Command line"
+```
+
+`-timestamp` is seconds since the epoch, in UTC; the exact second is the identity
+of the listen, so the same track at the same second is not added twice — the
+command says that it already exists and changes nothing. `-client` records what
+reported it and defaults to `Command line`. The listen belongs to the admin user.
+
+The same is possible over HTTP with
+[`POST /apis/web/v1/listens`](/reference/api#writing), which needs an API key and
+takes `track_id`, `unix` and `client` in the body.
+
+The track id is the one in the URL of the track page; there is no search here. A
+timestamp in the future is refused.
 
 ## Deleting a single listen
 
