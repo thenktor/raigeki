@@ -87,6 +87,7 @@ type flags struct {
 	alias        string
 	track        int32
 	artist       int32
+	timestamp    int64
 }
 
 // command is one subcommand of the binary.
@@ -109,7 +110,9 @@ type command struct {
 	// track and artist name the flags that take an id of that kind.
 	track  string
 	artist string
-	run    func(flags) error
+	// timestamp registers a -timestamp flag with that name.
+	timestamp string
+	run       func(flags) error
 }
 
 // usageError marks a command line the binary could not make sense of; it exits
@@ -176,6 +179,9 @@ func run(args []string, out io.Writer, version, commit string) error {
 		if cmd.artist != "" {
 			fs.IntVar(&artistID, cmd.artist, 0, "the id of the artist")
 		}
+		if cmd.timestamp != "" {
+			fs.Int64Var(&f.timestamp, cmd.timestamp, 0, "the timestamp of the listen in seconds since the epoch")
+		}
 		// flag exits with 2 on a wrong flag, which is what we want.
 		_ = fs.Parse(args[1:])
 		f.id, f.from = int32(id), int32(from)
@@ -201,6 +207,9 @@ func run(args []string, out io.Writer, version, commit string) error {
 		}
 		if cmd.artist != "" && f.artist < 1 {
 			return usageError{fmt.Sprintf("%s needs -%s, run %q for an overview", cmd.name, cmd.artist, "raigeki help")}
+		}
+		if cmd.timestamp != "" && f.timestamp < 1 {
+			return usageError{fmt.Sprintf("%s needs -%s, run %q for an overview", cmd.name, cmd.timestamp, "raigeki help")}
 		}
 		return cmd.run(f)
 	}
@@ -276,6 +285,16 @@ func commands(version, commit string, out io.Writer) []command {
 			artist: "artist-id",
 			run: func(f flags) error {
 				return engine.RemoveTrackArtist(readEnvOrFile, out, os.Stdin, version, commit, f.track, f.artist, f.force)
+			},
+		},
+		{
+			name:      "delete-listen",
+			usage:     "delete one listen, needs -track-id and -timestamp",
+			force:     true,
+			track:     "track-id",
+			timestamp: "timestamp",
+			run: func(f flags) error {
+				return engine.DeleteListen(readEnvOrFile, out, os.Stdin, version, commit, f.track, f.timestamp, f.force)
 			},
 		},
 		{

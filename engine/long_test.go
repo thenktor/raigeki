@@ -399,6 +399,23 @@ func TestMerge_ConflictingListens(t *testing.T) {
 	assert.Equal(t, 404, resp.StatusCode)
 }
 
+// Deleting a single listen moved to the command line.
+func TestDeleteListenIsNotInTheAPI(t *testing.T) {
+	truncateTestData(t)
+	t.Run("Submit Listens", doSubmitListens)
+
+	resp, err := makeAuthRequest(t, session, "DELETE", "/apis/web/v1/listens?track_id=1&unix=1", nil)
+	require.NoError(t, err)
+	// the path still serves a GET, so only the method is gone
+	assert.Equal(t, 405, resp.StatusCode, "the route is gone")
+
+	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/listens")
+	require.NoError(t, err)
+	assert.Equal(t, 200, resp.StatusCode, "the feed is still readable")
+
+	truncateTestData(t)
+}
+
 // Taking an artist off a track moved to the command line.
 func TestRemoveTrackArtistIsNotInTheAPI(t *testing.T) {
 	truncateTestData(t)
@@ -781,6 +798,7 @@ func TestAuth(t *testing.T) {
 	require.Equal(t, 401, resp.StatusCode)
 }
 
+// Deleting a listen happens on the server; the track's count has to go to zero.
 func TestDeleteListen(t *testing.T) {
 	login(t)
 	getApiKey(t, session)
@@ -824,14 +842,12 @@ func TestDeleteListen(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, `{"status": "ok"}`, string(respBytes))
 
-	resp, err = makeAuthRequest(t, session, "DELETE", "/apis/web/v1/listens?track_id=1&unix=1749475719", nil)
-	require.NoError(t, err)
-	require.Equal(t, 204, resp.StatusCode)
+	require.NoError(t, engine.DeleteListen(noEnv, io.Discard, strings.NewReader("DELETE\n"), "vTest", "testsha", 1, 1749475719, false))
 
-	// deletes are idempotent
-	resp, err = makeAuthRequest(t, session, "DELETE", "/apis/web/v1/listens?track_id=1&unix=1749475719", nil)
-	require.NoError(t, err)
-	require.Equal(t, 204, resp.StatusCode)
+	// a second delete finds nothing and says so instead of pretending
+	require.ErrorContains(t,
+		engine.DeleteListen(noEnv, io.Discard, strings.NewReader("DELETE\n"), "vTest", "testsha", 1, 1749475719, false),
+		"has no listen at")
 
 	// listen is deleted
 	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/track/1")

@@ -67,6 +67,7 @@ commands:
   delete-track          delete a track with its listens, needs -id
   delete-alias          delete one alias of an artist, album or track
   remove-track-artist   take one artist off a track
+  delete-listen         delete one listen, needs -track-id and -timestamp
   merge-artist          merge the artist -from-id into -into-id and delete the former
   merge-album           merge the album -from-id into -into-id and delete the former
   merge-track           merge the track -from-id into -into-id and delete the former
@@ -155,6 +156,19 @@ The primary artist cannot be removed — make another one primary first
 otherwise the track would be left without a name. If the artist had no other
 track, the artist itself is deleted with the last link. The command asks for the
 word `DELETE`, `-force` skips it.
+
+## Deleting a single listen
+
+One listen is identified by its track and its timestamp:
+
+```sh
+sudo -u raigeki raigeki delete-listen -track-id 446 -timestamp 1135024438
+```
+
+`-timestamp` is in seconds since the epoch, exactly as stored — no rounding, no time
+zone. `GET /apis/web/v1/listens` and the JSON export both show the timestamp of
+every listen. The command names the track and the time in UTC, asks for the word
+`DELETE`, and refuses when there is no such listen. `-force` skips the question.
 
 ## Merging two items
 

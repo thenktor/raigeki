@@ -129,7 +129,6 @@ All of these need an API key or a session.
 | `PATCH /apis/web/v1/album/{id}/artists/{artist_id}` | `{"is_primary": true}` |
 | `PATCH /apis/web/v1/{kind}/{id}/image` | multipart upload, field `image` |
 | `POST /apis/web/v1/listens` | `{"track_id": 446, "unix": 1700000000, "client": "…"}`, `201` |
-| `DELETE /apis/web/v1/listens?track_id=446&unix=1700000000` | — |
 
 `PATCH {kind}/{id}` answers `400 no updatable fields provided` when the body
 carries nothing it knows, and `400 provided musicbrainz id is invalid` for a
@@ -172,8 +171,8 @@ That is not a limitation of the transport: neither is a single row.
   artist disappear with them. That is why a merge can remove items that have
   nothing to do with the two IDs in the request.
 
-The only delete that stays in the API is a single listen. Read
-[Editing Data](/guides/editing) before you use it; there is no undo.
+No `DELETE` is left in the API except revoking an API key: everything that
+removes data is a command on the server.
 
 ## Account
 

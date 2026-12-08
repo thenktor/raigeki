@@ -449,3 +449,62 @@ func TestRemoveTrackArtistData(t *testing.T) {
 		assert.Len(t, artists, 2)
 	})
 }
+
+// A listen is identified by track and timestamp: an unknown one is an error, and
+// the delete only happens after the word.
+func TestDeleteListenData(t *testing.T) {
+	newStore := func(t *testing.T) (db.DB, int32, int64) {
+		t.Helper()
+		store, err := sqlite.NewInMemory()
+		require.NoError(t, err)
+		seedListens(t, store)
+		// seedListens writes two listens an hour apart for track 1
+		all := db.Timeframe{FromUnix: 1, ToUnix: time.Now().Unix()}
+		res, err := store.GetListensPaginated(context.Background(), db.GetItemsOpts{Page: 1, Limit: 1, Timeframe: all})
+		require.NoError(t, err)
+		require.NotNil(t, res)
+		require.NotEmpty(t, res.Items)
+		return store, 1, res.Items[0].Time.Unix()
+	}
+
+	t.Run("deleted", func(t *testing.T) {
+		ctx := context.Background()
+		store, trackID, unix := newStore(t)
+
+		var out bytes.Buffer
+		l := zerolog.Nop()
+		require.EqualValues(t, 2, listenCount(t, store))
+		require.NoError(t, deleteListenData(ctx, &l, store, &out, strings.NewReader("DELETE\n"), trackID, unix, false))
+		assert.Contains(t, out.String(), `This deletes the listen of the track "Test Track" at`)
+		assert.Contains(t, out.String(), "Type DELETE to continue:")
+		assert.EqualValues(t, 1, listenCount(t, store))
+	})
+
+	t.Run("refused", func(t *testing.T) {
+		ctx := context.Background()
+		store, trackID, unix := newStore(t)
+
+		var out bytes.Buffer
+		l := zerolog.Nop()
+		require.Error(t, deleteListenData(ctx, &l, store, &out, strings.NewReader("no\n"), trackID, unix, false))
+		assert.EqualValues(t, 2, listenCount(t, store))
+	})
+
+	t.Run("no such listen", func(t *testing.T) {
+		store, trackID, _ := newStore(t)
+
+		var out bytes.Buffer
+		l := zerolog.Nop()
+		err := deleteListenData(context.Background(), &l, store, &out, strings.NewReader("DELETE\n"), trackID, 1234567890, true)
+		require.ErrorContains(t, err, "has no listen at")
+	})
+
+	t.Run("unknown track", func(t *testing.T) {
+		store, _, unix := newStore(t)
+
+		var out bytes.Buffer
+		l := zerolog.Nop()
+		err := deleteListenData(context.Background(), &l, store, &out, strings.NewReader("DELETE\n"), 999, unix, true)
+		require.ErrorContains(t, err, "no track with id 999")
+	})
+}
