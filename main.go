@@ -87,6 +87,7 @@ type flags struct {
 	kind         string
 	alias        string
 	mbid         string
+	label        string
 	track        int32
 	artist       int32
 	timestamp    int64
@@ -112,6 +113,8 @@ type command struct {
 	kind  bool
 	alias bool
 	mbid  bool
+	// label registers -label.
+	label bool
 	// track and artist name the flags that take an id of that kind.
 	track  string
 	artist string
@@ -204,6 +207,9 @@ func run(args []string, out io.Writer, version, commit string) error {
 		if cmd.mbid {
 			fs.StringVar(&f.mbid, "mbid", "", "the MusicBrainz ID as a UUID")
 		}
+		if cmd.label {
+			fs.StringVar(&f.label, "label", "", "what the key is for, e.g. the name of the client")
+		}
 		var trackID, artistID int
 		if cmd.track != "" {
 			fs.IntVar(&trackID, cmd.track, 0, "the id of the track")
@@ -284,6 +290,14 @@ func commands(version, commit string, out io.Writer) []command {
 			usage: "generate a new admin password and invalidate the sessions",
 			run: func(flags) error {
 				return engine.ResetPassword(readEnvOrFile, out, version, commit)
+			},
+		},
+		{
+			name:  "add-apikey",
+			usage: "create an api key and print it",
+			label: true,
+			run: func(f flags) error {
+				return engine.AddApiKey(readEnvOrFile, out, version, commit, f.label)
 			},
 		},
 		{

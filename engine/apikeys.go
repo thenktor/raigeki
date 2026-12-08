@@ -4,11 +4,13 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/rs/zerolog"
 	"github.com/thenktor/raigeki/internal/db"
 	"github.com/thenktor/raigeki/internal/models"
+	"github.com/thenktor/raigeki/internal/utils"
 )
 
 // ListApiKeys prints the API keys with their id, so one can be deleted by id.
@@ -44,6 +46,55 @@ func writeApiKeys(w io.Writer, keys []models.ApiKey) error {
 			k.ID, k.Label, k.UserID, k.CreatedAt.UTC().Format("2006-01-02 15:04:05"), k.Key)
 	}
 	return table.Flush()
+}
+
+// AddApiKey creates an API key for the admin user and prints it. The key is only
+// shown once — this output is what to copy into a client.
+func AddApiKey(getenv func(string) string, w io.Writer, version, commit, label string) error {
+	l, ctx, err := initLogger(getenv, version, commit, w)
+	if err != nil {
+		return fmt.Errorf("AddApiKey: %w", err)
+	}
+
+	store := connectDB(l)
+	defer store.Close(ctx)
+
+	if err := addApiKeyData(ctx, l, store, w, label); err != nil {
+		return fmt.Errorf("AddApiKey: %w", err)
+	}
+	return nil
+}
+
+// addApiKeyData is the part that talks to the database, separated so a test can
+// hand in its own store.
+func addApiKeyData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, label string) error {
+	label = strings.TrimSpace(label)
+	if label == "" {
+		label = "API key"
+	}
+
+	// There is no session here, so the key belongs to the admin of the instance —
+	// the only user whose keys the commands list and delete.
+	user, err := store.GetAdminUser(ctx)
+	if err != nil {
+		return fmt.Errorf("read the admin user: %w", err)
+	}
+	if user == nil {
+		return fmt.Errorf("no admin user found, start the server once to create it")
+	}
+
+	key, err := utils.GenerateRandomString(48)
+	if err != nil {
+		return fmt.Errorf("generate the key: %w", err)
+	}
+
+	saved, err := store.SaveApiKey(ctx, db.SaveApiKeyOpts{UserID: user.ID, Key: key, Label: label})
+	if err != nil {
+		return fmt.Errorf("save the key: %w", err)
+	}
+
+	l.Info().Msgf("Created the api key %q (%d) for user %q", saved.Label, saved.ID, user.Username)
+	return writeApiKeys(w, []models.ApiKey{*saved})
 }
 
 // DeleteApiKey deletes one API key by its id.

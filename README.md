@@ -119,6 +119,7 @@ lists them:
 commands:
   version               print the version and the commit it was built from
   reset-password        generate a new admin password and invalidate the sessions
+  add-apikey            create an api key and print it
   list-apikeys          list the api keys with their id
   set-mbid              set the MusicBrainz ID of an artist, album or track
   delete-apikey         delete an api key, needs -id

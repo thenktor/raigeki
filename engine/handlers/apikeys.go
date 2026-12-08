@@ -9,50 +9,6 @@ import (
 	"github.com/thenktor/raigeki/internal/utils"
 )
 
-func GenerateApiKeyHandler(store db.UserStore) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		ctx := r.Context()
-		l := logger.FromContext(ctx)
-
-		user := middleware.GetUserFromContext(ctx)
-		if user == nil {
-			l.Debug().Msg("GenerateApiKeyHandler: Invalid user context")
-			utils.WriteError(w, "unauthorized", http.StatusUnauthorized)
-			return
-		}
-
-		body, err := utils.DecodeBody[struct {
-			Label string `json:"label"`
-		}](r)
-		if err != nil || body.Label == "" {
-			l.Debug().Msg("GenerateApiKeyHandler: Invalid or missing label in request body")
-			utils.WriteError(w, "label is required", http.StatusBadRequest)
-			return
-		}
-
-		apiKey, err := utils.GenerateRandomString(48)
-		if err != nil {
-			l.Error().Err(err).Msg("GenerateApiKeyHandler: Failed to generate API key")
-			utils.WriteError(w, "failed to generate api key", http.StatusInternalServerError)
-			return
-		}
-
-		key, err := store.SaveApiKey(ctx, db.SaveApiKeyOpts{
-			UserID: user.ID,
-			Key:    apiKey,
-			Label:  body.Label,
-		})
-		if err != nil {
-			l.Error().Err(err).Msg("GenerateApiKeyHandler: Failed to save API key")
-			utils.WriteError(w, "failed to save api key", http.StatusInternalServerError)
-			return
-		}
-
-		l.Debug().Msgf("GenerateApiKeyHandler: Successfully generated API key ID %d", key.ID)
-		utils.WriteJSON(w, http.StatusCreated, key)
-	}
-}
-
 func GetApiKeysHandler(store db.UserStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()

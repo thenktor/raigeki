@@ -16,6 +16,7 @@ to the server and its database. `raigeki help` prints the list:
 commands:
   version               print the version and the commit it was built from
   reset-password        generate a new admin password and invalidate the sessions
+  add-apikey            create an api key and print it
   list-apikeys          list the api keys with their id
   set-mbid              set the MusicBrainz ID of an artist, album or track
   delete-apikey         delete an api key, needs -id
@@ -282,7 +283,20 @@ confirm.
 
 ## Managing API keys
 
-The keys are listed with their id, which is what the delete command needs:
+A key is created on the server and printed once — this output is the only time you
+see it:
+
+```sh
+sudo -u raigeki raigeki add-apikey -label navidrome
+ID  LABEL      USER  CREATED (UTC)        KEY
+4   navidrome  1     2026-12-08 15:22:08  50fcDpbTbiqwjlQOw7TcV3NC-QdAT1uIIpXnVyKiH6e5D0gX
+```
+
+`-label` is what the key is for, usually the client that will use it; without it
+the key is called "API key". The key belongs to the admin user — the commands work
+without a session, and that is the only account whose keys they can list.
+
+All keys are listed with their id, which is what the delete command needs:
 
 ```sh
 sudo -u raigeki raigeki list-apikeys
@@ -297,9 +311,8 @@ To revoke one — for example because a device is gone — delete it by that id:
 sudo -u raigeki raigeki delete-apikey -id 2
 ```
 
-The command names the label, asks for the word `DELETE` and takes `-force`. New
-keys are created in the web interface under *Settings → API keys*, a session is
-needed for that.
+The command names the label, asks for the word `DELETE` and takes `-force`. A key
+can also be created in the web interface under *Settings → API keys*.
 
 {{< danger >}}
 The client that uses this key stops working immediately. No data is lost — create

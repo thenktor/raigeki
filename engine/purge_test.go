@@ -912,3 +912,60 @@ func TestAddAliasData(t *testing.T) {
 		require.ErrorContains(t, err, "no artist with id 999")
 	})
 }
+
+// Creating a key prints it and stores it for the admin user.
+func TestAddApiKeyData(t *testing.T) {
+	newStore := func(t *testing.T) *sqlite.Sqlite {
+		t.Helper()
+		ctx := context.Background()
+		store, err := sqlite.NewInMemory()
+		require.NoError(t, err)
+		_, err = store.SaveUser(ctx, db.SaveUserOpts{Username: "admin", Password: "hunter2hunter2", Role: models.UserRoleAdmin})
+		require.NoError(t, err)
+		return store
+	}
+
+	t.Run("created", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+
+		var out bytes.Buffer
+		require.NoError(t, addApiKeyData(ctx, &l, store, &out, "navidrome"))
+
+		keys, err := store.GetAllApiKeys(ctx)
+		require.NoError(t, err)
+		require.Len(t, keys, 1)
+		assert.Equal(t, "navidrome", keys[0].Label)
+		assert.Len(t, keys[0].Key, 48, "same length the server generates")
+
+		// the key is printed, with its id, so it can be copied and later deleted
+		assert.Contains(t, out.String(), "navidrome")
+		assert.Contains(t, out.String(), keys[0].Key)
+		assert.Contains(t, out.String(), "1")
+	})
+
+	t.Run("default label", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+
+		var out bytes.Buffer
+		require.NoError(t, addApiKeyData(ctx, &l, store, &out, "   "))
+		keys, err := store.GetAllApiKeys(ctx)
+		require.NoError(t, err)
+		require.Len(t, keys, 1)
+		assert.Equal(t, "API key", keys[0].Label)
+	})
+
+	t.Run("no admin user", func(t *testing.T) {
+		ctx := context.Background()
+		store, err := sqlite.NewInMemory()
+		require.NoError(t, err)
+		l := zerolog.Nop()
+
+		var out bytes.Buffer
+		err = addApiKeyData(ctx, &l, store, &out, "x")
+		require.ErrorContains(t, err, "no admin user found")
+	})
+}

@@ -762,21 +762,19 @@ func TestAuth(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 204, resp.StatusCode)
 
-	// creates api key
-	req, err = http.NewRequest("POST", host()+"/apis/web/v1/user/apikeys", strings.NewReader(`{"label":"testing"}`))
-	require.NoError(t, err)
-	req.AddCookie(&http.Cookie{
-		Name:  "raigeki_session",
-		Value: s,
-	})
-	resp, err = http.DefaultClient.Do(req)
-	require.NoError(t, err)
-	require.Equal(t, 201, resp.StatusCode)
-	var response struct {
-		Key string `json:"key"`
+	// creates an api key — a command on the server now, the key is the last
+	// column it prints
+	var out bytes.Buffer
+	require.NoError(t, engine.AddApiKey(noEnv, &out, "vTest", "testsha", "testing"))
+	// the command prints a table whose last column is the key; the log lines
+	// around it are structured JSON, so look for the 48 characters
+	var response struct{ Key string }
+	for _, line := range strings.Split(out.String(), "\n") {
+		if fields := strings.Fields(line); len(fields) > 0 && len(fields[len(fields)-1]) == 48 {
+			response.Key = fields[len(fields)-1]
+		}
 	}
-	require.NoError(t, json.NewDecoder(resp.Body).Decode(&response))
-	require.NotEmpty(t, response.Key)
+	require.NotEmpty(t, response.Key, "the command prints the key: %s", out.String())
 
 	// validates api key
 	req, err = http.NewRequest("GET", host()+"/apis/listenbrainz/1/validate-token", nil)
@@ -822,16 +820,17 @@ func TestAuth(t *testing.T) {
 	// share, so start a fresh one
 	refreshLogin(t)
 
-	// attempts to create an api key - unauthorized
-	req, err = http.NewRequest("POST", host()+"/apis/web/v1/user/apikeys", strings.NewReader(`{"label":"testing"}`))
+	// the endpoint to create a key is gone
+	resp, err = makeAuthRequest(t, s, "POST", "/apis/web/v1/user/apikeys", strings.NewReader(`{"label":"testing"}`))
 	require.NoError(t, err)
-	req.AddCookie(&http.Cookie{
-		Name:  "raigeki_session",
-		Value: s,
-	})
+	assert.Equal(t, 405, resp.StatusCode)
+
+	// and a protected write without a session is still 401
+	req, err = http.NewRequest("PATCH", host()+"/apis/web/v1/user", strings.NewReader(`{"password":"x"}`))
+	require.NoError(t, err)
 	resp, err = http.DefaultClient.Do(req)
 	require.NoError(t, err)
-	require.Equal(t, 401, resp.StatusCode)
+	assert.Equal(t, 401, resp.StatusCode)
 }
 
 // Deleting a listen happens on the server; the track's count has to go to zero.
