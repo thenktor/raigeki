@@ -89,15 +89,22 @@ Merging cannot be undone. Check both IDs before you run it.
 
 ## Deleting
 
+Artists, albums and tracks are deleted on the server, not over the API:
+
 ```sh
-curl -H "Authorization: Token $KEY" -X DELETE "$RAIGEKI/apis/web/v1/artist/42"
+sudo -u raigeki raigeki delete-artist -id 42
 ```
+
+`delete-album` and `delete-track` work the same way. Each one names the item and
+what goes with it, asks for the word `DELETE` and takes `-force`. See
+[Deleting a single item]({{< relref "/guides/installation#deleting-a-single-item" >}}).
 
 This removes the item together with all of its children and their listens — and
 with more than you may expect: deleting an artist also deletes every album where
-that artist was the last one. The
-[HTTP API reference](/reference/api#deleting-is-not-local) spells out which
-request removes what.
+that artist was the last one, and a merge cleans up orphaned tracks and albums
+database-wide. The
+[HTTP API reference](/reference/api#deleting-an-item-is-not-part-of-the-api)
+spells out which request removes what.
 
 {{< danger >}}
 Deleting cannot be undone. If you want to delete all listening data instead of a

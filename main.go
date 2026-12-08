@@ -84,7 +84,9 @@ type command struct {
 	usage string
 	// force registers -force and hands it to run.
 	force bool
-	run   func(force bool) error
+	// id registers -id and hands the value to run.
+	id  bool
+	run func(force bool, id int32) error
 }
 
 // usageError marks a command line the binary could not make sense of; it exits
@@ -128,9 +130,16 @@ func run(args []string, out io.Writer, version, commit string) error {
 		if cmd.force {
 			fs.BoolVar(&force, "force", false, "delete without asking for confirmation")
 		}
+		var id int
+		if cmd.id {
+			fs.IntVar(&id, "id", 0, "the id of the item, see the URL in the web interface")
+		}
 		// flag exits with 2 on a wrong flag, which is what we want.
 		_ = fs.Parse(args[1:])
-		return cmd.run(force)
+		if cmd.id && id < 1 {
+			return usageError{fmt.Sprintf("%s needs -id, run %q for an overview", cmd.name, "raigeki help")}
+		}
+		return cmd.run(force, int32(id))
 	}
 
 	return usageError{fmt.Sprintf("unknown command %q, run %q for an overview", args[0], "raigeki help")}
@@ -142,7 +151,7 @@ func commands(version, commit string, out io.Writer) []command {
 		{
 			name:  "version",
 			usage: "print the version and the commit it was built from",
-			run: func(bool) error {
+			run: func(bool, int32) error {
 				_, err := fmt.Fprintln(out, engine.VersionLine(version, commit))
 				return err
 			},
@@ -150,23 +159,42 @@ func commands(version, commit string, out io.Writer) []command {
 		{
 			name:  "reset-password",
 			usage: "generate a new admin password and invalidate the sessions",
-			run: func(bool) error {
+			run: func(bool, int32) error {
 				return engine.ResetPassword(readEnvOrFile, out, version, commit)
 			},
 		},
 		{
-			name:  "purge-database",
-			usage: "delete all listening data, keep users and keys",
+			name:  "delete-artist",
+			usage: "delete an artist, its albums and their listens, needs -id",
 			force: true,
-			run: func(force bool) error {
-				return engine.PurgeDatabase(readEnvOrFile, out, os.Stdin, version, commit, force)
+			id:    true,
+			run: func(force bool, id int32) error {
+				return engine.DeleteArtist(readEnvOrFile, out, os.Stdin, version, commit, id, force)
+			},
+		},
+		{
+			name:  "delete-album",
+			usage: "delete an album with its tracks and their listens, needs -id",
+			force: true,
+			id:    true,
+			run: func(force bool, id int32) error {
+				return engine.DeleteAlbum(readEnvOrFile, out, os.Stdin, version, commit, id, force)
+			},
+		},
+		{
+			name:  "delete-track",
+			usage: "delete a track with its listens, needs -id",
+			force: true,
+			id:    true,
+			run: func(force bool, id int32) error {
+				return engine.DeleteTrack(readEnvOrFile, out, os.Stdin, version, commit, id, force)
 			},
 		},
 		{
 			name:  "purge-artist-images",
 			usage: "forget the stored artist pictures",
 			force: true,
-			run: func(force bool) error {
+			run: func(force bool, _ int32) error {
 				return engine.PurgeArtistImages(readEnvOrFile, out, os.Stdin, version, commit, force)
 			},
 		},
@@ -174,8 +202,16 @@ func commands(version, commit string, out io.Writer) []command {
 			name:  "purge-album-images",
 			usage: "forget the stored album covers",
 			force: true,
-			run: func(force bool) error {
+			run: func(force bool, _ int32) error {
 				return engine.PurgeAlbumImages(readEnvOrFile, out, os.Stdin, version, commit, force)
+			},
+		},
+		{
+			name:  "purge-database",
+			usage: "delete all listening data, keep users and keys",
+			force: true,
+			run: func(force bool, _ int32) error {
+				return engine.PurgeDatabase(readEnvOrFile, out, os.Stdin, version, commit, force)
 			},
 		},
 	}

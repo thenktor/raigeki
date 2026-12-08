@@ -62,9 +62,12 @@ it can do:
 commands:
   version               print the version and the commit it was built from
   reset-password        generate a new admin password and invalidate the sessions
-  purge-database        delete all listening data, keep users and keys
+  delete-artist         delete an artist, its albums and their listens, needs -id
+  delete-album          delete an album with its tracks and their listens, needs -id
+  delete-track          delete a track with its listens, needs -id
   purge-artist-images   forget the stored artist pictures
   purge-album-images    forget the stored album covers
+  purge-database        delete all listening data, keep users and keys
 ```
 
 ## Checking the version
@@ -93,6 +96,29 @@ sudo -u raigeki raigeki reset-password
 
 It generates a new random password, prints it to the log and invalidates all
 existing sessions.
+
+## Deleting a single item
+
+Artists, albums and tracks are deleted on the server, not over the API — a delete
+takes their albums, tracks and listens with it:
+
+```sh
+sudo -u raigeki raigeki delete-artist -id 42
+sudo -u raigeki raigeki delete-album -id 153
+sudo -u raigeki raigeki delete-track -id 446
+```
+
+`-id` is the number in the URL of the page in the web interface. Each command
+names the item and what goes with it, asks for the word `DELETE`, and takes
+`-force` to skip the question:
+
+```sh
+sudo -u raigeki raigeki delete-track -id 446 -force
+```
+
+The server can keep running while you do this — SQLite runs in WAL mode, so a
+second process may write while the server reads. What the server caches in
+memory is not touched: the numbers on `/stats` may stay old for up to 30 minutes.
 
 ## Deleting all listening data
 

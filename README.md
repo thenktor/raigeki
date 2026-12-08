@@ -116,12 +116,16 @@ lists them:
 commands:
   version               print the version and the commit it was built from
   reset-password        generate a new admin password and invalidate the sessions
-  purge-database        delete all listening data, keep users and keys
+  delete-artist         delete an artist, its albums and their listens, needs -id
+  delete-album          delete an album with its tracks and their listens, needs -id
+  delete-track          delete a track with its listens, needs -id
   purge-artist-images   forget the stored artist pictures
   purge-album-images    forget the stored album covers
+  purge-database        delete all listening data, keep users and keys
 ```
 
-The purge commands ask for the word `PURGE`, `-force` skips the question.
+The delete commands ask for the word `DELETE`, the purge commands for `PURGE`;
+`-force` skips the question in both.
 
 The HTML routes are served from `/`, the JSON API stays under `/apis/`, and the
 UI talks to the server through small `/_/...` fragment endpoints (search) and

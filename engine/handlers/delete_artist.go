@@ -8,34 +8,6 @@ import (
 	"github.com/thenktor/raigeki/internal/utils"
 )
 
-func DeleteArtistHandler(store db.ArtistStore) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		ctx := r.Context()
-		l := logger.FromContext(ctx)
-
-		l.Debug().Msg("DeleteArtistHandler: Received request to delete artist")
-
-		artistID, err := utils.ParseIDParam(r, "id")
-		if err != nil {
-			l.Debug().AnErr("error", err).Msg("DeleteArtistHandler: Invalid artist id")
-			utils.WriteError(w, "invalid artist id", http.StatusBadRequest)
-			return
-		}
-
-		l.Debug().Msgf("DeleteArtistHandler: Deleting artist with ID %d", artistID)
-
-		err = store.DeleteArtist(ctx, int32(artistID))
-		if err != nil {
-			l.Err(err).Msg("DeleteArtistHandler: Failed to delete artist")
-			utils.WriteError(w, "failed to delete artist", http.StatusInternalServerError)
-			return
-		}
-
-		l.Debug().Msgf("DeleteArtistHandler: Successfully deleted artist with ID %d", artistID)
-		w.WriteHeader(http.StatusNoContent)
-	}
-}
-
 // DeleteArtistAliasHandler deletes an alias for a given artist.
 func DeleteArtistAliasHandler(store db.ArtistStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

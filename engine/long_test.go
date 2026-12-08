@@ -442,33 +442,21 @@ func TestValidateToken(t *testing.T) {
 	assert.Equal(t, 401, resp.StatusCode)
 }
 
-func TestDelete(t *testing.T) {
+// Deleting an item moved to the command line: a delete over HTTP must not
+// remove anything any more.
+func TestDeleteIsNotInTheAPI(t *testing.T) {
 	truncateTestData(t)
 	t.Run("Submit Listens", doSubmitListens)
 
-	resp, err := makeAuthRequest(t, session, "DELETE", "/apis/web/v1/artist/1", nil)
-	require.NoError(t, err)
-	require.Equal(t, 204, resp.StatusCode)
+	for _, kind := range []string{"artist", "album", "track"} {
+		resp, err := makeAuthRequest(t, session, "DELETE", "/apis/web/v1/"+kind+"/1", nil)
+		require.NoError(t, err)
+		assert.Equal(t, 405, resp.StatusCode, "%s: the route is gone", kind)
 
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/artist/1")
-	require.NoError(t, err)
-	require.Equal(t, 404, resp.StatusCode)
-
-	resp, err = makeAuthRequest(t, session, "DELETE", "/apis/web/v1/album/1", nil)
-	require.NoError(t, err)
-	require.Equal(t, 204, resp.StatusCode)
-
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/album/1")
-	require.NoError(t, err)
-	require.Equal(t, 404, resp.StatusCode)
-
-	resp, err = makeAuthRequest(t, session, "DELETE", "/apis/web/v1/track/1", nil)
-	require.NoError(t, err)
-	require.Equal(t, 204, resp.StatusCode)
-
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/track/1")
-	require.NoError(t, err)
-	require.Equal(t, 404, resp.StatusCode)
+		resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/" + kind + "/1")
+		require.NoError(t, err)
+		assert.Equal(t, 200, resp.StatusCode, "%s: the item is still there", kind)
+	}
 
 	truncateTestData(t)
 }
@@ -477,12 +465,13 @@ func TestLoginGate(t *testing.T) {
 	truncateTestData(t)
 	t.Run("Submit Listens", doSubmitListens)
 
-	req, err := http.NewRequest("DELETE", host()+"/apis/web/v1/artist/1", nil)
+	req, err := http.NewRequest("POST", host()+"/apis/web/v1/artist/1/aliases",
+		strings.NewReader(`{"alias":"Gate Test"}`))
 	require.NoError(t, err)
 	req.Header.Add("Authorization", "Token "+apikey)
 	resp, err := http.DefaultClient.Do(req)
 	assert.NoError(t, err)
-	assert.Equal(t, 204, resp.StatusCode)
+	assert.Equal(t, 201, resp.StatusCode)
 
 	req, err = http.NewRequest("GET", host()+"/apis/web/v1/artist/3", nil)
 	require.NoError(t, err)

@@ -92,7 +92,7 @@ func TestPurgeDataNeedsTheWord(t *testing.T) {
 // The question is the last chance to stop: it names how much is about to go.
 func TestPurgeQuestionNamesTheAmount(t *testing.T) {
 	var out bytes.Buffer
-	ok, err := confirmed(&out, strings.NewReader("PURGE\n"), false, "18888 listens and with them every track, album and artist")
+	ok, err := confirmed(&out, strings.NewReader("PURGE\n"), false, "18888 listens and with them every track, album and artist", "PURGE")
 	require.NoError(t, err)
 	assert.True(t, ok)
 	assert.Contains(t, out.String(), "This deletes 18888 listens and with them every track, album and artist.")
@@ -199,4 +199,49 @@ func TestPurgeImagesWithoutImages(t *testing.T) {
 	require.NoError(t, purgeImageSet(context.Background(), &l, store, &out, strings.NewReader(""), false,
 		artistImageSet, func(uuid.UUID) error { return nil }))
 	assert.Empty(t, out.String())
+}
+
+// The delete commands look the item up, name it together with what goes with it,
+// and only delete after the word — or with -force.
+func TestDeleteItem(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		set     deleteSet
+		id      int32
+		answer  string
+		force   bool
+		wantErr bool
+	}{
+		{name: "artist forced", set: artistDeleteSet, id: 1, force: true},
+		{name: "album forced", set: albumDeleteSet, id: 1, force: true},
+		{name: "track forced", set: trackDeleteSet, id: 1, force: true},
+		{name: "artist confirmed", set: artistDeleteSet, id: 1, answer: "DELETE\n"},
+		{name: "artist refused", set: artistDeleteSet, id: 1, answer: "no\n", wantErr: true},
+		{name: "purge is not the word for a delete", set: artistDeleteSet, id: 1, answer: "PURGE\n", wantErr: true},
+		{name: "artist not confirmed", set: artistDeleteSet, id: 1, wantErr: true},
+		{name: "unknown id", set: artistDeleteSet, id: 99, force: true, wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			store, err := sqlite.NewInMemory()
+			require.NoError(t, err)
+			seedListens(t, store)
+
+			var out bytes.Buffer
+			l := zerolog.Nop()
+			err = deleteData(ctx, &l, store, &out, strings.NewReader(tc.answer), tc.force, tc.id, tc.set)
+
+			if tc.wantErr {
+				require.Error(t, err)
+				assert.EqualValues(t, 2, listenCount(t, store), "nothing may be deleted")
+				return
+			}
+			require.NoError(t, err)
+			assert.EqualValues(t, 0, listenCount(t, store))
+			if !tc.force {
+				assert.Contains(t, out.String(), `"Test`, "the question names the item")
+				assert.Contains(t, out.String(), "Type DELETE to continue:")
+			}
+		})
+	}
 }

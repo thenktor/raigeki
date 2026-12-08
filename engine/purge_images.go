@@ -74,7 +74,7 @@ func purgeImageSet(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Wri
 	}
 
 	what := fmt.Sprintf("the stored images of %d %ss and their files from the cache", len(ids), set.noun)
-	ok, err := confirmed(w, confirm, force, what)
+	ok, err := confirmed(w, confirm, force, what, "PURGE")
 	if err != nil {
 		return err
 	}

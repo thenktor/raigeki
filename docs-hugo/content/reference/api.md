@@ -133,7 +133,6 @@ All of these need an API key or a session.
 | `PATCH /apis/web/v1/{kind}/{id}/image` | multipart upload, field `image` |
 | `POST /apis/web/v1/listens` | `{"track_id": 446, "unix": 1700000000, "client": "…"}`, `201` |
 | `DELETE /apis/web/v1/listens?track_id=446&unix=1700000000` | — |
-| `DELETE /apis/web/v1/{kind}/{id}` | — |
 
 `PATCH {kind}/{id}` answers `400 no updatable fields provided` when the body
 carries nothing it knows, and `400 provided musicbrainz id is invalid` for a
@@ -146,10 +145,21 @@ a missing `alias` is `400 alias must be provided`.
 history that a scrobbler never reported. Posting the same track and timestamp
 twice is accepted and changes nothing.
 
-### Deleting is not local
+### Deleting an item is not part of the API
 
-`DELETE /apis/web/v1/{kind}/{id}` answers `204`, also for an ID that never
-existed. What it removes is more than the item:
+Artists, albums and tracks are deleted on the server, not over HTTP:
+
+```sh
+sudo -u raigeki raigeki delete-artist -id 42
+```
+
+`delete-album` and `delete-track` work the same way; each command names the item
+and what goes with it, asks for the word `DELETE` and takes `-force` to skip the
+question.
+See [Deleting a single item](/guides/installation#deleting-a-single-item).
+
+That is not a limitation of the transport: a delete here is much more than one
+row.
 
 - Deleting an **artist** also deletes every album where that artist is the last
   one, together with all of its tracks and their listens. A trigger
@@ -162,9 +172,9 @@ existed. What it removes is more than the item:
   artist disappear with them. That is why a merge can remove items that have
   nothing to do with the two IDs in the request.
 
-Read [Editing Data](/guides/editing) before you delete anything; there is no
-undo. To start over, `raigeki purge-database` on the server does the same as
-this API did before — see [Deleting all listening data](/guides/installation#deleting-all-listening-data).
+Only the deletes that belong to editing stay in the API: aliases, an artist on a
+track and a single listen. Read [Editing Data](/guides/editing) before you use
+them; there is no undo.
 
 ## Account
 

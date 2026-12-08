@@ -56,3 +56,19 @@ func TestRunVersion(t *testing.T) {
 		t.Errorf("version printed %q, want %q", got, want)
 	}
 }
+
+// A delete without -id is a usage error, not a delete of item 0.
+func TestRunDeleteNeedsID(t *testing.T) {
+	for _, name := range []string{"delete-artist", "delete-album", "delete-track"} {
+		var out bytes.Buffer
+		err := run([]string{name}, &out, "v0.4.0", "1b2c3d4")
+
+		var ue usageError
+		if !errors.As(err, &ue) {
+			t.Fatalf("%s: got %v, want a usage error", name, err)
+		}
+		if !strings.Contains(err.Error(), "needs -id") {
+			t.Errorf("%s: unhelpful message: %v", name, err)
+		}
+	}
+}

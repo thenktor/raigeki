@@ -8,34 +8,6 @@ import (
 	"github.com/thenktor/raigeki/internal/utils"
 )
 
-func DeleteAlbumHandler(store db.AlbumStore) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		ctx := r.Context()
-		l := logger.FromContext(ctx)
-
-		l.Debug().Msg("DeleteAlbumHandler: Received request to delete album")
-
-		albumID, err := utils.ParseIDParam(r, "id")
-		if err != nil {
-			l.Debug().AnErr("error", err).Msg("DeleteAlbumHandler: Invalid album id")
-			utils.WriteError(w, "invalid album id", http.StatusBadRequest)
-			return
-		}
-
-		l.Debug().Msgf("DeleteAlbumHandler: Deleting album with ID %d", albumID)
-
-		err = store.DeleteAlbum(ctx, int32(albumID))
-		if err != nil {
-			l.Err(err).Msg("DeleteAlbumHandler: Failed to delete album")
-			utils.WriteError(w, "failed to delete album", http.StatusInternalServerError)
-			return
-		}
-
-		l.Debug().Msgf("DeleteAlbumHandler: Successfully deleted album with ID %d", albumID)
-		w.WriteHeader(http.StatusNoContent)
-	}
-}
-
 // DeleteAlbumAliasHandler deletes an alias for a given album.
 func DeleteAlbumAliasHandler(store db.AlbumStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
