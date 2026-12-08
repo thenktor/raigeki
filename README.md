@@ -21,6 +21,9 @@ Raigeki is a renamed fork of [Koito](https://github.com/gabehf/koito), originall
 - Compatible with anything that scrobbles to ListenBrainz
 - Easy relay to your existing setup
 - Import support for Maloja, ListenBrainz, LastFM, and Spotify
+- No destructive API calls: deleting, merging, purging and setting MusicBrainz IDs
+  are commands on the server. Artwork is uploaded through the web interface, which
+  needs a session
 
 ## Demo
 
