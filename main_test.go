@@ -1,0 +1,58 @@
+package main
+
+import (
+	"bytes"
+	"errors"
+	"strings"
+	"testing"
+)
+
+func TestRunHelp(t *testing.T) {
+	for _, arg := range []string{"help", "-h", "--help"} {
+		var out bytes.Buffer
+		if err := run([]string{arg}, &out, "v0.4.0", "1b2c3d4"); err != nil {
+			t.Fatalf("%s: %v", arg, err)
+		}
+		for _, want := range []string{
+			"Raigeki v0.4.0 (1b2c3d4)",
+			"raigeki [serve]",
+			"version",
+			"reset-password",
+			"purge-database",
+			"purge-artist-images",
+			"purge-album-images",
+			"-force",
+		} {
+			if !strings.Contains(out.String(), want) {
+				t.Errorf("%s: overview does not mention %q", arg, want)
+			}
+		}
+	}
+}
+
+// A typo must not start the server: it is a usage error and exits with 2.
+func TestRunUnknownCommand(t *testing.T) {
+	var out bytes.Buffer
+	err := run([]string{"purge-databse"}, &out, "v0.4.0", "1b2c3d4")
+
+	var ue usageError
+	if !errors.As(err, &ue) {
+		t.Fatalf("unknown command: got %v, want a usage error", err)
+	}
+	if !strings.Contains(err.Error(), `unknown command "purge-databse"`) {
+		t.Errorf("unhelpful message: %v", err)
+	}
+	if out.Len() != 0 {
+		t.Errorf("an unknown command should not start anything, got %q", out.String())
+	}
+}
+
+func TestRunVersion(t *testing.T) {
+	var out bytes.Buffer
+	if err := run([]string{"version"}, &out, "v0.4.0", "1b2c3d4"); err != nil {
+		t.Fatalf("version: %v", err)
+	}
+	if got, want := out.String(), "Raigeki v0.4.0 (1b2c3d4)\n"; got != want {
+		t.Errorf("version printed %q, want %q", got, want)
+	}
+}

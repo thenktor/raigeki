@@ -50,6 +50,23 @@ systemd unit that reads its environment from `/etc/default/raigeki` (or an
 `/usr/local/etc/raigeki.env`. Enable the service with `systemctl enable --now
 raigeki` or `sysrc raigeki_enable=YES && service raigeki start`.
 
+## Commands
+
+Without an argument the binary starts the server. `raigeki help` lists what else
+it can do:
+
+```
+  raigeki [serve]          start the server
+  raigeki <command> [flags]
+
+commands:
+  version               print the version and the commit it was built from
+  reset-password        generate a new admin password and invalidate the sessions
+  purge-database        delete all listening data, keep users and keys
+  purge-artist-images   forget the stored artist pictures
+  purge-album-images    forget the stored album covers
+```
+
 ## Checking the version
 
 The binary knows what it was built from. Without arguments it starts the

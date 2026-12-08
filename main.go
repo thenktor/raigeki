@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -76,58 +77,121 @@ func vcsInfo() (revision, mainVersion string) {
 	return revision, mainVersion
 }
 
+// command is one subcommand of the binary.
+type command struct {
+	name string
+	// usage is the one line in the overview.
+	usage string
+	// force registers -force and hands it to run.
+	force bool
+	run   func(force bool) error
+}
+
+// usageError marks a command line the binary could not make sense of; it exits
+// with 2 instead of 1, the way flag does for a wrong flag.
+type usageError struct{ msg string }
+
+func (e usageError) Error() string { return e.msg }
+
 func main() {
 	version, commit := buildInfo()
 
-	if len(os.Args) > 1 && os.Args[1] == "version" {
-		fmt.Println(engine.VersionLine(version, commit))
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "purge-database" {
-		// A destructive command: without -force it asks for a typed confirmation.
-		fs := flag.NewFlagSet("purge-database", flag.ExitOnError)
-		force := fs.Bool("force", false, "delete without asking for confirmation")
-		if err := fs.Parse(os.Args[2:]); err != nil {
+	if err := run(os.Args[1:], os.Stdout, version, commit); err != nil {
+		fmt.Fprintf(os.Stderr, "%s\n", err)
+		var ue usageError
+		if errors.As(err, &ue) {
 			os.Exit(2)
 		}
-		if err := engine.PurgeDatabase(readEnvOrFile, os.Stdout, os.Stdin, version, commit, *force); err != nil {
-			fmt.Fprintf(os.Stderr, "%s\n", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "purge-artist-images" {
-		runImagePurge(os.Args[1], engine.PurgeArtistImages, version, commit)
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "purge-album-images" {
-		runImagePurge(os.Args[1], engine.PurgeAlbumImages, version, commit)
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "reset-password" {
-		if err := engine.ResetPassword(readEnvOrFile, os.Stdout, version, commit); err != nil {
-			fmt.Fprintf(os.Stderr, "%s\n", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if err := engine.Run(readEnvOrFile, os.Stdout, version, commit); err != nil {
-		fmt.Fprintf(os.Stderr, "%s\n", err)
 		os.Exit(1)
 	}
 }
 
-// runImagePurge parses -force for one of the image purge commands and runs it.
-func runImagePurge(name string, purge func(getenv func(string) string, w io.Writer, confirm io.Reader, version, commit string, force bool) error, version, commit string) {
-	fs := flag.NewFlagSet(name, flag.ExitOnError)
-	force := fs.Bool("force", false, "delete without asking for confirmation")
-	if err := fs.Parse(os.Args[2:]); err != nil {
-		os.Exit(2)
+// run dispatches the arguments: no argument or "serve" starts the server, "help"
+// prints the overview, everything else is a subcommand from commands.
+func run(args []string, out io.Writer, version, commit string) error {
+	cmdList := commands(version, commit, out)
+
+	if len(args) == 0 || args[0] == "serve" {
+		return engine.Run(readEnvOrFile, out, version, commit)
 	}
-	if err := purge(readEnvOrFile, os.Stdout, os.Stdin, version, commit, *force); err != nil {
-		fmt.Fprintf(os.Stderr, "%s\n", err)
-		os.Exit(1)
+	if args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
+		usage(out, cmdList, version, commit)
+		return nil
 	}
+
+	for _, cmd := range cmdList {
+		if cmd.name != args[0] {
+			continue
+		}
+		fs := flag.NewFlagSet(cmd.name, flag.ExitOnError)
+		var force bool
+		if cmd.force {
+			fs.BoolVar(&force, "force", false, "delete without asking for confirmation")
+		}
+		// flag exits with 2 on a wrong flag, which is what we want.
+		_ = fs.Parse(args[1:])
+		return cmd.run(force)
+	}
+
+	return usageError{fmt.Sprintf("unknown command %q, run %q for an overview", args[0], "raigeki help")}
+}
+
+// commands is the list of subcommands, in the order the overview shows them.
+func commands(version, commit string, out io.Writer) []command {
+	return []command{
+		{
+			name:  "version",
+			usage: "print the version and the commit it was built from",
+			run: func(bool) error {
+				_, err := fmt.Fprintln(out, engine.VersionLine(version, commit))
+				return err
+			},
+		},
+		{
+			name:  "reset-password",
+			usage: "generate a new admin password and invalidate the sessions",
+			run: func(bool) error {
+				return engine.ResetPassword(readEnvOrFile, out, version, commit)
+			},
+		},
+		{
+			name:  "purge-database",
+			usage: "delete all listening data, keep users and keys",
+			force: true,
+			run: func(force bool) error {
+				return engine.PurgeDatabase(readEnvOrFile, out, os.Stdin, version, commit, force)
+			},
+		},
+		{
+			name:  "purge-artist-images",
+			usage: "forget the stored artist pictures",
+			force: true,
+			run: func(force bool) error {
+				return engine.PurgeArtistImages(readEnvOrFile, out, os.Stdin, version, commit, force)
+			},
+		},
+		{
+			name:  "purge-album-images",
+			usage: "forget the stored album covers",
+			force: true,
+			run: func(force bool) error {
+				return engine.PurgeAlbumImages(readEnvOrFile, out, os.Stdin, version, commit, force)
+			},
+		},
+	}
+}
+
+// usage prints the overview of the binary.
+func usage(w io.Writer, cmdList []command, version, commit string) {
+	fmt.Fprintf(w, "%s\n\n", engine.VersionLine(version, commit))
+	fmt.Fprint(w, "usage:\n")
+	fmt.Fprint(w, "  raigeki [serve]          start the server\n")
+	fmt.Fprint(w, "  raigeki <command> [flags]\n\n")
+	fmt.Fprint(w, "commands:\n")
+	for _, cmd := range cmdList {
+		fmt.Fprintf(w, "  %-21s %s\n", cmd.name, cmd.usage)
+	}
+	fmt.Fprint(w, "\nA command with -force does not ask before it deletes.\n")
 }
 
 func readEnvOrFile(envName string) string {

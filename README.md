@@ -106,12 +106,22 @@ make vet     # go vet ./...
 make docs    # build the Hugo site into docs-hugo/public
 ```
 
-Besides starting the server the binary knows a few arguments: `raigeki version`
-prints the version and commit it was built from, `raigeki reset-password`
-generates a new admin password, `raigeki purge-database` deletes all listening
-data and `raigeki purge-artist-images` / `raigeki purge-album-images` forget the
-stored pictures. The purge commands ask for the word `PURGE`, `-force` skips the
-question.
+Besides starting the server the binary knows a few commands; `raigeki help`
+lists them:
+
+```
+  raigeki [serve]          start the server
+  raigeki <command> [flags]
+
+commands:
+  version               print the version and the commit it was built from
+  reset-password        generate a new admin password and invalidate the sessions
+  purge-database        delete all listening data, keep users and keys
+  purge-artist-images   forget the stored artist pictures
+  purge-album-images    forget the stored album covers
+```
+
+The purge commands ask for the word `PURGE`, `-force` skips the question.
 
 The HTML routes are served from `/`, the JSON API stays under `/apis/`, and the
 UI talks to the server through small `/_/...` fragment endpoints (search) and
