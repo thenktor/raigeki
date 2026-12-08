@@ -143,8 +143,9 @@ func get(t *testing.T, h http.Handler, path string, headers map[string]string) *
 // Track, listen and album rows link the artist to its page.
 const artistSub = `<span class="item-sub"><a href="/artist/1">Test Artist</a></span>`
 
-// The artist under the title of an album or track page is a link as well.
-const subtitleLink = `<p class="subtitle"><a href="/artist/1">Test Artist</a></p>`
+// The artist under the title of an album or track page is a link, preceded by
+// the small artist icon.
+const subtitleLink = `<p class="subtitle"><span class="icon-artist" aria-hidden="true"></span><a href="/artist/1">Test Artist</a></p>`
 
 func TestPagesRender(t *testing.T) {
 	h := handlerFor(t)
@@ -855,22 +856,29 @@ func TestTrackLastPlayedIsNotPaged(t *testing.T) {
 	}
 }
 
-// The artist is linked in the subtitle, so there is no second artist chip next
-// to it; the track page keeps the chip that leads to its album.
-func TestMediaHeaderHasNoArtistChip(t *testing.T) {
+// The header of a track page has two subtitle lines: the artist with the artist
+// icon, below it the album with the disc icon. Chips would only repeat them.
+func TestMediaHeaderLines(t *testing.T) {
 	h := handlerFor(t)
 
 	album := get(t, h, "/album/1", nil).Body.String()
 	if strings.Contains(album, `class="chip"`) {
 		t.Error("album page still shows a chip next to the linked subtitle")
 	}
+	if strings.Contains(album, `class="icon-disc"`) {
+		t.Error("album page links to itself below its own title")
+	}
 
 	track := get(t, h, "/track/1", nil).Body.String()
-	if n := strings.Count(track, `class="chip"`); n != 1 {
-		t.Errorf("track page shows %d chips, want only the album one", n)
+	if strings.Contains(track, `class="chip"`) {
+		t.Error("track page still shows chips")
 	}
-	if !strings.Contains(track, `<a class="chip" href="/album/1">Album: Test Album</a>`) {
-		t.Error("track page is missing the album chip")
+	albumLine := `<p class="subtitle"><span class="icon-disc" aria-hidden="true"></span><a href="/album/1">Test Album</a></p>`
+	if !strings.Contains(track, albumLine) {
+		t.Errorf("track page is missing the album line with the disc icon, want %s", albumLine)
+	}
+	if strings.Index(track, `class="icon-artist"`) > strings.Index(track, `class="icon-disc"`) {
+		t.Error("the album line does not follow the artist line")
 	}
 }
 

@@ -372,15 +372,45 @@ code {
 .media-art img, .media-art .ph { width: 220px; height: 220px; border-radius: 12px; object-fit: cover; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
 .media-meta { display: flex; flex-direction: column; gap: .6rem; min-width: 0; flex: 1; }
 .kind { color: var(--primary); font-size: .75rem; text-transform: uppercase; letter-spacing: .1em; font-weight: 700; }
+/* The artist and album lines belong together: they sit closer to each other
+   than to the blocks around them, and closer to the title above them. */
+.subtitles { display: flex; flex-direction: column; gap: .1rem; }
+.media-meta h1 { margin-bottom: 0; }
 .subtitle { margin: 0; color: var(--fg-2); }
 .subtitle a:hover { text-decoration: underline; }
+
+/* Small icons in front of the subtitle lines. They are alpha masks like the
+   placeholders, so they take the colour of the subtitle from the theme. */
+.icon-artist,
+.icon-disc {
+  display: inline-block;
+  width: .85em;
+  height: .85em;
+  margin-right: .4rem;
+  vertical-align: -.08em;
+  background-color: currentColor;
+  -webkit-mask-position: center;
+  -webkit-mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-position: center;
+  mask-size: contain;
+  mask-repeat: no-repeat;
+}
+.icon-artist {
+  -webkit-mask-image: url("/static/artist.svg");
+  mask-image: url("/static/artist.svg");
+}
+.icon-disc {
+  -webkit-mask-image: url("/static/disc.svg");
+  mask-image: url("/static/disc.svg");
+}
 
 .media-stats { display: flex; flex-wrap: wrap; gap: 1.5rem; }
 .media-stats div { display: flex; flex-direction: column; }
 .media-stats strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
 .media-stats span { color: var(--fg-3); font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; }
 
-.links, .aliases { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0; }
+.aliases { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0; }
 .meta { display: grid; grid-template-columns: max-content 1fr; gap: .2rem .9rem; margin: 0; font-size: .85rem; }
 .meta dt { color: var(--fg-3); }
 .meta a.external {

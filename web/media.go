@@ -8,11 +8,6 @@ import (
 	"github.com/thenktor/raigeki/internal/models"
 )
 
-type mediaLink struct {
-	Name string
-	URL  string
-}
-
 type metaPair struct {
 	Label string
 	Value string
@@ -34,13 +29,13 @@ type mediaPage struct {
 	FirstListen  int64
 	AllTimeRank  int64
 	Aliases      []models.Alias
-	Links        []mediaLink
 	Meta         []metaPair
 	TopAlbums    *itemList
 	TopTracks    *itemList
 	LastPlayed   *listenList
 
-	// album/track specific
+	// album/track specific; on a track page the album is the second line of
+	// the header, linked and marked with the disc icon
 	AlbumID    int32
 	AlbumTitle string
 
@@ -237,7 +232,6 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request) {
 	if track.AlbumID > 0 {
 		if album, err := s.store.GetAlbum(ctx, db.GetAlbumOpts{ID: track.AlbumID}); err == nil && album != nil {
 			page.AlbumTitle = album.Title
-			page.Links = append(page.Links, mediaLink{Name: "Album: " + album.Title, URL: "/album/" + itoa(album.ID)})
 		}
 	}
 

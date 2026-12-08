@@ -12,7 +12,12 @@
       {{if .Message}}<p class="notice ok">{{.Message}}</p>{{end}}
       {{if .Error}}<p class="notice err">{{.Error}}</p>{{end}}
       <h1>{{.Title}}</h1>
-      {{if .Artists}}<p class="subtitle">{{template "artistLinks" .Artists}}</p>{{end}}
+      {{if or .Artists .AlbumID}}
+      <div class="subtitles">
+        {{if .Artists}}<p class="subtitle"><span class="icon-artist" aria-hidden="true"></span>{{template "artistLinks" .Artists}}</p>{{end}}
+        {{if .AlbumID}}<p class="subtitle"><span class="icon-disc" aria-hidden="true"></span><a href="/album/{{.AlbumID}}">{{.AlbumTitle}}</a></p>{{end}}
+      </div>
+      {{end}}
 
       <div class="media-stats">
         <div><strong>{{num .ListenCount}}</strong><span>listens</span></div>
@@ -20,12 +25,6 @@
         {{if .FirstListen}}<div><strong>{{unixDate .FirstListen .Loc}}</strong><span>first listen</span></div>{{end}}
         {{if .AllTimeRank}}<div><strong>#{{.AllTimeRank}}</strong><span>all time</span></div>{{end}}
       </div>
-
-      {{if .Links}}
-      <p class="links">
-        {{range .Links}}<a class="chip" href="{{.URL}}">{{.Name}}</a>{{end}}
-      </p>
-      {{end}}
 
       {{if .Meta}}
       <dl class="meta">
