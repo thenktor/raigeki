@@ -119,9 +119,7 @@ All of these need an API key or a session.
 
 | Request | Payload |
 |---|---|
-| `PATCH /apis/web/v1/artist/{id}` | `{"mbid": "…"}` |
-| `PATCH /apis/web/v1/album/{id}` | `{"mbid": "…", "is_various_artists": true}` |
-| `PATCH /apis/web/v1/track/{id}` | `{"mbid": "…"}` |
+| `PATCH /apis/web/v1/album/{id}` | `{"is_various_artists": true}` |
 | `POST /apis/web/v1/{kind}/{id}/aliases` | `{"alias": "…"}`, `201` |
 | `PATCH /apis/web/v1/{kind}/{id}/aliases/primary` | `{"alias": "…"}` |
 | `POST /apis/web/v1/track/{id}/artists` | `{"artist_ids": [1, 2]}` |
@@ -129,9 +127,9 @@ All of these need an API key or a session.
 | `PATCH /apis/web/v1/album/{id}/artists/{artist_id}` | `{"is_primary": true}` |
 | `POST /apis/web/v1/listens` | `{"track_id": 446, "unix": 1700000000, "client": "…"}`, `201` |
 
-`PATCH {kind}/{id}` answers `400 no updatable fields provided` when the body
-carries nothing it knows, and `400 provided musicbrainz id is invalid` for a
-string that is not a UUID.
+`PATCH /album/{id}` answers `400 no updatable fields provided` when the body
+carries nothing it knows. MusicBrainz IDs are set on the server, see
+[Setting a MusicBrainz ID](/guides/installation#setting-a-musicbrainz-id).
 
 An alias that is already the display name can be posted again without an error,
 a missing `alias` is `400 alias must be provided`. Removing an alias is a

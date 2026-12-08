@@ -86,6 +86,7 @@ type flags struct {
 	replaceImage bool
 	kind         string
 	alias        string
+	mbid         string
 	track        int32
 	artist       int32
 	timestamp    int64
@@ -107,9 +108,10 @@ type command struct {
 	from  string
 	// idHelp says what the id flag means for this command.
 	idHelp string
-	// kind and alias register -kind and -alias.
+	// kind and alias register -kind and -alias, mbid registers -mbid.
 	kind  bool
 	alias bool
+	mbid  bool
 	// track and artist name the flags that take an id of that kind.
 	track  string
 	artist string
@@ -194,10 +196,13 @@ func run(args []string, out io.Writer, version, commit string) error {
 			fs.BoolVar(&f.replaceImage, "replace-image", false, "take the artwork of the merged-in item")
 		}
 		if cmd.kind {
-			fs.StringVar(&f.kind, "kind", "", "what the alias belongs to: "+engine.AliasKinds())
+			fs.StringVar(&f.kind, "kind", "", "the kind of item, one of "+engine.AliasKinds())
 		}
 		if cmd.alias {
 			fs.StringVar(&f.alias, "alias", "", "the alias exactly as it is stored")
+		}
+		if cmd.mbid {
+			fs.StringVar(&f.mbid, "mbid", "", "the MusicBrainz ID as a UUID")
 		}
 		var trackID, artistID int
 		if cmd.track != "" {
@@ -233,6 +238,9 @@ func run(args []string, out io.Writer, version, commit string) error {
 		}
 		if cmd.kind && f.kind == "" {
 			return usageError{fmt.Sprintf("%s needs -kind, run %q for an overview", cmd.name, "raigeki help")}
+		}
+		if cmd.mbid && f.mbid == "" {
+			return usageError{fmt.Sprintf("%s needs -mbid, run %q for an overview", cmd.name, "raigeki help")}
 		}
 		if cmd.alias && f.alias == "" {
 			return usageError{fmt.Sprintf("%s needs -alias, run %q for an overview", cmd.name, "raigeki help")}
@@ -283,6 +291,18 @@ func commands(version, commit string, out io.Writer) []command {
 			usage: "list the api keys with their id",
 			run: func(flags) error {
 				return engine.ListApiKeys(readEnvOrFile, out, version, commit)
+			},
+		},
+		{
+			name:   "set-mbid",
+			usage:  "set the MusicBrainz ID of an artist, album or track",
+			force:  true,
+			id:     "id",
+			idHelp: "the id of the item",
+			kind:   true,
+			mbid:   true,
+			run: func(f flags) error {
+				return engine.SetMBID(readEnvOrFile, out, os.Stdin, version, commit, f.kind, f.id, f.mbid, f.force)
 			},
 		},
 		{

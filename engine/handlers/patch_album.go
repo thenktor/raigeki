@@ -3,7 +3,6 @@ package handlers
 import (
 	"net/http"
 
-	"github.com/google/uuid"
 	"github.com/thenktor/raigeki/internal/db"
 	"github.com/thenktor/raigeki/internal/logger"
 	"github.com/thenktor/raigeki/internal/utils"
@@ -94,8 +93,7 @@ func UpdateAlbumHandler(store db.AlbumStore) http.HandlerFunc {
 		}
 
 		body, err := utils.DecodeBody[struct {
-			MBID             *string `json:"mbid"`
-			IsVariousArtists *bool   `json:"is_various_artists"`
+			IsVariousArtists *bool `json:"is_various_artists"`
 		}](r)
 		if err != nil {
 			l.Debug().Msg("UpdateAlbumHandler: Invalid request body")
@@ -103,23 +101,13 @@ func UpdateAlbumHandler(store db.AlbumStore) http.HandlerFunc {
 			return
 		}
 
-		if body.MBID == nil && body.IsVariousArtists == nil {
+		if body.IsVariousArtists == nil {
 			l.Debug().Msg("UpdateAlbumHandler: Request body contains no updatable fields")
 			utils.WriteError(w, "no updatable fields provided", http.StatusBadRequest)
 			return
 		}
 
 		updateOpts := db.UpdateAlbumOpts{ID: albumID}
-
-		if body.MBID != nil {
-			mbid, err := uuid.Parse(*body.MBID)
-			if err != nil {
-				l.Debug().Msg("UpdateAlbumHandler: Provided MusicBrainz ID is invalid")
-				utils.WriteError(w, "provided musicbrainz id is invalid", http.StatusBadRequest)
-				return
-			}
-			updateOpts.MusicBrainzID = mbid
-		}
 
 		if body.IsVariousArtists != nil {
 			updateOpts.VariousArtistsUpdate = true

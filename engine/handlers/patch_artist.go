@@ -3,7 +3,6 @@ package handlers
 import (
 	"net/http"
 
-	"github.com/google/uuid"
 	"github.com/thenktor/raigeki/internal/db"
 	"github.com/thenktor/raigeki/internal/logger"
 	"github.com/thenktor/raigeki/internal/utils"
@@ -41,51 +40,3 @@ func SetPrimaryArtistAliasHandler(store db.ArtistStore) http.HandlerFunc {
 }
 
 // UpdateArtistHandler updates a given artist.
-func UpdateArtistHandler(store db.ArtistStore) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		ctx := r.Context()
-		l := logger.FromContext(ctx)
-
-		artistID, err := utils.ParseIDParam(r, "id")
-		if err != nil {
-			l.Debug().AnErr("error", err).Msg("UpdateArtistHandler: Invalid artist id")
-			utils.WriteError(w, "invalid artist id", http.StatusBadRequest)
-			return
-		}
-
-		body, err := utils.DecodeBody[struct {
-			MBID *string `json:"mbid"`
-		}](r)
-		if err != nil {
-			l.Debug().Msg("UpdateArtistHandler: Invalid request body")
-			utils.WriteError(w, "invalid request body", http.StatusBadRequest)
-			return
-		}
-
-		if body.MBID == nil {
-			l.Debug().Msg("UpdateArtistHandler: Request body contains no updatable fields")
-			utils.WriteError(w, "no updatable fields provided", http.StatusBadRequest)
-			return
-		}
-
-		updateOpts := db.UpdateArtistOpts{ID: artistID}
-
-		if body.MBID != nil {
-			mbid, err := uuid.Parse(*body.MBID)
-			if err != nil {
-				l.Debug().Msg("UpdateArtistHandler: Provided MusicBrainz ID is invalid")
-				utils.WriteError(w, "provided musicbrainz id is invalid", http.StatusBadRequest)
-				return
-			}
-			updateOpts.MusicBrainzID = mbid
-		}
-
-		if err = store.UpdateArtist(ctx, updateOpts); err != nil {
-			l.Error().Err(err).Msg("UpdateArtistHandler: Failed to update artist")
-			utils.WriteError(w, "failed to update artist", http.StatusInternalServerError)
-			return
-		}
-
-		w.WriteHeader(http.StatusNoContent)
-	}
-}

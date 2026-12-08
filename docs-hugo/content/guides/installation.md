@@ -62,6 +62,7 @@ it can do:
 commands:
   version               print the version and the commit it was built from
   reset-password        generate a new admin password and invalidate the sessions
+  set-mbid              set the MusicBrainz ID of an artist, album or track
   list-apikeys          list the api keys with their id
   delete-apikey         delete an api key, needs -id
   delete-artist         delete an artist, its albums and their listens, needs -id
@@ -172,6 +173,25 @@ sudo -u raigeki raigeki delete-listen -track-id 446 -timestamp 1135024438
 zone. `GET /apis/web/v1/listens` and the JSON export both show the timestamp of
 every listen. The command names the track and the time in UTC, asks for the word
 `DELETE`, and refuses when there is no such listen. `-force` skips the question.
+
+## Setting a MusicBrainz ID
+
+Raigeki learns MusicBrainz IDs from the listens it receives. To set one by hand —
+because the client sends none, or because it sent the wrong one:
+
+```sh
+sudo -u raigeki raigeki set-mbid -kind album -id 153 -mbid fb96a21d-1558-46b7-be4e-cd69317e1bad
+```
+
+`-kind` is `artist`, `album` or `track`, `-mbid` must be a UUID. The command names
+the item and the value it currently has, asks for the word `SET`, and refuses an
+ID that another item of the same kind already carries — MusicBrainz IDs are
+unique per kind.
+
+For an album this sets the **release** ID, not the release group. The stored
+release group belongs to the old release, so it is dropped; the backfill looks up
+the group of the new release on the next start (only if MusicBrainz is enabled).
+Sending the same ID again changes nothing and keeps the group.
 
 ## Managing API keys
 

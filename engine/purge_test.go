@@ -651,3 +651,103 @@ func TestApiKeys(t *testing.T) {
 		require.ErrorContains(t, err, "no api key with id 999")
 	})
 }
+
+// Setting a MusicBrainz ID overwrites the old one, refuses a duplicate and an
+// unchanged value, and drops the release group of an album.
+func TestSetMbidData(t *testing.T) {
+	newStore := func(t *testing.T) db.DB {
+		t.Helper()
+		store, err := sqlite.NewInMemory()
+		require.NoError(t, err)
+		seedListens(t, store)
+		return store
+	}
+	first := uuid.MustParse("11111111-1111-1111-1111-111111111111")
+	second := uuid.MustParse("22222222-2222-2222-2222-222222222222")
+
+	t.Run("artist", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+
+		var out bytes.Buffer
+		l := zerolog.Nop()
+		require.NoError(t, setMbidData(ctx, &l, store, &out, strings.NewReader("SET\n"), 1, first, false, mbidSets["artist"]))
+		assert.Contains(t, out.String(), `This sets the MusicBrainz ID of the artist "Test Artist" (1) from none to 11111111-1111-1111-1111-111111111111.`)
+		assert.Contains(t, out.String(), "Type SET to continue:")
+
+		artist, err := store.GetArtist(ctx, db.GetArtistOpts{ID: 1})
+		require.NoError(t, err)
+		require.NotNil(t, artist.MbzID)
+		assert.Equal(t, first, *artist.MbzID)
+	})
+
+	t.Run("unchanged", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+		var out bytes.Buffer
+		require.NoError(t, setMbidData(ctx, &l, store, &out, strings.NewReader("SET\n"), 1, first, true, mbidSets["artist"]))
+
+		err := setMbidData(ctx, &l, store, &out, strings.NewReader("SET\n"), 1, first, true, mbidSets["artist"])
+		require.ErrorContains(t, err, "already has this MusicBrainz ID")
+	})
+
+	t.Run("taken", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+		var out bytes.Buffer
+		require.NoError(t, setMbidData(ctx, &l, store, &out, strings.NewReader("SET\n"), 1, first, true, mbidSets["artist"]))
+
+		other, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Other"})
+		require.NoError(t, err)
+		err = setMbidData(ctx, &l, store, &out, strings.NewReader("SET\n"), other.ID, first, true, mbidSets["artist"])
+		require.ErrorContains(t, err, "already has this MusicBrainz ID")
+	})
+
+	t.Run("album drops the release group", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+		require.NoError(t, store.UpdateAlbum(ctx, db.UpdateAlbumOpts{ID: 1, ReleaseGroupMbzID: second}))
+
+		album, err := store.GetAlbum(ctx, db.GetAlbumOpts{ID: 1})
+		require.NoError(t, err)
+		require.NotNil(t, album.ReleaseGroupMbzID, "the group is stored")
+
+		var out bytes.Buffer
+		require.NoError(t, setMbidData(ctx, &l, store, &out, strings.NewReader("SET\n"), 1, first, false, mbidSets["album"]))
+		assert.Contains(t, out.String(), "The stored release group is dropped")
+
+		album, err = store.GetAlbum(ctx, db.GetAlbumOpts{ID: 1})
+		require.NoError(t, err)
+		assert.Nil(t, album.ReleaseGroupMbzID, "the old group belonged to the old release")
+	})
+
+	t.Run("album keeps the group when the id does not change", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+		var out bytes.Buffer
+		require.NoError(t, setMbidData(ctx, &l, store, &out, strings.NewReader("SET\n"), 1, first, true, mbidSets["album"]))
+		require.NoError(t, store.UpdateAlbum(ctx, db.UpdateAlbumOpts{ID: 1, ReleaseGroupMbzID: second}))
+
+		// the same id again: nothing changes, so the group stays
+		require.NoError(t, store.UpdateAlbum(ctx, db.UpdateAlbumOpts{ID: 1, MusicBrainzID: first}))
+		album, err := store.GetAlbum(ctx, db.GetAlbumOpts{ID: 1})
+		require.NoError(t, err)
+		require.NotNil(t, album.ReleaseGroupMbzID)
+		assert.Equal(t, second, *album.ReleaseGroupMbzID)
+	})
+
+	t.Run("refused", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+		var out bytes.Buffer
+		require.Error(t, setMbidData(ctx, &l, store, &out, strings.NewReader("no\n"), 1, first, false, mbidSets["track"]))
+		track, err := store.GetTrack(ctx, db.GetTrackOpts{ID: 1})
+		require.NoError(t, err)
+		assert.Nil(t, track.MbzID)
+	})
+}

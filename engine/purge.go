@@ -17,6 +17,10 @@ import (
 // touched at that point.
 var errNothingDeleted = errors.New("nothing was deleted")
 
+// errNothingChanged is the same for a command that overwrites instead of
+// deleting; what it would have changed is untouched.
+var errNothingChanged = errors.New("nothing was changed")
+
 // PurgeDatabase deletes all listening data: the listens and with them every
 // track, album and artist. Users, API keys and settings stay.
 func PurgeDatabase(getenv func(string) string, w io.Writer, confirm io.Reader, version, commit string, force bool) error {

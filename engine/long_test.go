@@ -399,6 +399,31 @@ func TestMerge_ConflictingListens(t *testing.T) {
 	assert.Equal(t, 404, resp.StatusCode)
 }
 
+// Setting a MusicBrainz ID moved to the command line.
+func TestSetMbidIsNotInTheAPI(t *testing.T) {
+	truncateTestData(t)
+	t.Run("Submit Listens", doSubmitListens)
+
+	for _, kind := range []string{"artist", "track"} {
+		resp, err := makeAuthRequest(t, session, "PATCH", "/apis/web/v1/"+kind+"/1", strings.NewReader(`{"mbid":"11111111-2222-3333-4444-555555555555"}`))
+		require.NoError(t, err)
+		// the path still serves a GET, so only the method is gone
+		assert.Equal(t, 405, resp.StatusCode, "%s: the route is gone", kind)
+	}
+
+	// an album still accepts the various-artists flag
+	resp, err := makeAuthRequest(t, session, "PATCH", "/apis/web/v1/album/1", strings.NewReader(`{"is_various_artists":true}`))
+	require.NoError(t, err)
+	assert.Equal(t, 204, resp.StatusCode)
+
+	// but no longer a MusicBrainz ID
+	resp, err = makeAuthRequest(t, session, "PATCH", "/apis/web/v1/album/1", strings.NewReader(`{"mbid":"11111111-2222-3333-4444-555555555555"}`))
+	require.NoError(t, err)
+	assert.Equal(t, 400, resp.StatusCode, "an mbid alone is not an updatable field any more")
+
+	truncateTestData(t)
+}
+
 // Deleting an api key moved to the command line.
 func TestDeleteApiKeyIsNotInTheAPI(t *testing.T) {
 	truncateTestData(t)

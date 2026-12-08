@@ -274,9 +274,15 @@ func (s *Sqlite) UpdateAlbum(ctx context.Context, opts db.UpdateAlbumOpts) error
 	defer tx.Rollback()
 
 	if opts.MusicBrainzID != uuid.Nil {
+		// A different release belongs to a different release group, so a stored
+		// group has to go: the backfill looks the new one up. The CASE reads the
+		// old row, so an unchanged id keeps the group it already has.
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE releases SET musicbrainz_id = ? WHERE id = ?`,
-			opts.MusicBrainzID.String(), opts.ID); err != nil {
+			`UPDATE releases
+			    SET musicbrainz_id = ?,
+			        release_group_mbid = CASE WHEN musicbrainz_id = ? THEN release_group_mbid ELSE NULL END
+			  WHERE id = ?`,
+			opts.MusicBrainzID.String(), opts.MusicBrainzID.String(), opts.ID); err != nil {
 			return fmt.Errorf("UpdateAlbum: mbzid: %w", err)
 		}
 	}

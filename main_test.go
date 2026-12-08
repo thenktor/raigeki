@@ -202,3 +202,19 @@ func TestRunDeleteApikeyNeedsID(t *testing.T) {
 		t.Errorf("got %v, want a usage error", err)
 	}
 }
+
+// set-mbid needs the kind, the id and the id to set.
+func TestRunSetMbidNeedsFlags(t *testing.T) {
+	for _, args := range [][]string{
+		{"set-mbid"},
+		{"set-mbid", "-kind", "album"},
+		{"set-mbid", "-kind", "album", "-id", "153"},
+		{"set-mbid", "-kind", "album", "-mbid", "11111111-2222-3333-4444-555555555555"},
+	} {
+		var out bytes.Buffer
+		var ue usageError
+		if err := run(args, &out, "v0.4.0", "1b2c3d4"); !errors.As(err, &ue) {
+			t.Errorf("%v: got %v, want a usage error", args, err)
+		}
+	}
+}
