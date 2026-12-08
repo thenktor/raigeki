@@ -104,6 +104,8 @@ type flags struct {
 // command is one subcommand of the binary.
 type command struct {
 	name string
+	// section groups the overview; a change starts a new block.
+	section string
 	// usage is the one line in the overview.
 	usage string
 	// the booleans say which flags the command takes, the strings name the ones
@@ -323,56 +325,50 @@ func run(args []string, out io.Writer, version, commit string) error {
 func commands(version, commit string, out io.Writer) []command {
 	return []command{
 		{
-			name:  "version",
-			usage: "print the version and the commit it was built from",
+			section: "info",
+			name:    "version",
+			usage:   "print the version and the commit it was built from",
 			run: func(flags) error {
 				_, err := fmt.Fprintln(out, engine.VersionLine(version, commit))
 				return err
 			},
 		},
 		{
-			name:  "reset-password",
-			usage: "generate a new admin password and invalidate the sessions",
+			section: "account",
+			name:    "reset-password",
+			usage:   "generate a new admin password and invalidate the sessions",
 			run: func(flags) error {
 				return engine.ResetPassword(readEnvOrFile, out, version, commit)
 			},
 		},
 		{
-			name:   "rename-user",
-			usage:  "rename the admin user",
-			rename: true,
+			section: "account",
+			name:    "rename-user",
+			usage:   "rename the admin user",
+			rename:  true,
 			run: func(f flags) error {
 				return engine.RenameUser(readEnvOrFile, out, version, commit, f.name)
 			},
 		},
 		{
-			name:  "add-apikey",
-			usage: "create an api key and print it",
-			label: true,
+			section: "keys",
+			name:    "add-apikey",
+			usage:   "create an api key and print it",
+			label:   true,
 			run: func(f flags) error {
 				return engine.AddApiKey(readEnvOrFile, out, version, commit, f.label)
 			},
 		},
 		{
-			name:  "list-apikeys",
-			usage: "list the api keys with their id",
+			section: "keys",
+			name:    "list-apikeys",
+			usage:   "list the api keys with their id",
 			run: func(flags) error {
 				return engine.ListApiKeys(readEnvOrFile, out, version, commit)
 			},
 		},
 		{
-			name:   "set-mbid",
-			usage:  "set the MusicBrainz ID of an artist, album or track",
-			force:  true,
-			id:     "id",
-			idHelp: "the id of the item",
-			kind:   true,
-			mbid:   true,
-			run: func(f flags) error {
-				return engine.SetMBID(readEnvOrFile, out, os.Stdin, version, commit, f.kind, f.id, f.mbid, f.force)
-			},
-		},
-		{
+			section:       "keys",
 			name:          "rename-apikey",
 			usage:         "change the label of an api key",
 			id:            "id",
@@ -384,80 +380,55 @@ func commands(version, commit string, out io.Writer) []command {
 			},
 		},
 		{
-			name:   "delete-apikey",
-			usage:  "delete an api key, needs -id",
-			force:  true,
-			id:     "id",
-			idHelp: "the id of the api key, see list-apikeys",
+			section: "keys",
+			name:    "delete-apikey",
+			usage:   "delete an api key, needs -id",
+			force:   true,
+			id:      "id",
+			idHelp:  "the id of the api key, see list-apikeys",
 			run: func(f flags) error {
 				return engine.DeleteApiKey(readEnvOrFile, out, os.Stdin, version, commit, f.id, f.force)
 			},
 		},
 		{
-			name:   "delete-artist",
-			usage:  "delete an artist, its albums and their listens, needs -id",
-			force:  true,
-			id:     "id",
-			idHelp: "the id of the item, see the URL in the web interface",
-			run: func(f flags) error {
-				return engine.DeleteArtist(readEnvOrFile, out, os.Stdin, version, commit, f.id, f.force)
-			},
-		},
-		{
-			name:   "delete-album",
-			usage:  "delete an album with its tracks and their listens, needs -id",
-			force:  true,
-			id:     "id",
-			idHelp: "the id of the item, see the URL in the web interface",
-			run: func(f flags) error {
-				return engine.DeleteAlbum(readEnvOrFile, out, os.Stdin, version, commit, f.id, f.force)
-			},
-		},
-		{
-			name:   "delete-track",
-			usage:  "delete a track with its listens, needs -id",
-			force:  true,
-			id:     "id",
-			idHelp: "the id of the item, see the URL in the web interface",
-			run: func(f flags) error {
-				return engine.DeleteTrack(readEnvOrFile, out, os.Stdin, version, commit, f.id, f.force)
-			},
-		},
-		{
-			name:   "add-alias",
-			usage:  "add a spelling to an artist, album or track",
-			id:     "id",
-			idHelp: "the id of the item the alias belongs to",
-			kind:   true,
-			alias:  true,
+			section: "aliases",
+			name:    "add-alias",
+			usage:   "add a spelling to an artist, album or track",
+			id:      "id",
+			idHelp:  "the id of the item the alias belongs to",
+			kind:    true,
+			alias:   true,
 			run: func(f flags) error {
 				return engine.AddAlias(readEnvOrFile, out, version, commit, f.kind, f.id, f.alias)
 			},
 		},
 		{
-			name:   "set-primary-alias",
-			usage:  "make an alias the name that is shown",
-			id:     "id",
-			idHelp: "the id of the item the alias belongs to",
-			kind:   true,
-			alias:  true,
+			section: "aliases",
+			name:    "set-primary-alias",
+			usage:   "make an alias the name that is shown",
+			id:      "id",
+			idHelp:  "the id of the item the alias belongs to",
+			kind:    true,
+			alias:   true,
 			run: func(f flags) error {
 				return engine.SetPrimaryAlias(readEnvOrFile, out, version, commit, f.kind, f.id, f.alias)
 			},
 		},
 		{
-			name:   "delete-alias",
-			usage:  "delete one alias of an artist, album or track",
-			force:  true,
-			id:     "id",
-			idHelp: "the id of the item the alias belongs to",
-			kind:   true,
-			alias:  true,
+			section: "aliases",
+			name:    "delete-alias",
+			usage:   "delete one alias of an artist, album or track",
+			force:   true,
+			id:      "id",
+			idHelp:  "the id of the item the alias belongs to",
+			kind:    true,
+			alias:   true,
 			run: func(f flags) error {
 				return engine.DeleteAlias(readEnvOrFile, out, os.Stdin, version, commit, f.kind, f.id, f.alias, f.force)
 			},
 		},
 		{
+			section: "artists",
 			name:    "add-track-artist",
 			usage:   "link artists to a track, and to its album",
 			track:   "track-id",
@@ -467,6 +438,7 @@ func commands(version, commit string, out io.Writer) []command {
 			},
 		},
 		{
+			section: "artists",
 			name:    "set-primary-artist",
 			usage:   "credit an artist first on a track or an album",
 			kind:    true,
@@ -480,6 +452,31 @@ func commands(version, commit string, out io.Writer) []command {
 			},
 		},
 		{
+			section: "artists",
+			name:    "remove-track-artist",
+			usage:   "take one artist off a track",
+			force:   true,
+			track:   "track-id",
+			artist:  "artist-id",
+			run: func(f flags) error {
+				return engine.RemoveTrackArtist(readEnvOrFile, out, os.Stdin, version, commit, f.track, f.artist, f.force)
+			},
+		},
+		{
+			section: "metadata",
+			name:    "set-mbid",
+			usage:   "set the MusicBrainz ID of an artist, album or track",
+			force:   true,
+			id:      "id",
+			idHelp:  "the id of the item",
+			kind:    true,
+			mbid:    true,
+			run: func(f flags) error {
+				return engine.SetMBID(readEnvOrFile, out, os.Stdin, version, commit, f.kind, f.id, f.mbid, f.force)
+			},
+		},
+		{
+			section: "metadata",
 			name:    "set-various-artists",
 			usage:   "mark an album as a various artists release",
 			id:      "id",
@@ -490,16 +487,7 @@ func commands(version, commit string, out io.Writer) []command {
 			},
 		},
 		{
-			name:   "remove-track-artist",
-			usage:  "take one artist off a track",
-			force:  true,
-			track:  "track-id",
-			artist: "artist-id",
-			run: func(f flags) error {
-				return engine.RemoveTrackArtist(readEnvOrFile, out, os.Stdin, version, commit, f.track, f.artist, f.force)
-			},
-		},
-		{
+			section:   "listens",
 			name:      "add-listen",
 			usage:     "add one listen, needs -track-id and -timestamp",
 			track:     "track-id",
@@ -510,6 +498,7 @@ func commands(version, commit string, out io.Writer) []command {
 			},
 		},
 		{
+			section:   "listens",
 			name:      "delete-listen",
 			usage:     "delete one listen, needs -track-id and -timestamp",
 			force:     true,
@@ -520,71 +509,111 @@ func commands(version, commit string, out io.Writer) []command {
 			},
 		},
 		{
-			name:   "delete-listen-range",
-			usage:  "delete the listens of a track in a range, needs -track-id, -after, -before",
-			force:  true,
-			track:  "track-id",
-			after:  "after",
-			before: "before",
+			section: "listens",
+			name:    "delete-listen-range",
+			usage:   "delete the listens of a track in a range, needs -track-id, -after, -before",
+			force:   true,
+			track:   "track-id",
+			after:   "after",
+			before:  "before",
 			run: func(f flags) error {
 				return engine.DeleteListensInRange(readEnvOrFile, out, os.Stdin, version, commit, f.track, f.after, f.before, f.force)
 			},
 		},
 		{
-			name:   "merge-artist",
-			usage:  "merge the artist -from-id into -into-id and delete the former",
-			force:  true,
-			id:     "into-id",
-			from:   "from-id",
-			idHelp: "the id of the item that survives (see the URL in the web interface)",
-			image:  true,
+			section: "delete",
+			name:    "delete-artist",
+			usage:   "delete an artist, its albums and their listens, needs -id",
+			force:   true,
+			id:      "id",
+			idHelp:  "the id of the item, see the URL in the web interface",
+			run: func(f flags) error {
+				return engine.DeleteArtist(readEnvOrFile, out, os.Stdin, version, commit, f.id, f.force)
+			},
+		},
+		{
+			section: "delete",
+			name:    "delete-album",
+			usage:   "delete an album with its tracks and their listens, needs -id",
+			force:   true,
+			id:      "id",
+			idHelp:  "the id of the item, see the URL in the web interface",
+			run: func(f flags) error {
+				return engine.DeleteAlbum(readEnvOrFile, out, os.Stdin, version, commit, f.id, f.force)
+			},
+		},
+		{
+			section: "delete",
+			name:    "delete-track",
+			usage:   "delete a track with its listens, needs -id",
+			force:   true,
+			id:      "id",
+			idHelp:  "the id of the item, see the URL in the web interface",
+			run: func(f flags) error {
+				return engine.DeleteTrack(readEnvOrFile, out, os.Stdin, version, commit, f.id, f.force)
+			},
+		},
+		{
+			section: "merge",
+			name:    "merge-artist",
+			usage:   "merge the artist -from-id into -into-id and delete the former",
+			force:   true,
+			id:      "into-id",
+			from:    "from-id",
+			idHelp:  "the id of the item that survives (see the URL in the web interface)",
+			image:   true,
 			run: func(f flags) error {
 				return engine.MergeArtist(readEnvOrFile, out, os.Stdin, version, commit, f.id, f.from, f.replaceImage, f.force)
 			},
 		},
 		{
-			name:   "merge-album",
-			usage:  "merge the album -from-id into -into-id and delete the former",
-			force:  true,
-			id:     "into-id",
-			from:   "from-id",
-			idHelp: "the id of the item that survives (see the URL in the web interface)",
-			image:  true,
+			section: "merge",
+			name:    "merge-album",
+			usage:   "merge the album -from-id into -into-id and delete the former",
+			force:   true,
+			id:      "into-id",
+			from:    "from-id",
+			idHelp:  "the id of the item that survives (see the URL in the web interface)",
+			image:   true,
 			run: func(f flags) error {
 				return engine.MergeAlbum(readEnvOrFile, out, os.Stdin, version, commit, f.id, f.from, f.replaceImage, f.force)
 			},
 		},
 		{
-			name:   "merge-track",
-			usage:  "merge the track -from-id into -into-id and delete the former",
-			force:  true,
-			id:     "into-id",
-			from:   "from-id",
-			idHelp: "the id of the item that survives (see the URL in the web interface)",
+			section: "merge",
+			name:    "merge-track",
+			usage:   "merge the track -from-id into -into-id and delete the former",
+			force:   true,
+			id:      "into-id",
+			from:    "from-id",
+			idHelp:  "the id of the item that survives (see the URL in the web interface)",
 			run: func(f flags) error {
 				return engine.MergeTrack(readEnvOrFile, out, os.Stdin, version, commit, f.id, f.from, f.force)
 			},
 		},
 		{
-			name:  "purge-artist-images",
-			usage: "forget the stored artist pictures",
-			force: true,
+			section: "purge",
+			name:    "purge-artist-images",
+			usage:   "forget the stored artist pictures",
+			force:   true,
 			run: func(f flags) error {
 				return engine.PurgeArtistImages(readEnvOrFile, out, os.Stdin, version, commit, f.force)
 			},
 		},
 		{
-			name:  "purge-album-images",
-			usage: "forget the stored album covers",
-			force: true,
+			section: "purge",
+			name:    "purge-album-images",
+			usage:   "forget the stored album covers",
+			force:   true,
 			run: func(f flags) error {
 				return engine.PurgeAlbumImages(readEnvOrFile, out, os.Stdin, version, commit, f.force)
 			},
 		},
 		{
-			name:  "purge-database",
-			usage: "delete all listening data, keep users and keys",
-			force: true,
+			section: "purge",
+			name:    "purge-database",
+			usage:   "delete all listening data, keep users and keys",
+			force:   true,
 			run: func(f flags) error {
 				return engine.PurgeDatabase(readEnvOrFile, out, os.Stdin, version, commit, f.force)
 			},
@@ -599,7 +628,13 @@ func usage(w io.Writer, cmdList []command, version, commit string) {
 	fmt.Fprint(w, "  raigeki [serve]          start the server\n")
 	fmt.Fprint(w, "  raigeki <command> [flags]\n\n")
 	fmt.Fprint(w, "commands:\n")
+	section := ""
 	for _, cmd := range cmdList {
+		// a blank line between the groups, so the overview stays readable
+		if section != "" && cmd.section != section {
+			fmt.Fprint(w, "\n")
+		}
+		section = cmd.section
 		fmt.Fprintf(w, "  %-21s %s\n", cmd.name, cmd.usage)
 	}
 	fmt.Fprint(w, "\nA command with -force does not ask before it deletes.\n")

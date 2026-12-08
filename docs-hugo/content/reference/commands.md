@@ -15,29 +15,38 @@ to the server and its database. `raigeki help` prints the list:
 
 commands:
   version               print the version and the commit it was built from
+
   reset-password        generate a new admin password and invalidate the sessions
   rename-user           rename the admin user
+
   add-apikey            create an api key and print it
   list-apikeys          list the api keys with their id
-  set-mbid              set the MusicBrainz ID of an artist, album or track
   rename-apikey         change the label of an api key
   delete-apikey         delete an api key, needs -id
-  delete-artist         delete an artist, its albums and their listens, needs -id
-  delete-album          delete an album with its tracks and their listens, needs -id
-  delete-track          delete a track with its listens, needs -id
+
   add-alias             add a spelling to an artist, album or track
   set-primary-alias     make an alias the name that is shown
   delete-alias          delete one alias of an artist, album or track
+
   add-track-artist      link artists to a track, and to its album
   set-primary-artist    credit an artist first on a track or an album
-  set-various-artists   mark an album as a various artists release
   remove-track-artist   take one artist off a track
+
+  set-mbid              set the MusicBrainz ID of an artist, album or track
+  set-various-artists   mark an album as a various artists release
+
   add-listen            add one listen, needs -track-id and -timestamp
   delete-listen         delete one listen, needs -track-id and -timestamp
   delete-listen-range   delete the listens of a track in a range, needs -track-id, -after, -before
+
+  delete-artist         delete an artist, its albums and their listens, needs -id
+  delete-album          delete an album with its tracks and their listens, needs -id
+  delete-track          delete a track with its listens, needs -id
+
   merge-artist          merge the artist -from-id into -into-id and delete the former
   merge-album           merge the album -from-id into -into-id and delete the former
   merge-track           merge the track -from-id into -into-id and delete the former
+
   purge-artist-images   forget the stored artist pictures
   purge-album-images    forget the stored album covers
   purge-database        delete all listening data, keep users and keys
