@@ -316,16 +316,74 @@ func (s *Server) listensData(r *http.Request) listensPage {
 // rewind
 // ---------------------------------------------------------------------------
 
+// rewindYear is one chip of the year selection.
+type rewindYear struct {
+	Value  int
+	URL    string
+	Active bool
+}
+
+// rewindMonth is one chip of the month filter below the year selection.
+type rewindMonth struct {
+	Value  int // 0 keeps the whole year
+	Label  string
+	URL    string
+	Active bool
+}
+
 type rewindPage struct {
 	base
-	Year    int
-	Years   []int
+	Year int
+	// Period is what the page is about: "2005" or "June 2005".
+	Period  string
+	Years   []rewindYear
+	Months  []rewindMonth
 	Summary *summary.Summary
 	Artists *itemList
 	Albums  *itemList
 	Tracks  *itemList
 	Rows    []listenRow
 	Pager   *pager
+}
+
+// rewindYears builds the year filter. The links carry the selected month, so
+// switching the year keeps it.
+func rewindYears(years []int, year, month int) []rewindYear {
+	suffix := ""
+	if month > 0 {
+		suffix = "&month=" + itoa(int32(month))
+	}
+	out := make([]rewindYear, 0, len(years))
+	for _, y := range years {
+		out = append(out, rewindYear{
+			Value:  y,
+			URL:    "/rewind?year=" + itoa(int32(y)) + suffix,
+			Active: y == year,
+		})
+	}
+	return out
+}
+
+// rewindMonths builds the month filter: the whole year first, then January to
+// December, each with the link that keeps the selected year.
+func rewindMonths(year, month int) []rewindMonth {
+	base := "/rewind?year=" + itoa(int32(year))
+	months := make([]rewindMonth, 0, 13)
+	months = append(months, rewindMonth{
+		Value:  0,
+		Label:  "Whole year",
+		URL:    base,
+		Active: month == 0,
+	})
+	for m := 1; m <= 12; m++ {
+		months = append(months, rewindMonth{
+			Value:  m,
+			Label:  time.Month(m).String()[:3],
+			URL:    base + "&month=" + itoa(int32(m)),
+			Active: m == month,
+		})
+	}
+	return months
 }
 
 func (s *Server) rewindPage(w http.ResponseWriter, r *http.Request) {
@@ -337,9 +395,18 @@ func (s *Server) rewindPage(w http.ResponseWriter, r *http.Request) {
 	if v, err := atoi(r.URL.Query().Get("year")); err == nil && v > 1970 {
 		year = v
 	}
+	month := 0
+	if v, err := atoi(r.URL.Query().Get("month")); err == nil && v >= 1 && v <= 12 {
+		month = v
+	}
 
-	tf := db.Timeframe{Year: year, Timezone: loc}
-	sm, err := summary.GenerateSummary(ctx, s.store, 1, tf, "Your "+itoa(int32(year))+" in review")
+	// A month narrows the year down to that month; 0 is the whole year.
+	tf := db.Timeframe{Year: year, Month: month, Timezone: loc}
+	period := itoa(int32(year))
+	if month > 0 {
+		period = time.Month(month).String() + " " + period
+	}
+	sm, err := summary.GenerateSummary(ctx, s.store, 1, tf, "Your "+period+" in review")
 	if err != nil {
 		l.Err(err).Msg("web: rewind summary")
 		s.errorPage(w, r, http.StatusInternalServerError, "Could not build your rewind")
@@ -382,7 +449,9 @@ func (s *Server) rewindPage(w http.ResponseWriter, r *http.Request) {
 	page := rewindPage{
 		base:    s.newBase(r, "Rewind - Raigeki", "rewind"),
 		Year:    year,
-		Years:   years,
+		Period:  period,
+		Years:   rewindYears(years, year, month),
+		Months:  rewindMonths(year, month),
 		Summary: sm,
 		Artists: &itemList{Title: "Top artists", Items: artistRows(sm.TopArtists)},
 		Albums:  &itemList{Title: "Top albums", Items: albumRows(sm.TopAlbums)},

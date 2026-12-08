@@ -898,3 +898,49 @@ func TestAliasChipsNeedMoreThanOne(t *testing.T) {
 		t.Error("the second alias is not among the chips")
 	}
 }
+
+// Below the year selection the rewind offers a month filter: the whole year,
+// then January to December. An unknown month falls back to the whole year.
+func TestRewindMonthFilter(t *testing.T) {
+	h := handlerFor(t)
+
+	year := get(t, h, "/rewind?year=2005", nil).Body.String()
+	if !strings.Contains(year, "<h1>Rewind 2005</h1>") {
+		t.Error("the whole year does not carry a month in its title")
+	}
+	if !strings.Contains(year, `href="/rewind?year=2005&amp;month=6"`) {
+		t.Error("the month filter is missing")
+	}
+	if n := strings.Count(year, `<a class="chip small`); n != 13 {
+		t.Errorf("%d month chips, want 13 (whole year plus twelve months)", n)
+	}
+	if !strings.Contains(year, `<a class="chip small active" href="/rewind?year=2005">Whole year</a>`) {
+		t.Error("the whole year is not the active month chip")
+	}
+	// switching the year keeps the month
+	if !strings.Contains(year, `href="/rewind?year=2005&amp;month=6"`) {
+		t.Error("year links should keep the selected month")
+	}
+
+	june := get(t, h, "/rewind?year=2005&month=6", nil).Body.String()
+	if !strings.Contains(june, "<h1>Rewind June 2005</h1>") {
+		t.Error("the month is missing from the title")
+	}
+	if !strings.Contains(june, "45 plays") {
+		t.Error("the June listens are missing")
+	}
+	if !strings.Contains(june, `<a class="chip small active" href="/rewind?year=2005&amp;month=6">Jun</a>`) {
+		t.Error("June is not the active month chip")
+	}
+
+	july := get(t, h, "/rewind?year=2005&month=7", nil).Body.String()
+	if !strings.Contains(july, "No listens in July 2005") {
+		t.Error("an empty month does not name the month")
+	}
+
+	for _, bad := range []string{"/rewind?year=2005&month=0", "/rewind?year=2005&month=13", "/rewind?year=2005&month=x"} {
+		if body := get(t, h, bad, nil).Body.String(); !strings.Contains(body, "<h1>Rewind 2005</h1>") {
+			t.Errorf("%s: an invalid month should fall back to the whole year", bad)
+		}
+	}
+}

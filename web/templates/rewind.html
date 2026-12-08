@@ -4,15 +4,21 @@
 <div class="page">
   <header class="page-head">
     <div>
-      <h1>Rewind {{.Year}}</h1>
+      <h1>Rewind {{.Period}}</h1>
       <p class="muted">{{.Summary.Plays}} plays · {{mins .Summary.MinutesListened}} listened</p>
     </div>
     <nav class="periods">
       {{range .Years}}
-      <a class="chip{{if eq . $.Year}} active{{end}}" href="/rewind?year={{.}}">{{.}}</a>
+      <a class="chip{{if .Active}} active{{end}}" href="{{.URL}}">{{.Value}}</a>
       {{end}}
     </nav>
   </header>
+
+  <nav class="periods months" aria-label="Month">
+    {{range .Months}}
+    <a class="chip small{{if .Active}} active{{end}}" href="{{.URL}}">{{.Label}}</a>
+    {{end}}
+  </nav>
 
   <section class="stats">
     <div class="stat"><span class="stat-v">{{num .Summary.Plays}}</span><span class="stat-l">plays</span></div>
@@ -33,7 +39,7 @@
 
   <section class="card">
     <header class="card-head"><h2>Listens</h2></header>
-    {{if .Rows}}{{template "listenRows" .Rows}}{{else}}<p class="empty">No listens in {{.Year}}</p>{{end}}
+    {{if .Rows}}{{template "listenRows" .Rows}}{{else}}<p class="empty">No listens in {{.Period}}</p>{{end}}
   </section>
 
   {{if .Pager}}{{template "pager" .Pager}}{{end}}
