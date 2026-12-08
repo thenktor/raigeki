@@ -81,19 +81,6 @@ build: freebsd linux darwin windows
 .PHONY: sign
 sign: sign-windows sign-darwin
 
-.PHONY: notices
-# regenerates the license summary for the bundled dependencies
-notices:
-	@./make-third-party-notices.sh
-
-.PHONY: release
-release: check notices build make-freebsd-tar.sh make-linux-tar.sh make-darwin-tar.sh
-	@echo ""
-	@./make-freebsd-tar.sh
-	@./make-linux-tar.sh
-	@./make-darwin-tar.sh
-	@./make-windows-tar.sh
-
 .PHONY: freebsd linux darwin windows
 freebsd: bin/freebsd-amd64/${NAME}
 linux: bin/linux-amd64/${NAME}
@@ -150,6 +137,22 @@ bin/windows-amd64/${NAME}.exe: $(SRCS) ${GIT_STATE} rsrc_windows_amd64.syso
 run-darwin: darwin
 	@echo "Running darwin/arm64..."
 	@./bin/darwin-arm64/${NAME}
+
+#
+# PACKAGING
+#
+.PHONY: notices
+# regenerates the license summary for the bundled dependencies
+notices:
+	@./make-third-party-notices.sh
+
+.PHONY: release
+release: check notices build make-freebsd-tar.sh make-linux-tar.sh make-darwin-tar.sh
+	@echo ""
+	@./make-freebsd-tar.sh
+	@./make-linux-tar.sh
+	@./make-darwin-tar.sh
+	@./make-windows-tar.sh
 
 #
 # SIGNING
