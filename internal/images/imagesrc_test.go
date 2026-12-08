@@ -6,6 +6,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/thenktor/raigeki/internal/cfg"
 )
 
@@ -60,6 +61,33 @@ func TestGetArtistImageWithoutAliasesDoesNotPanic(t *testing.T) {
 	url, err := GetArtistImage(context.Background(), ArtistImageOpts{})
 	if err != nil {
 		t.Fatalf("GetArtistImage: %v", err)
+	}
+	if url != "" {
+		t.Fatalf("url = %q, want empty", url)
+	}
+}
+
+// CoverArtArchive is asked with a HEAD request; when that fails there is no
+// response to read. The release-group branch dereferenced the nil response and
+// panicked the import as soon as CoverArtArchive was unreachable — while
+// MusicBrainz was failing, which is when the fallback runs.
+func TestGetAlbumImageWhenCoverArtArchiveFailsDoesNotPanic(t *testing.T) {
+	initProviders(t)
+
+	imgsrc.caaEnabled = true
+	backup := caaBaseUrl
+	caaBaseUrl = "http://127.0.0.1:1" // nothing listens there
+	defer func() { caaBaseUrl = backup }()
+
+	mbid := uuid.MustParse("20d0530f-2176-447f-abf4-a9307f7d1c3f")
+	url, err := GetAlbumImage(context.Background(), AlbumImageOpts{
+		Artists:           []string{"OurR"},
+		Album:             "Desert",
+		ReleaseMbzID:      &mbid,
+		ReleaseGroupMbzID: &mbid,
+	})
+	if err != nil {
+		t.Fatalf("GetAlbumImage: %v", err)
 	}
 	if url != "" {
 		t.Fatalf("url = %q, want empty", url)

@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path"
+	"runtime/debug"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -336,7 +337,10 @@ func RunImporter(l *zerolog.Logger, store db.DB, mbzc mbz.MusicBrainzCaller) {
 	}
 	defer func() {
 		if r := recover(); r != nil {
-			l.Error().Interface("recover", r).Msg("Importer: Panic when importing files")
+			// The value alone ("nil pointer dereference") says nothing about
+			// where it happened; the stack is the only useful part.
+			l.Error().Interface("recover", r).Str("stack", string(debug.Stack())).
+				Msg("Importer: Panic when importing files")
 		}
 	}()
 	for _, file := range files {

@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/google/uuid"
+	"github.com/rs/zerolog"
 	"github.com/thenktor/raigeki/internal/logger"
 )
 
@@ -44,7 +45,31 @@ type AlbumImageOpts struct {
 	ReleaseGroupMbzID *uuid.UUID
 }
 
-const caaBaseUrl = "https://coverartarchive.org"
+// caaBaseUrl is a variable so a test can point it at a host that does not answer.
+var caaBaseUrl = "https://coverartarchive.org"
+
+// caaHasFront asks CoverArtArchive whether a release or a release group has a
+// front cover. A failed request has no response to read: the release-group branch
+// used to dereference it anyway, which panicked the import as soon as
+// CoverArtArchive was unreachable.
+func caaHasFront(ctx context.Context, l *zerolog.Logger, url string) bool {
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, url, nil)
+	if err != nil {
+		l.Debug().Err(err).Msg("GetAlbumImage: Could not build the CoverArtArchive request")
+		return false
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		l.Debug().Err(err).Msg("GetAlbumImage: Could not reach CoverArtArchive")
+		return false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusOK {
+		return true
+	}
+	l.Debug().Int("status", resp.StatusCode).Msg("GetAlbumImage: Got non-OK response from CoverArtArchive")
+	return false
+}
 
 // all functions are no-op if no providers are enabled
 func Initialize(opts ImageSourceOpts) {
@@ -129,24 +154,13 @@ func GetAlbumImage(ctx context.Context, opts AlbumImageOpts) (string, error) {
 		l.Debug().Msg("Attempting to find album image from CoverArtArchive")
 		if opts.ReleaseMbzID != nil && *opts.ReleaseMbzID != uuid.Nil {
 			url := fmt.Sprintf(caaBaseUrl+"/release/%s/front", opts.ReleaseMbzID.String())
-			resp, err := http.DefaultClient.Head(url)
-			if err != nil {
-				l.Debug().Err(err).Msg("GetAlbumImage: Could not find artist image from CoverArtArchive with Release MBID")
-			} else {
-				if resp.StatusCode == 200 {
-					return url, nil
-				} else {
-					l.Debug().Int("status", resp.StatusCode).Msg("GetAlbumImage: Got non-OK response from CoverArtArchive")
-				}
+			if caaHasFront(ctx, l, url) {
+				return url, nil
 			}
 		}
 		if opts.ReleaseGroupMbzID != nil && *opts.ReleaseGroupMbzID != uuid.Nil {
 			url := fmt.Sprintf(caaBaseUrl+"/release-group/%s/front", opts.ReleaseGroupMbzID.String())
-			resp, err := http.DefaultClient.Head(url)
-			if err != nil {
-				l.Debug().Err(err).Msg("GetAlbumImage: Could not find artist image from CoverArtArchive with Release Group MBID")
-			}
-			if resp.StatusCode == 200 {
+			if caaHasFront(ctx, l, url) {
 				return url, nil
 			}
 		}
