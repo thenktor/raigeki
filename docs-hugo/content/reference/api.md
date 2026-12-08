@@ -115,47 +115,32 @@ average divides by zero and the JSON encoder gives up halfway through.
 
 ## Writing
 
-All of these need an API key or a session.
+One endpoint, and it needs an API key or a session:
 
 | Request | Payload |
 |---|---|
-| `PATCH /apis/web/v1/album/{id}` | `{"is_various_artists": true}` |
-| `POST /apis/web/v1/track/{id}/artists` | `{"artist_ids": [1, 2]}` |
-| `PATCH /apis/web/v1/track/{id}/artists/{artist_id}` | `{"is_primary": true}` |
-| `PATCH /apis/web/v1/album/{id}/artists/{artist_id}` | `{"is_primary": true}` |
 | `POST /apis/web/v1/listens` | `{"track_id": 446, "unix": 1700000000, "client": "…"}`, `201` |
 
-`PATCH /album/{id}` answers `400 no updatable fields provided` when the body
-carries nothing it knows. MusicBrainz IDs are set on the server, see
-[Setting a MusicBrainz ID](/reference/commands#setting-a-musicbrainz-id).
-
-Aliases live on the server: adding one, removing one and deciding which of them
-is the display name are
-[Commands](/reference/commands#adding-an-alias); this API only reads them, with
-`GET /apis/web/v1/{kind}/{id}/aliases`.
-
-`POST /listens` adds a listen with the timestamp you give it — the way to write
-history that a scrobbler never reported. Posting the same track and timestamp
-twice is accepted and changes nothing. The same is available on the server as
+It adds a listen with the timestamp you give it — the way to write history that a
+scrobbler never reported. Posting the same track and timestamp twice is accepted
+and changes nothing. The same is available on the server as
 [`raigeki add-listen`](/reference/commands#adding-a-listen), which also refuses a
 timestamp in the future instead of answering `400`.
 
-Removing or overwriting an item is not in this API at all: there is no `DELETE`
-and no merge, and the MusicBrainz ID is set on the server as well. See
-[Commands](/reference/commands) and [Editing Data](/guides/editing).
+Everything else that changes an item is a command on the server, because an API
+key is a scrobbling credential and should not be able to rewrite the library:
 
-## Account
+| What | Command |
+|---|---|
+| aliases, including the display name | [`raigeki add-alias`, `set-primary-alias`, `delete-alias`](/reference/commands#adding-an-alias) |
+| MusicBrainz IDs | [`raigeki set-mbid`](/reference/commands#setting-a-musicbrainz-id) |
+| artists on a track, primary artist | [`raigeki add-track-artist`, `set-primary-artist`, `remove-track-artist`](/reference/commands#taking-an-artist-off-a-track) |
+| the various artists flag | [`raigeki set-various-artists`](/reference/commands#marking-an-album-as-a-various-artists-release) |
+| deleting, merging | [`raigeki delete-…`, `merge-…`](/reference/commands#deleting-a-single-item) |
+| artwork | the web interface, see [Editing Data](/guides/editing) |
 
-This API does not change the account: signing in and out is the form in the web
-interface (`/login` and `/logout`), the name is
-[renamed on the server](/reference/commands#renaming-the-user), the password is
-[reset there](/reference/commands#resetting-the-password) or changed in the web
-interface under *Settings*, which asks for the current one.
-
-API keys are the same: created, relabelled and deleted on the server with
-`add-apikey`, `rename-apikey`, `list-apikeys` and `delete-apikey`, see
-[Managing API keys](/reference/commands#managing-api-keys). The only thing left
-here is `GET /apis/web/v1/user/apikeys`, which lists them.
+Reading is untouched: `GET /apis/web/v1/{kind}/{id}/aliases` still lists the
+aliases, and `GET …/artists` the artists of a track or album.
 
 ## Images
 
@@ -169,10 +154,6 @@ looked up again from the configured sources; if none delivers, a grey
 placeholder SVG comes back with `no-store` instead of a `404`. An unknown size
 name (`large.webp` instead of `640x640.webp`) is `500`, because the size is
 parsed before the cache is asked.
-
-Uploading a picture is not part of the API: the artwork forms on the artist and
-album pages do that, and they need a session. The API only serves what is stored
-there.
 
 ## ListenBrainz
 
@@ -189,9 +170,9 @@ for how to point a client at it.
 
 | Code | When |
 |---|---|
-| `200` | read, replace, log in |
-| `201` | created: alias, API key, listen |
-| `204` | done: update, delete, logout |
+| `200` | read |
+| `201` | a listen was written |
+| `204` | no content, where a command or a form answered |
 | `400` | a path parameter or the payload does not fit |
 | `401` | no or wrong credentials |
 | `404` | the item does not exist (reads only, see above) |

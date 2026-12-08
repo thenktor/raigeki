@@ -426,15 +426,10 @@ func TestSetMbidIsNotInTheAPI(t *testing.T) {
 		assert.Equal(t, 405, resp.StatusCode, "%s: the route is gone", kind)
 	}
 
-	// an album still accepts the various-artists flag
+	// nothing can be patched on an album any more, not even the flag
 	resp, err := makeAuthRequest(t, session, "PATCH", "/apis/web/v1/album/1", strings.NewReader(`{"is_various_artists":true}`))
 	require.NoError(t, err)
-	assert.Equal(t, 204, resp.StatusCode)
-
-	// but no longer a MusicBrainz ID
-	resp, err = makeAuthRequest(t, session, "PATCH", "/apis/web/v1/album/1", strings.NewReader(`{"mbid":"11111111-2222-3333-4444-555555555555"}`))
-	require.NoError(t, err)
-	assert.Equal(t, 400, resp.StatusCode, "an mbid alone is not an updatable field any more")
+	assert.Equal(t, 405, resp.StatusCode, "the album only serves a GET now")
 
 	truncateTestData(t)
 }
@@ -481,12 +476,15 @@ func TestRemoveTrackArtistIsNotInTheAPI(t *testing.T) {
 	truncateTestData(t)
 	t.Run("Submit Listens", doSubmitListens)
 
-	resp, err := makeAuthRequest(t, session, "DELETE", "/apis/web/v1/track/1/artists/1", nil)
-	require.NoError(t, err)
-	// the path still serves a GET, so only the method is gone
-	assert.Equal(t, 405, resp.StatusCode, "the route is gone")
+	// adding an artist moved to the command line as well, so no method is left
+	// on this path
+	for _, method := range []string{"DELETE", "PATCH"} {
+		resp, err := makeAuthRequest(t, session, method, "/apis/web/v1/track/1/artists/1", strings.NewReader(`{"is_primary":true}`))
+		require.NoError(t, err)
+		assert.Equal(t, 404, resp.StatusCode, method+" is gone")
+	}
 
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/track/1/artists")
+	resp, err := http.DefaultClient.Get(host() + "/apis/web/v1/track/1/artists")
 	require.NoError(t, err)
 	assert.Equal(t, 200, resp.StatusCode, "the artists are still listed")
 
@@ -564,14 +562,14 @@ func TestLoginGate(t *testing.T) {
 	truncateTestData(t)
 	t.Run("Submit Listens", doSubmitListens)
 
-	// a write with an api key: adding an artist to a track
-	req, err := http.NewRequest("POST", host()+"/apis/web/v1/track/1/artists",
-		strings.NewReader(`{"artist_ids":[2]}`))
+	// a write with an api key: a listen, which is what is left to write here
+	req, err := http.NewRequest("POST", host()+"/apis/web/v1/listens",
+		strings.NewReader(`{"track_id":1,"unix":1700000000,"client":"gate test"}`))
 	require.NoError(t, err)
 	req.Header.Add("Authorization", "Token "+apikey)
 	resp, err := http.DefaultClient.Do(req)
 	assert.NoError(t, err)
-	assert.Equal(t, 204, resp.StatusCode)
+	assert.Equal(t, 201, resp.StatusCode)
 
 	req, err = http.NewRequest("GET", host()+"/apis/web/v1/artist/3", nil)
 	require.NoError(t, err)
@@ -866,7 +864,7 @@ func TestAuth(t *testing.T) {
 	assert.Equal(t, 405, resp.StatusCode)
 
 	// and a protected write without a session is still 401
-	req, err = http.NewRequest("POST", host()+"/apis/web/v1/track/1/artists", strings.NewReader(`{"artist_ids":[2]}`))
+	req, err = http.NewRequest("POST", host()+"/apis/web/v1/listens", strings.NewReader(`{"track_id":1,"unix":1700000000}`))
 	require.NoError(t, err)
 	resp, err = http.DefaultClient.Do(req)
 	require.NoError(t, err)
@@ -989,11 +987,14 @@ func TestSetPrimaryArtist(t *testing.T) {
 	truncateTestData(t)
 	t.Run("Submit Listens", doSubmitListens)
 
-	// set and unset track primary artist
+	// set and unset track primary artist, a command on the server now
 
+	require.NoError(t, engine.SetPrimaryArtist(noEnv, io.Discard, "vTest", "testsha", "track", 1, 1, false))
+
+	// the route is gone
 	resp, err := makeAuthRequest(t, session, "PATCH", "/apis/web/v1/track/1/artists/1", strings.NewReader(`{"is_primary":false}`))
 	require.NoError(t, err)
-	require.Equal(t, 204, resp.StatusCode)
+	assert.Equal(t, 404, resp.StatusCode)
 
 	exists, err := store.RowExists(`
     SELECT EXISTS (
@@ -1003,9 +1004,7 @@ func TestSetPrimaryArtist(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, exists, "expected artist is_primary to be false")
 
-	resp, err = makeAuthRequest(t, session, "PATCH", "/apis/web/v1/track/1/artists/1", strings.NewReader(`{"is_primary":true}`))
-	require.NoError(t, err)
-	require.Equal(t, 204, resp.StatusCode)
+	require.NoError(t, engine.SetPrimaryArtist(noEnv, io.Discard, "vTest", "testsha", "track", 1, 1, true))
 
 	exists, err = store.RowExists(`
     SELECT EXISTS (
@@ -1017,9 +1016,7 @@ func TestSetPrimaryArtist(t *testing.T) {
 
 	// set and unset album primary artist
 
-	resp, err = makeAuthRequest(t, session, "PATCH", "/apis/web/v1/album/1/artists/1", strings.NewReader(`{"is_primary":false}`))
-	require.NoError(t, err)
-	require.Equal(t, 204, resp.StatusCode)
+	require.NoError(t, engine.SetPrimaryArtist(noEnv, io.Discard, "vTest", "testsha", "album", 1, 1, false))
 
 	exists, err = store.RowExists(`
     SELECT EXISTS (
@@ -1029,9 +1026,7 @@ func TestSetPrimaryArtist(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, exists, "expected artist is_primary to be false")
 
-	resp, err = makeAuthRequest(t, session, "PATCH", "/apis/web/v1/album/1/artists/1", strings.NewReader(`{"is_primary":true}`))
-	require.NoError(t, err)
-	require.Equal(t, 204, resp.StatusCode)
+	require.NoError(t, engine.SetPrimaryArtist(noEnv, io.Discard, "vTest", "testsha", "album", 1, 1, true))
 
 	exists, err = store.RowExists(`
     SELECT EXISTS (
@@ -1078,21 +1073,10 @@ func TestSetPrimaryArtist(t *testing.T) {
 
 	// ensure only one artist can be primary at once
 
-	resp, err = makeAuthRequest(t, session, "PATCH", "/apis/web/v1/album/4/artists/4", strings.NewReader(`{"is_primary":true}`))
-	require.NoError(t, err)
-	require.Equal(t, 204, resp.StatusCode)
-
-	resp, err = makeAuthRequest(t, session, "PATCH", "/apis/web/v1/album/4/artists/5", strings.NewReader(`{"is_primary":true}`))
-	require.NoError(t, err)
-	require.Equal(t, 204, resp.StatusCode)
-
-	resp, err = makeAuthRequest(t, session, "PATCH", "/apis/web/v1/track/4/artists/4", strings.NewReader(`{"is_primary":true}`))
-	require.NoError(t, err)
-	require.Equal(t, 204, resp.StatusCode)
-
-	resp, err = makeAuthRequest(t, session, "PATCH", "/apis/web/v1/track/4/artists/5", strings.NewReader(`{"is_primary":true}`))
-	require.NoError(t, err)
-	require.Equal(t, 204, resp.StatusCode)
+	require.NoError(t, engine.SetPrimaryArtist(noEnv, io.Discard, "vTest", "testsha", "album", 4, 4, true))
+	require.NoError(t, engine.SetPrimaryArtist(noEnv, io.Discard, "vTest", "testsha", "album", 4, 5, true))
+	require.NoError(t, engine.SetPrimaryArtist(noEnv, io.Discard, "vTest", "testsha", "track", 4, 4, true))
+	require.NoError(t, engine.SetPrimaryArtist(noEnv, io.Discard, "vTest", "testsha", "track", 4, 5, true))
 
 	count, err := store.Count(`SELECT COUNT(*) FROM artist_releases WHERE release_id = $1 AND is_primary = $2`, 4, true)
 	require.NoError(t, err)
@@ -1106,10 +1090,8 @@ func TestUpdateArtists_Track(t *testing.T) {
 	truncateTestData(t)
 	t.Run("Submit Listens", doSubmitListens)
 
-	// happy path: add artist 2 to track 1
-	resp, err := makeAuthRequest(t, session, "POST", "/apis/web/v1/track/1/artists", strings.NewReader(`{"artist_ids":[2]}`))
-	require.NoError(t, err)
-	require.Equal(t, http.StatusNoContent, resp.StatusCode)
+	// happy path: add artist 2 to track 1, a command on the server now
+	require.NoError(t, engine.AddTrackArtist(noEnv, io.Discard, "vTest", "testsha", 1, []int32{2}))
 
 	exists, err := store.RowExists(`
 		SELECT EXISTS (
@@ -1118,6 +1100,17 @@ func TestUpdateArtists_Track(t *testing.T) {
 		)`, 1, 2)
 	require.NoError(t, err)
 	assert.True(t, exists, "expected artist 2 to be associated with track 1")
+
+	// the album of the track gets the artist too, which is what the route did
+	albumID, err := store.Count(`SELECT release_id FROM tracks WHERE id = $1`, 1)
+	require.NoError(t, err)
+	exists, err = store.RowExists(`
+		SELECT EXISTS (
+			SELECT 1 FROM artist_releases
+			WHERE release_id = $1 AND artist_id = $2 AND is_primary = $3
+		)`, albumID, 2, false)
+	require.NoError(t, err)
+	assert.True(t, exists, "expected artist 2 to be associated with the album as a non-primary artist")
 
 	// happy path: remove artist 2 from track 1 — a command on the server now
 	require.NoError(t, engine.RemoveTrackArtist(noEnv, io.Discard, strings.NewReader("DELETE\n"), "vTest", "testsha", 1, 2, false))
@@ -1130,22 +1123,14 @@ func TestUpdateArtists_Track(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, exists, "expected artist 2 to be removed from track 1")
 
-	// 401 Unauthorized
-	req, err := http.NewRequest("POST", host()+"/apis/web/v1/track/1/artists", strings.NewReader(`{"artist_ids":[2]}`))
+	// the route is gone, and with it the 500 it answered for ids it did not know
+	resp, err := makeAuthRequest(t, session, "POST", "/apis/web/v1/track/1/artists", strings.NewReader(`{"artist_ids":[2]}`))
 	require.NoError(t, err)
-	resp, err = http.DefaultClient.Do(req)
-	require.NoError(t, err)
-	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+	assert.Equal(t, 405, resp.StatusCode)
 
-	// 400 Bad Request: invalid id
-	resp, err = makeAuthRequest(t, session, "POST", "/apis/web/v1/track/notanumber/artists", strings.NewReader(`{"artist_ids":[2]}`))
-	require.NoError(t, err)
-	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
-
-	// 400 Bad Request: invalid add_artist
-	resp, err = makeAuthRequest(t, session, "POST", "/apis/web/v1/track/1/artists", strings.NewReader(`{"artist_ids":["abc123"]}`))
-	require.NoError(t, err)
-	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	// unknown ids are refused before anything is written
+	require.ErrorContains(t, engine.AddTrackArtist(noEnv, io.Discard, "vTest", "testsha", 1, []int32{999999}), "no artist with id 999999")
+	require.ErrorContains(t, engine.AddTrackArtist(noEnv, io.Discard, "vTest", "testsha", 999999, []int32{2}), "no track with id 999999")
 
 	truncateTestData(t)
 }

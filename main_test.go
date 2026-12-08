@@ -290,3 +290,20 @@ func TestRunAddListenNeedsFlags(t *testing.T) {
 		}
 	}
 }
+
+func TestRunNewWriteCommandsNeedFlags(t *testing.T) {
+	for _, args := range [][]string{
+		{"set-various-artists"},
+		{"add-track-artist"},
+		{"add-track-artist", "-artist-id", "2"},
+		{"set-primary-artist"},
+		{"set-primary-artist", "-kind", "track", "-id", "1"},
+		{"set-primary-artist", "-kind", "track", "-artist-id", "2"},
+	} {
+		var out bytes.Buffer
+		var ue usageError
+		if err := run(args, &out, "v0.4.0", "1b2c3d4"); !errors.As(err, &ue) {
+			t.Errorf("%v: got %v, want a usage error", args, err)
+		}
+	}
+}

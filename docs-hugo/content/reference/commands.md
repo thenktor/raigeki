@@ -28,6 +28,9 @@ commands:
   add-alias             add a spelling to an artist, album or track
   set-primary-alias     make an alias the name that is shown
   delete-alias          delete one alias of an artist, album or track
+  add-track-artist      link artists to a track, and to its album
+  set-primary-artist    credit an artist first on a track or an album
+  set-various-artists   mark an album as a various artists release
   remove-track-artist   take one artist off a track
   add-listen            add one listen, needs -track-id and -timestamp
   delete-listen         delete one listen, needs -track-id and -timestamp
@@ -226,19 +229,62 @@ The alias is gone. A client that sends that spelling no longer matches this item
 so the next listen under it may create a new artist, album or track.
 {{< /danger >}}
 
-## Taking an artist off a track
+## Linking an artist to a track
 
-A track can have several artists; one of them is the primary one. An artist is
-taken off a track on the server:
+A track can have several artists; one of them is the primary one:
+
+```sh
+sudo -u raigeki raigeki add-track-artist -track-id 944 -artist-id 224
+Added "Gamma Ray" to the track "Rebellion in Dreamland" (944), and to its album
+```
+
+Repeat `-artist-id` to link several at once. Every artist is checked before the
+first one is written, so a typo in the list links nothing — the API answered `500`
+here and could leave half of a list behind.
+
+New artists are always secondary, so the displayed artist of the track does not
+change. The album the track belongs to gets the same links, which is how an album
+learns about its artists.
+
+## Crediting an artist first
+
+The artist a track or an album is credited to is the primary one; the pages show
+it first, followed by the rest in alphabetical order:
+
+```sh
+sudo -u raigeki raigeki set-primary-artist -kind track -id 944 -artist-id 224
+The track "Rebellion in Dreamland" (944) is credited to "Gamma Ray" first from now on
+```
+
+`-kind` is `track` or `album`, `-id` the item, `-artist-id` an artist that is
+already linked to it. Exactly one stays primary: the one that had it loses the
+place in the same transaction. `-primary=false` clears the flag instead, which
+leaves the item with no primary artist at all — only do that if another command is
+about to set one.
+
+## Marking an album as a various artists release
+
+Compilations are flagged so the album page says so:
+
+```sh
+sudo -u raigeki raigeki set-various-artists -id 421
+The album "Metallic Assault: A Tribute to Metallica" (421) is now a various artists release
+```
+
+`-various=false` clears the flag. Raigeki sets it on its own when MusicBrainz
+reports the credit as "Various Artists"; the command is for the albums where that
+went wrong. Nothing else in the library depends on it.
+
+## Taking an artist off a track
 
 ```sh
 sudo -u raigeki raigeki remove-track-artist -track-id 944 -artist-id 224
 ```
 
-The primary artist cannot be removed — make another one primary first
-(`PATCH /apis/web/v1/track/{id}/artists/{artist_id}` with `{"is_primary": true}`),
-otherwise the track would be left without a name. The command asks for the word
-`DELETE`, `-force` skips it.
+The primary artist cannot be removed — make another one primary with
+[Crediting an artist first](#crediting-an-artist-first), otherwise the track would
+be left without a name. The command asks for the word `DELETE`, `-force` skips it.
+It removes the link from the track only; the album keeps the artist.
 
 {{< danger >}}
 If that was the artist's last track, the artist itself is deleted with the link —

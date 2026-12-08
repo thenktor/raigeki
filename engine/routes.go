@@ -74,12 +74,6 @@ func bindRoutes(
 		r.Group(func(r chi.Router) {
 			r.Use(middleware.Authenticate(db, middleware.AuthModeSessionOrAPIKey))
 
-			r.Patch("/album/{id}", handlers.UpdateAlbumHandler(db))
-			r.Patch("/album/{id}/artists/{artist_id}", handlers.SetPrimaryAlbumArtistHandler(db))
-
-			r.Post("/track/{id}/artists", handlers.AddTrackArtistsHandler(db))
-			r.Patch("/track/{id}/artists/{artist_id}", handlers.SetPrimaryTrackArtistHandler(db))
-
 			r.Post("/listens", handlers.SubmitListenWithIDHandler(db))
 
 			r.Get("/user/apikeys", handlers.GetApiKeysHandler(db))

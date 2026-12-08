@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"time"
 
@@ -92,6 +93,9 @@ type flags struct {
 	client       string
 	track        int32
 	artist       int32
+	artistIDs    idsFlag
+	various      bool
+	primary      bool
 	timestamp    int64
 	after        time.Time
 	before       time.Time
@@ -122,6 +126,12 @@ type command struct {
 	labelRequired bool
 	rename        bool
 	client        bool
+	// artists registers a repeatable -artist-id, various -various, primary
+	// -primary. kinds overrides what -kind accepts in the help text.
+	artists bool
+	kinds   string
+	various bool
+	primary bool
 	// track and artist name the flags that take an id of that kind.
 	track  string
 	artist string
@@ -206,7 +216,11 @@ func run(args []string, out io.Writer, version, commit string) error {
 			fs.BoolVar(&f.replaceImage, "replace-image", false, "take the artwork of the merged-in item")
 		}
 		if cmd.kind {
-			fs.StringVar(&f.kind, "kind", "", "the kind of item, one of "+engine.AliasKinds())
+			kinds := cmd.kinds
+			if kinds == "" {
+				kinds = engine.AliasKinds()
+			}
+			fs.StringVar(&f.kind, "kind", "", "the kind of item, one of "+kinds)
 		}
 		if cmd.alias {
 			fs.StringVar(&f.alias, "alias", "", "the alias exactly as it is stored")
@@ -219,6 +233,15 @@ func run(args []string, out io.Writer, version, commit string) error {
 		}
 		if cmd.rename {
 			fs.StringVar(&f.name, "name", "", "the new name")
+		}
+		if cmd.artists {
+			fs.Var(&f.artistIDs, "artist-id", "an artist to add, repeat the flag for several")
+		}
+		if cmd.various {
+			fs.BoolVar(&f.various, "various", true, "true marks the album as a compilation, -various=false clears it")
+		}
+		if cmd.primary {
+			fs.BoolVar(&f.primary, "primary", true, "true makes the artist the primary one, -primary=false removes that")
 		}
 		if cmd.client {
 			fs.StringVar(&f.client, "client", "", "what reported the listen, defaults to \"Command line\"")
@@ -272,6 +295,9 @@ func run(args []string, out io.Writer, version, commit string) error {
 		}
 		if cmd.track != "" && f.track < 1 {
 			return usageError{fmt.Sprintf("%s needs -%s, run %q for an overview", cmd.name, cmd.track, "raigeki help")}
+		}
+		if cmd.artists && len(f.artistIDs) == 0 {
+			return usageError{fmt.Sprintf("%s needs -artist-id, run %q for an overview", cmd.name, "raigeki help")}
 		}
 		if cmd.artist != "" && f.artist < 1 {
 			return usageError{fmt.Sprintf("%s needs -%s, run %q for an overview", cmd.name, cmd.artist, "raigeki help")}
@@ -432,6 +458,38 @@ func commands(version, commit string, out io.Writer) []command {
 			},
 		},
 		{
+			name:    "add-track-artist",
+			usage:   "link artists to a track, and to its album",
+			track:   "track-id",
+			artists: true,
+			run: func(f flags) error {
+				return engine.AddTrackArtist(readEnvOrFile, out, version, commit, f.track, f.artistIDs)
+			},
+		},
+		{
+			name:    "set-primary-artist",
+			usage:   "credit an artist first on a track or an album",
+			kind:    true,
+			kinds:   engine.PrimaryArtistKinds(),
+			id:      "id",
+			idHelp:  "the id of the track or album",
+			artist:  "artist-id",
+			primary: true,
+			run: func(f flags) error {
+				return engine.SetPrimaryArtist(readEnvOrFile, out, version, commit, f.kind, f.id, f.artist, f.primary)
+			},
+		},
+		{
+			name:    "set-various-artists",
+			usage:   "mark an album as a various artists release",
+			id:      "id",
+			idHelp:  "the id of the album",
+			various: true,
+			run: func(f flags) error {
+				return engine.SetVariousArtists(readEnvOrFile, out, version, commit, f.id, f.various)
+			},
+		},
+		{
 			name:   "remove-track-artist",
 			usage:  "take one artist off a track",
 			force:  true,
@@ -545,6 +603,27 @@ func usage(w io.Writer, cmdList []command, version, commit string) {
 		fmt.Fprintf(w, "  %-21s %s\n", cmd.name, cmd.usage)
 	}
 	fmt.Fprint(w, "\nA command with -force does not ask before it deletes.\n")
+}
+
+// idsFlag collects a flag that may be given more than once, the way one command
+// can add several artists.
+type idsFlag []int32
+
+func (i *idsFlag) String() string {
+	parts := make([]string, len(*i))
+	for n, v := range *i {
+		parts[n] = strconv.FormatInt(int64(v), 10)
+	}
+	return strings.Join(parts, ",")
+}
+
+func (i *idsFlag) Set(value string) error {
+	id, err := strconv.ParseInt(value, 10, 32)
+	if err != nil || id < 1 {
+		return fmt.Errorf("%q is not an id", value)
+	}
+	*i = append(*i, int32(id))
+	return nil
 }
 
 func readEnvOrFile(envName string) string {

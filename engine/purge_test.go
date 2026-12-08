@@ -1219,3 +1219,176 @@ func TestAddListenData(t *testing.T) {
 		assert.Equal(t, 0, count(t, store))
 	})
 }
+
+// Marking an album as a compilation, the one field PATCH /album/{id} had.
+func TestSetVariousArtistsData(t *testing.T) {
+	newStore := func(t *testing.T) *sqlite.Sqlite {
+		t.Helper()
+		ctx := context.Background()
+		store, err := sqlite.NewInMemory()
+		require.NoError(t, err)
+		artist, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Various Artists"})
+		require.NoError(t, err)
+		_, err = store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "Metallic Assault", ArtistIDs: []int32{artist.ID}})
+		require.NoError(t, err)
+		return store
+	}
+	flag := func(t *testing.T, store *sqlite.Sqlite) bool {
+		t.Helper()
+		album, err := store.GetAlbum(context.Background(), db.GetAlbumOpts{ID: 1})
+		require.NoError(t, err)
+		return album.VariousArtists
+	}
+
+	t.Run("set and clear", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+
+		require.NoError(t, setVariousArtistsData(ctx, &l, store, 1, true))
+		assert.True(t, flag(t, store))
+
+		// asking again changes nothing and is not an error
+		require.NoError(t, setVariousArtistsData(ctx, &l, store, 1, true))
+		assert.True(t, flag(t, store))
+
+		require.NoError(t, setVariousArtistsData(ctx, &l, store, 1, false))
+		assert.False(t, flag(t, store))
+	})
+
+	t.Run("no album", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+
+		require.ErrorContains(t, setVariousArtistsData(ctx, &l, store, 99, true), "no album with id 99")
+	})
+}
+
+// Crediting an artist first on a track or an album.
+func TestSetPrimaryArtistData(t *testing.T) {
+	newStore := func(t *testing.T) *sqlite.Sqlite {
+		t.Helper()
+		ctx := context.Background()
+		store, err := sqlite.NewInMemory()
+		require.NoError(t, err)
+		a, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Rat Tally"})
+		require.NoError(t, err)
+		b, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Madeline Kenney"})
+		require.NoError(t, err)
+		album, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "In My Car", ArtistIDs: []int32{a.ID, b.ID}})
+		require.NoError(t, err)
+		_, err = store.SaveTrack(ctx, db.SaveTrackOpts{Title: "In My Car", AlbumID: album.ID, ArtistIDs: []int32{a.ID, b.ID}})
+		require.NoError(t, err)
+		return store
+	}
+	primary := func(t *testing.T, store *sqlite.Sqlite, kind string, id int32) []int32 {
+		t.Helper()
+		var artists []*models.Artist
+		var err error
+		if kind == "track" {
+			artists, err = store.GetArtistsForTrack(context.Background(), id)
+		} else {
+			artists, err = store.GetArtistsForAlbum(context.Background(), id)
+		}
+		require.NoError(t, err)
+		var out []int32
+		for _, a := range artists {
+			if a.IsPrimary {
+				out = append(out, a.ID)
+			}
+		}
+		return out
+	}
+
+	for _, kind := range []string{"track", "album"} {
+		t.Run(kind, func(t *testing.T) {
+			ctx := context.Background()
+			store := newStore(t)
+			l := zerolog.Nop()
+
+			// one primary at a time: the second artist takes the place
+			require.NoError(t, setPrimaryArtistData(ctx, &l, store, kind, 1, 2, true))
+			assert.Equal(t, []int32{2}, primary(t, store, kind, 1))
+
+			// asking again is not an error
+			require.NoError(t, setPrimaryArtistData(ctx, &l, store, kind, 1, 2, true))
+			assert.Equal(t, []int32{2}, primary(t, store, kind, 1))
+
+			// clearing leaves nobody primary
+			require.NoError(t, setPrimaryArtistData(ctx, &l, store, kind, 1, 2, false))
+			assert.Empty(t, primary(t, store, kind, 1))
+		})
+	}
+
+	t.Run("artist not linked", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+
+		require.ErrorContains(t, setPrimaryArtistData(ctx, &l, store, "track", 1, 99, true), "no artist with id 99")
+	})
+
+	t.Run("unknown id", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+
+		require.ErrorContains(t, setPrimaryArtistData(ctx, &l, store, "album", 99, 1, true), "no album with id 99")
+	})
+}
+
+// Linking artists to a track also links them to its album.
+func TestAddTrackArtistData(t *testing.T) {
+	newStore := func(t *testing.T) *sqlite.Sqlite {
+		t.Helper()
+		ctx := context.Background()
+		store, err := sqlite.NewInMemory()
+		require.NoError(t, err)
+		a, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Rat Tally"})
+		require.NoError(t, err)
+		// artist 2 is the one the tests add; artist 1 is already on track and
+		// album
+		_, err = store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Madeline Kenney"})
+		require.NoError(t, err)
+		album, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "In My Car", ArtistIDs: []int32{a.ID}})
+		require.NoError(t, err)
+		_, err = store.SaveTrack(ctx, db.SaveTrackOpts{Title: "In My Car", AlbumID: album.ID, ArtistIDs: []int32{a.ID}})
+		require.NoError(t, err)
+		return store
+	}
+
+	// The write itself is covered by TestUpdateArtists_Track against the file
+	// database: UpdateTrack reads the track through a second connection while its
+	// transaction is open, which the single-connection in-memory store cannot do.
+
+	t.Run("already linked", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+
+		require.NoError(t, addTrackArtistData(ctx, &l, store, 1, []int32{1}))
+		trackArtists, err := store.GetArtistsForTrack(ctx, 1)
+		require.NoError(t, err)
+		assert.Len(t, trackArtists, 1)
+	})
+
+	t.Run("one unknown id writes nothing", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+
+		require.ErrorContains(t, addTrackArtistData(ctx, &l, store, 1, []int32{2, 999999}), "no artist with id 999999")
+		trackArtists, err := store.GetArtistsForTrack(ctx, 1)
+		require.NoError(t, err)
+		assert.Len(t, trackArtists, 1, "the known id was not written either")
+	})
+
+	t.Run("no track", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+
+		require.ErrorContains(t, addTrackArtistData(ctx, &l, store, 99, []int32{2}), "no track with id 99")
+	})
+}

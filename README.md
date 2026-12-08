@@ -131,6 +131,9 @@ commands:
   add-alias             add a spelling to an artist, album or track
   set-primary-alias     make an alias the name that is shown
   delete-alias          delete one alias of an artist, album or track
+  add-track-artist      link artists to a track, and to its album
+  set-primary-artist    credit an artist first on a track or an album
+  set-various-artists   mark an album as a various artists release
   remove-track-artist   take one artist off a track
   add-listen            add one listen, needs -track-id and -timestamp
   delete-listen         delete one listen, needs -track-id and -timestamp
