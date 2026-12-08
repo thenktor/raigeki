@@ -20,13 +20,14 @@ from the settings page.
 | Way | How |
 |---|---|
 | API key | `Authorization: Token $KEY` |
-| Session | `POST /apis/web/v1/login`, then send the cookie |
+| Session | sign in at `/login` in the web interface, the browser sends `raigeki_session` |
 | Nothing | reading is public unless `RAIGEKI_LOGIN_GATE=true` is set |
 
 Reading (`GET`) is open by default, so a dashboard or a widget can use it without
-credentials. Everything that changes data needs an API key or a session. With
-`RAIGEKI_LOGIN_GATE=true` reading needs one as well; the answer is then
-`401 unauthorized`.
+credentials. Everything that changes data needs an API key, or the session cookie
+that the web interface got from its login form — that way the export link and the
+pages can use the API without a key. With `RAIGEKI_LOGIN_GATE=true` reading needs
+a credential as well; the answer is then `401 unauthorized`.
 
 Errors always look like this, with the status code that fits:
 
@@ -147,12 +148,10 @@ and no merge, and the MusicBrainz ID is set on the server as well. See
 
 | Request | Payload / Answer |
 |---|---|
-| `POST /apis/web/v1/login` | `{"username": "…", "password": "…", "remember_me": false}`, sets the session cookie, `204` |
-| `POST /apis/web/v1/logout` | `204` |
 | `PATCH /apis/web/v1/user/apikeys/{id}` | `{"label": "…"}` |
 
-A wrong password is `401 invalid credentials`. Nothing here changes the account
-itself: the name is
+Signing in and out happens in the web interface — `/login` and `/logout` — and is
+not part of this API. Nothing here changes the account itself: the name is
 [renamed on the server](/reference/commands#renaming-the-user), the password is
 [reset there](/reference/commands#resetting-the-password) or changed in the web
 interface under *Settings*, which asks for the current one. Keys are created and

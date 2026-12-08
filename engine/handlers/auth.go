@@ -2,108 +2,14 @@ package handlers
 
 import (
 	"net/http"
-	"time"
 
-	"github.com/google/uuid"
 	"github.com/thenktor/raigeki/engine/middleware"
-	"github.com/thenktor/raigeki/internal/db"
 	"github.com/thenktor/raigeki/internal/logger"
 	"github.com/thenktor/raigeki/internal/utils"
-	"golang.org/x/crypto/bcrypt"
 )
 
-func LoginHandler(store db.UserStore) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		ctx := r.Context()
-		l := logger.FromContext(ctx)
-
-		l.Debug().Msg("LoginHandler: Received request")
-
-		body, err := utils.DecodeBody[struct {
-			Username   string `json:"username"`
-			Password   string `json:"password"`
-			RememberMe bool   `json:"remember_me"`
-		}](r)
-		if err != nil || body.Username == "" || body.Password == "" {
-			l.Debug().Msg("LoginHandler: Missing or invalid credentials")
-			utils.WriteError(w, "username and password required", http.StatusBadRequest)
-			return
-		}
-
-		user, err := store.GetUserByUsername(ctx, body.Username)
-		if err != nil {
-			l.Error().Err(err).Msg("LoginHandler: Database error fetching user")
-			utils.WriteError(w, "authentication failed", http.StatusInternalServerError)
-			return
-		}
-		if user == nil {
-			l.Debug().Msg("LoginHandler: User not found")
-			utils.WriteError(w, "invalid credentials", http.StatusUnauthorized)
-			return
-		}
-
-		if err := bcrypt.CompareHashAndPassword(user.Password, []byte(body.Password)); err != nil {
-			l.Debug().Msg("LoginHandler: Invalid password")
-			utils.WriteError(w, "invalid credentials", http.StatusUnauthorized)
-			return
-		}
-
-		expiresAt := time.Now().Add(24 * time.Hour)
-		if body.RememberMe {
-			expiresAt = time.Now().Add(30 * 24 * time.Hour)
-		}
-
-		session, err := store.SaveSession(ctx, user.ID, expiresAt, body.RememberMe)
-		if err != nil {
-			l.Error().Err(err).Msg("LoginHandler: Failed to create session")
-			utils.WriteError(w, "authentication failed", http.StatusInternalServerError)
-			return
-		}
-
-		http.SetCookie(w, &http.Cookie{
-			Name:     "raigeki_session",
-			Value:    session.ID.String(),
-			Expires:  expiresAt,
-			Path:     "/",
-			HttpOnly: true,
-			Secure:   false,
-		})
-
-		l.Debug().Msgf("LoginHandler: User %d authenticated", user.ID)
-		w.WriteHeader(http.StatusNoContent)
-	}
-}
-
-func LogoutHandler(store db.UserStore) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		ctx := r.Context()
-		l := logger.FromContext(ctx)
-
-		l.Debug().Msg("LogoutHandler: Received request")
-
-		cookie, err := r.Cookie("raigeki_session")
-		if err == nil {
-			sid, err := uuid.Parse(cookie.Value)
-			if err != nil {
-				l.Debug().AnErr("error", err).Msg("LogoutHandler: Invalid session ID")
-			} else if err := store.DeleteSession(ctx, sid); err != nil {
-				l.Error().Err(err).Msg("LogoutHandler: Failed to delete session")
-			}
-		}
-
-		http.SetCookie(w, &http.Cookie{
-			Name:     "raigeki_session",
-			Value:    "",
-			Path:     "/",
-			HttpOnly: true,
-			MaxAge:   -1,
-		})
-
-		l.Debug().Msg("LogoutHandler: Session terminated")
-		w.WriteHeader(http.StatusNoContent)
-	}
-}
-
+// MeHandler returns the user the request was authenticated as. Signing in is a
+// form in the web interface; the JSON API takes an API key.
 func MeHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()

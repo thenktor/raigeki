@@ -82,7 +82,7 @@ func New(store db.DB) http.Handler {
 	if cfg.RateLimitDisabled() {
 		r.Post("/login", s.loginSubmit)
 	} else {
-		// Same limit as the JSON login endpoint in engine/routes.go.
+		// Ten attempts per minute, per client address.
 		r.With(httprate.Limit(10, time.Minute,
 			httprate.WithLimitHandler(func(w http.ResponseWriter, r *http.Request) {
 				s.renderStatus(w, http.StatusTooManyRequests, "login", loginPage{

@@ -3,12 +3,10 @@ package engine
 import (
 	"net/http"
 	"sync/atomic"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
-	"github.com/go-chi/httprate"
 	"github.com/thenktor/raigeki/engine/handlers"
 	"github.com/thenktor/raigeki/engine/middleware"
 	"github.com/thenktor/raigeki/internal/cfg"
@@ -65,19 +63,6 @@ func bindRoutes(
 			r.Get("/search", handlers.SearchHandler(db))
 			r.Get("/summary", handlers.SummaryHandler(db))
 		})
-		r.Post("/logout", handlers.LogoutHandler(db))
-		if !cfg.RateLimitDisabled() {
-			r.With(httprate.Limit(
-				10,
-				time.Minute,
-				httprate.WithLimitHandler(func(w http.ResponseWriter, r *http.Request) {
-					http.Error(w, `{"error":"too many requests"}`, http.StatusTooManyRequests)
-				}),
-			)).Post("/login", handlers.LoginHandler(db))
-		} else {
-			r.Post("/login", handlers.LoginHandler(db))
-		}
-
 		r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
 			if !ready.Load() {
 				http.Error(w, "not ready", http.StatusServiceUnavailable)

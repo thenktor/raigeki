@@ -36,17 +36,37 @@ var apikey string
 var loginOnce sync.Once
 var apikeyOnce sync.Once
 
+// loginForm posts the credentials to the form the web interface shows. That is
+// the only way to get a session — the JSON API has no login route anymore — and
+// its redirect tells whether the credentials were accepted.
+func loginForm(t *testing.T, username, password string) (session, location string) {
+	t.Helper()
+	noRedirect := &http.Client{
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	form := url.Values{}
+	form.Set("username", username)
+	form.Set("password", password)
+
+	resp, err := noRedirect.PostForm(host()+"/login", form)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	require.Equal(t, http.StatusSeeOther, resp.StatusCode)
+
+	for _, c := range resp.Cookies() {
+		if c.Name == "raigeki_session" && c.Value != "" {
+			session = c.Value
+		}
+	}
+	t.Logf("Login as %q: %s, session %q", username, resp.Header.Get("Location"), session)
+	return session, resp.Header.Get("Location")
+}
+
 func login(t *testing.T) {
 	loginOnce.Do(func() {
-		resp, err := http.DefaultClient.Post(
-			host()+"/apis/web/v1/login",
-			"application/json",
-			strings.NewReader(`{"username":"`+cfg.DefaultUsername()+`","password":"`+cfg.DefaultPassword()+`"}`))
-		respBytes, _ := io.ReadAll(resp.Body)
-		t.Logf("Login request response: %s - %s", resp.Status, respBytes)
-		require.NoError(t, err)
-		require.Len(t, resp.Cookies(), 1)
-		session = resp.Cookies()[0].Value
+		var location string
+		session, location = loginForm(t, cfg.DefaultUsername(), cfg.DefaultPassword())
+		require.Equal(t, "/", location)
 		require.NotEmpty(t, session)
 	})
 }
@@ -54,15 +74,9 @@ func login(t *testing.T) {
 // refreshLogin logs in again with the current credentials. Needed after a
 // password change, which intentionally invalidates existing sessions.
 func refreshLogin(t *testing.T) {
-	resp, err := http.DefaultClient.Post(
-		host()+"/apis/web/v1/login",
-		"application/json",
-		strings.NewReader(`{"username":"`+cfg.DefaultUsername()+`","password":"`+cfg.DefaultPassword()+`"}`))
-	respBytes, _ := io.ReadAll(resp.Body)
-	t.Logf("Login request response: %s - %s", resp.Status, respBytes)
-	require.NoError(t, err)
-	require.Len(t, resp.Cookies(), 1)
-	session = resp.Cookies()[0].Value
+	var location string
+	session, location = loginForm(t, cfg.DefaultUsername(), cfg.DefaultPassword())
+	require.Equal(t, "/", location)
 	require.NotEmpty(t, session)
 }
 
@@ -707,17 +721,12 @@ func TestListenActivity(t *testing.T) {
 }
 
 func TestAuth(t *testing.T) {
-	// logs in a new session
-	resp, err := http.DefaultClient.Post(
-		host()+"/apis/web/v1/login",
-		"application/json",
-		strings.NewReader(`{"username":"`+cfg.DefaultUsername()+`","password":"`+cfg.DefaultPassword()+`"}`))
-	respBytes, _ := io.ReadAll(resp.Body)
-	t.Logf("Login request response: %s - %s", resp.Status, respBytes)
-	require.NoError(t, err)
-	require.Len(t, resp.Cookies(), 1)
-	s := resp.Cookies()[0].Value
+	// logs in through the form of the web interface
+	s, location := loginForm(t, cfg.DefaultUsername(), cfg.DefaultPassword())
+	require.Equal(t, "/", location)
 	require.NotEmpty(t, s)
+
+	var resp *http.Response
 
 	// renaming the user is a command on the server now; the route is gone
 	req, err := http.NewRequest("PATCH", host()+"/apis/web/v1/user", strings.NewReader(`{"username":"new"}`))
@@ -765,13 +774,10 @@ func TestAuth(t *testing.T) {
 	}
 	changePassword(cfg.DefaultPassword(), "supersecret")
 
-	// login with old password fails
-	resp, err = http.DefaultClient.Post(
-		host()+"/apis/web/v1/login",
-		"application/json",
-		strings.NewReader(`{"username":"`+cfg.DefaultUsername()+`","password":"`+cfg.DefaultPassword()+`"}`))
-	require.NoError(t, err)
-	require.Equal(t, 401, resp.StatusCode)
+	// login with old password fails: back to the form, no cookie
+	dead, location := loginForm(t, cfg.DefaultUsername(), cfg.DefaultPassword())
+	require.Empty(t, dead)
+	require.Contains(t, location, "err=")
 
 	// reset both so other tests dont fail
 	changePassword("supersecret", cfg.DefaultPassword())
@@ -820,16 +826,28 @@ func TestAuth(t *testing.T) {
 	require.NotNil(t, keys[1].Label)
 	assert.Equal(t, "well tested", keys[1].Label)
 
-	// logs out
-	req, err = http.NewRequest("POST", host()+"/apis/web/v1/logout", nil)
+	// logs out through the web interface, which clears the cookie
+	noRedirect := &http.Client{
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	req, err = http.NewRequest("POST", host()+"/logout", nil)
 	require.NoError(t, err)
-	req.AddCookie(&http.Cookie{
-		Name:  "raigeki_session",
-		Value: s,
-	})
-	resp, err = http.DefaultClient.Do(req)
+	req.AddCookie(&http.Cookie{Name: "raigeki_session", Value: s})
+	resp, err = noRedirect.Do(req)
 	require.NoError(t, err)
-	require.Equal(t, 204, resp.StatusCode)
+	require.Equal(t, http.StatusSeeOther, resp.StatusCode)
+	var cleared bool
+	for _, c := range resp.Cookies() {
+		if c.Name == "raigeki_session" && c.MaxAge < 0 {
+			cleared = true
+		}
+	}
+	require.True(t, cleared, "logout clears the session cookie")
+
+	// the session is gone in the database too
+	resp, err = makeAuthRequest(t, s, "GET", "/apis/web/v1/user", nil)
+	require.NoError(t, err)
+	require.Equal(t, 401, resp.StatusCode)
 
 	// the credential changes above invalidated the session the other tests
 	// share, so start a fresh one

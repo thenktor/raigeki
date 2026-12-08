@@ -157,7 +157,7 @@ If the environment variable is defined without **and** with the suffix at the sa
 
 - Required: `no`
 - Default: `false`
-- Description: When enabled, disables the rate limiter that Raigeki has on the login endpoints, meaning `/apis/web/v1/login` and the login form of the web interface.
+- Description: When enabled, disables the rate limiter that Raigeki has on the login form of the web interface.
 
 ### RAIGEKI_THROTTLE_IMPORTS_MS
 
