@@ -83,7 +83,36 @@ type submitListenStore interface {
 	db.ListenStore
 }
 
+// SubmitListen stores a listen, including the artists, album and track it
+// belongs to.
+//
+// The whole association is retried once when the write hits a foreign key: a
+// command on the server (a merge, a delete) can remove an album or a track
+// between the moment this function resolved it and the moment it writes, because
+// cleanOrphanedEntries sweeps the whole library and not only what the merge
+// touched. The second attempt resolves everything again — the album and track may
+// be gone, the artists are not affected — so the listen lands where it belongs
+// instead of being lost with an error in the log.
 func SubmitListen(ctx context.Context, store submitListenStore, opts SubmitListenOpts) error {
+	err := submitListenOnce(ctx, store, opts)
+	if err == nil || !isForeignKeyFailure(err) {
+		return err
+	}
+
+	l := logger.FromContext(ctx)
+	l.Warn().Err(err).Msg("SubmitListen: the library changed while writing, resolving the album and the track again")
+	return submitListenOnce(ctx, store, opts)
+}
+
+// isForeignKeyFailure tells a failed write because a row it referenced is gone
+// from other write errors. SQLite words it "FOREIGN KEY constraint failed" and
+// adds the extended code, which differs between drivers, so the message is what
+// is checked.
+func isForeignKeyFailure(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "FOREIGN KEY constraint failed")
+}
+
+func submitListenOnce(ctx context.Context, store submitListenStore, opts SubmitListenOpts) error {
 	l := logger.FromContext(ctx)
 
 	if opts.Artist == "" || opts.TrackTitle == "" {

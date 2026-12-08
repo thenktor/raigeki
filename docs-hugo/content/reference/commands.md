@@ -173,6 +173,11 @@ listens and artists without tracks disappear, and albums that lost their last
 artist go with them. That is why a merge can remove items that have nothing to do
 with the two IDs you passed.
 
+An import that is running at the same time can hit exactly that: it resolved an
+album and a track, the merge swept them away, and the write fails on the foreign
+key. Raigeki resolves both again and retries once, so the listen is stored with
+its own artists instead of being dropped with an error in the log.
+
 {{< danger >}}
 There is no undo. Check both IDs before you run it.
 {{< /danger >}}
