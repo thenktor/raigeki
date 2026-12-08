@@ -119,13 +119,16 @@ commands:
   delete-artist         delete an artist, its albums and their listens, needs -id
   delete-album          delete an album with its tracks and their listens, needs -id
   delete-track          delete a track with its listens, needs -id
+  merge-artist          merge the artist -from-id into -into-id and delete the former
+  merge-album           merge the album -from-id into -into-id and delete the former
+  merge-track           merge the track -from-id into -into-id and delete the former
   purge-artist-images   forget the stored artist pictures
   purge-album-images    forget the stored album covers
   purge-database        delete all listening data, keep users and keys
 ```
 
-The delete commands ask for the word `DELETE`, the purge commands for `PURGE`;
-`-force` skips the question in both.
+The delete commands ask for the word `DELETE`, the merge commands for `MERGE`,
+the purge commands for `PURGE`; `-force` skips the question in all of them.
 
 The HTML routes are served from `/`, the JSON API stays under `/apis/`, and the
 UI talks to the server through small `/_/...` fragment endpoints (search) and

@@ -106,8 +106,8 @@ func deleteData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer
 		return err
 	}
 
-	what := fmt.Sprintf("the %s %q %s", set.noun, label, set.cascade)
-	ok, err := confirmed(w, confirm, force, what, "DELETE")
+	question := fmt.Sprintf("This deletes the %s %q %s.", set.noun, label, set.cascade)
+	ok, err := confirmed(w, confirm, force, question, "DELETE")
 	if err != nil {
 		return err
 	}

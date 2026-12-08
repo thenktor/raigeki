@@ -18,6 +18,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/thenktor/raigeki/engine"
 	"github.com/thenktor/raigeki/engine/handlers"
 	"github.com/thenktor/raigeki/internal/cfg"
 	"github.com/thenktor/raigeki/internal/db"
@@ -340,73 +341,76 @@ func TestGetters(t *testing.T) {
 	truncateTestData(t)
 }
 
+// Merging moved to the command line. These tests drive the engine functions
+// that the binary calls; they write to the same database the server reads.
 func TestMerge(t *testing.T) {
+	noEnv := func(string) string { return "" }
+
 	truncateTestData(t)
 	t.Run("Submit Listens", doSubmitListens)
 
-	resp, err := makeAuthRequest(t, session, "POST", "/apis/web/v1/track/2/merge", strings.NewReader(`{"merge_from_id":1}`))
-	require.NoError(t, err)
-	require.Equal(t, 204, resp.StatusCode)
-
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/track/2")
+	require.NoError(t, engine.MergeTrack(noEnv, io.Discard, strings.NewReader("MERGE\n"), "vTest", "testsha", 2, 1, false))
+	resp, err := http.DefaultClient.Get(host() + "/apis/web/v1/track/2")
 	require.NoError(t, err)
 	var track models.Track
-	err = json.NewDecoder(resp.Body).Decode(&track)
-	require.NoError(t, err)
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&track))
 	assert.EqualValues(t, 2, track.ListenCount)
 
 	truncateTestData(t)
-
 	t.Run("Submit Listens", doSubmitListens)
 
-	resp, err = makeAuthRequest(t, session, "POST", "/apis/web/v1/artist/2/merge", strings.NewReader(`{"merge_from_id":1}`))
-	require.NoError(t, err)
-	require.Equal(t, 204, resp.StatusCode)
-
+	require.NoError(t, engine.MergeArtist(noEnv, io.Discard, strings.NewReader("MERGE\n"), "vTest", "testsha", 2, 1, false, false))
 	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/artist/2")
 	require.NoError(t, err)
 	var artist models.Artist
-	err = json.NewDecoder(resp.Body).Decode(&artist)
-	require.NoError(t, err)
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&artist))
 	assert.EqualValues(t, 2, artist.ListenCount)
 
 	truncateTestData(t)
-
 	t.Run("Submit Listens", doSubmitListens)
 
-	resp, err = makeAuthRequest(t, session, "POST", "/apis/web/v1/album/2/merge", strings.NewReader(`{"merge_from_id":1}`))
-	require.NoError(t, err)
-	require.Equal(t, 204, resp.StatusCode)
-
+	require.NoError(t, engine.MergeAlbum(noEnv, io.Discard, strings.NewReader("MERGE\n"), "vTest", "testsha", 2, 1, false, false))
 	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/album/2")
 	require.NoError(t, err)
 	var album models.Album
-	err = json.NewDecoder(resp.Body).Decode(&album)
-	require.NoError(t, err)
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&album))
 	assert.EqualValues(t, 2, album.ListenCount)
 
 	truncateTestData(t)
 }
 
 func TestMerge_ConflictingListens(t *testing.T) {
+	noEnv := func(string) string { return "" }
+
 	truncateTestData(t)
 	t.Run("Submit Listens For Merge Conflict", doSubmitListensForMergeConflict)
 
-	resp, err := makeAuthRequest(t, session, "POST", "/apis/web/v1/artist/1/merge", strings.NewReader(`{"merge_from_id":2}`))
-	require.NoError(t, err)
-	require.Equal(t, 204, resp.StatusCode)
+	require.NoError(t, engine.MergeArtist(noEnv, io.Discard, strings.NewReader("MERGE\n"), "vTest", "testsha", 1, 2, false, false))
 
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/artist/1")
+	resp, err := http.DefaultClient.Get(host() + "/apis/web/v1/artist/1")
 	require.NoError(t, err)
 	var artist models.Artist
-	err = json.NewDecoder(resp.Body).Decode(&artist)
-	require.NoError(t, err)
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&artist))
 	assert.EqualValues(t, 1, artist.ListenCount) // conflicting listens should be ignored on merge, so only one remains
 
 	// old artist deleted
 	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/artist/2")
 	require.NoError(t, err)
 	assert.Equal(t, 404, resp.StatusCode)
+}
+
+// The routes are gone: a merge over HTTP must not move anything.
+func TestMergeIsNotInTheAPI(t *testing.T) {
+	truncateTestData(t)
+	t.Run("Submit Listens", doSubmitListens)
+
+	for _, kind := range []string{"artist", "album", "track"} {
+		resp, err := makeAuthRequest(t, session, "POST", "/apis/web/v1/"+kind+"/2/merge", strings.NewReader(`{"merge_from_id":1}`))
+		require.NoError(t, err)
+		assert.Equal(t, 404, resp.StatusCode, "%s: the route is gone", kind)
+	}
+
+	truncateTestData(t)
 }
 
 func TestValidateToken(t *testing.T) {
@@ -451,6 +455,7 @@ func TestDeleteIsNotInTheAPI(t *testing.T) {
 	for _, kind := range []string{"artist", "album", "track"} {
 		resp, err := makeAuthRequest(t, session, "DELETE", "/apis/web/v1/"+kind+"/1", nil)
 		require.NoError(t, err)
+		// the path still serves a GET, so the method is the thing that is gone
 		assert.Equal(t, 405, resp.StatusCode, "%s: the route is gone", kind)
 
 		resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/" + kind + "/1")

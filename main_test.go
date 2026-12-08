@@ -72,3 +72,23 @@ func TestRunDeleteNeedsID(t *testing.T) {
 		}
 	}
 }
+
+// A merge needs both ids and they must differ, otherwise it would delete the
+// item it is supposed to keep.
+func TestRunMergeNeedsBothIDs(t *testing.T) {
+	for _, name := range []string{"merge-artist", "merge-album", "merge-track"} {
+		var out bytes.Buffer
+
+		for _, args := range [][]string{
+			{name},
+			{name, "-into-id", "5"},
+			{name, "-from-id", "7"},
+			{name, "-into-id", "5", "-from-id", "5"},
+		} {
+			var ue usageError
+			if err := run(args, &out, "v0.4.0", "1b2c3d4"); !errors.As(err, &ue) {
+				t.Errorf("%v: got %v, want a usage error", args, err)
+			}
+		}
+	}
+}

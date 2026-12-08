@@ -77,16 +77,29 @@ func vcsInfo() (revision, mainVersion string) {
 	return revision, mainVersion
 }
 
+// flags are the values the dispatcher parsed for a command.
+type flags struct {
+	force        bool
+	id           int32
+	from         int32
+	replaceImage bool
+}
+
 // command is one subcommand of the binary.
 type command struct {
 	name string
 	// usage is the one line in the overview.
 	usage string
-	// force registers -force and hands it to run.
+	// the booleans say which flags the command takes, the strings name the ones
+	// that take an id (without the leading dash): "id" for a delete, "into-id"
+	// and "from-id" for a merge.
 	force bool
-	// id registers -id and hands the value to run.
-	id  bool
-	run func(force bool, id int32) error
+	image bool // -replace-image
+	id    string
+	from  string
+	// idHelp says what the id flag means for this command.
+	idHelp string
+	run    func(flags) error
 }
 
 // usageError marks a command line the binary could not make sense of; it exits
@@ -126,20 +139,34 @@ func run(args []string, out io.Writer, version, commit string) error {
 			continue
 		}
 		fs := flag.NewFlagSet(cmd.name, flag.ExitOnError)
-		var force bool
+		var f flags
+		var id, from int
 		if cmd.force {
-			fs.BoolVar(&force, "force", false, "delete without asking for confirmation")
+			fs.BoolVar(&f.force, "force", false, "do it without asking for confirmation")
 		}
-		var id int
-		if cmd.id {
-			fs.IntVar(&id, "id", 0, "the id of the item, see the URL in the web interface")
+		if cmd.id != "" {
+			fs.IntVar(&id, cmd.id, 0, cmd.idHelp)
+		}
+		if cmd.from != "" {
+			fs.IntVar(&from, cmd.from, 0, "the id of the item that is deleted (see the URL in the web interface)")
+		}
+		if cmd.image {
+			fs.BoolVar(&f.replaceImage, "replace-image", false, "take the artwork of the merged-in item")
 		}
 		// flag exits with 2 on a wrong flag, which is what we want.
 		_ = fs.Parse(args[1:])
-		if cmd.id && id < 1 {
-			return usageError{fmt.Sprintf("%s needs -id, run %q for an overview", cmd.name, "raigeki help")}
+		f.id, f.from = int32(id), int32(from)
+
+		if cmd.id != "" && f.id < 1 {
+			return usageError{fmt.Sprintf("%s needs -%s, run %q for an overview", cmd.name, cmd.id, "raigeki help")}
 		}
-		return cmd.run(force, int32(id))
+		if cmd.from != "" && f.from < 1 {
+			return usageError{fmt.Sprintf("%s needs -%s, run %q for an overview", cmd.name, cmd.from, "raigeki help")}
+		}
+		if cmd.from != "" && f.id == f.from {
+			return usageError{fmt.Sprintf("-%s and -%s must be different items", cmd.id, cmd.from)}
+		}
+		return cmd.run(f)
 	}
 
 	return usageError{fmt.Sprintf("unknown command %q, run %q for an overview", args[0], "raigeki help")}
@@ -151,7 +178,7 @@ func commands(version, commit string, out io.Writer) []command {
 		{
 			name:  "version",
 			usage: "print the version and the commit it was built from",
-			run: func(bool, int32) error {
+			run: func(flags) error {
 				_, err := fmt.Fprintln(out, engine.VersionLine(version, commit))
 				return err
 			},
@@ -159,59 +186,97 @@ func commands(version, commit string, out io.Writer) []command {
 		{
 			name:  "reset-password",
 			usage: "generate a new admin password and invalidate the sessions",
-			run: func(bool, int32) error {
+			run: func(flags) error {
 				return engine.ResetPassword(readEnvOrFile, out, version, commit)
 			},
 		},
 		{
-			name:  "delete-artist",
-			usage: "delete an artist, its albums and their listens, needs -id",
-			force: true,
-			id:    true,
-			run: func(force bool, id int32) error {
-				return engine.DeleteArtist(readEnvOrFile, out, os.Stdin, version, commit, id, force)
+			name:   "delete-artist",
+			usage:  "delete an artist, its albums and their listens, needs -id",
+			force:  true,
+			id:     "id",
+			idHelp: "the id of the item, see the URL in the web interface",
+			run: func(f flags) error {
+				return engine.DeleteArtist(readEnvOrFile, out, os.Stdin, version, commit, f.id, f.force)
 			},
 		},
 		{
-			name:  "delete-album",
-			usage: "delete an album with its tracks and their listens, needs -id",
-			force: true,
-			id:    true,
-			run: func(force bool, id int32) error {
-				return engine.DeleteAlbum(readEnvOrFile, out, os.Stdin, version, commit, id, force)
+			name:   "delete-album",
+			usage:  "delete an album with its tracks and their listens, needs -id",
+			force:  true,
+			id:     "id",
+			idHelp: "the id of the item, see the URL in the web interface",
+			run: func(f flags) error {
+				return engine.DeleteAlbum(readEnvOrFile, out, os.Stdin, version, commit, f.id, f.force)
 			},
 		},
 		{
-			name:  "delete-track",
-			usage: "delete a track with its listens, needs -id",
-			force: true,
-			id:    true,
-			run: func(force bool, id int32) error {
-				return engine.DeleteTrack(readEnvOrFile, out, os.Stdin, version, commit, id, force)
+			name:   "delete-track",
+			usage:  "delete a track with its listens, needs -id",
+			force:  true,
+			id:     "id",
+			idHelp: "the id of the item, see the URL in the web interface",
+			run: func(f flags) error {
+				return engine.DeleteTrack(readEnvOrFile, out, os.Stdin, version, commit, f.id, f.force)
+			},
+		},
+		{
+			name:   "merge-artist",
+			usage:  "merge the artist -from-id into -into-id and delete the former",
+			force:  true,
+			id:     "into-id",
+			from:   "from-id",
+			idHelp: "the id of the item that survives (see the URL in the web interface)",
+			image:  true,
+			run: func(f flags) error {
+				return engine.MergeArtist(readEnvOrFile, out, os.Stdin, version, commit, f.id, f.from, f.replaceImage, f.force)
+			},
+		},
+		{
+			name:   "merge-album",
+			usage:  "merge the album -from-id into -into-id and delete the former",
+			force:  true,
+			id:     "into-id",
+			from:   "from-id",
+			idHelp: "the id of the item that survives (see the URL in the web interface)",
+			image:  true,
+			run: func(f flags) error {
+				return engine.MergeAlbum(readEnvOrFile, out, os.Stdin, version, commit, f.id, f.from, f.replaceImage, f.force)
+			},
+		},
+		{
+			name:   "merge-track",
+			usage:  "merge the track -from-id into -into-id and delete the former",
+			force:  true,
+			id:     "into-id",
+			from:   "from-id",
+			idHelp: "the id of the item that survives (see the URL in the web interface)",
+			run: func(f flags) error {
+				return engine.MergeTrack(readEnvOrFile, out, os.Stdin, version, commit, f.id, f.from, f.force)
 			},
 		},
 		{
 			name:  "purge-artist-images",
 			usage: "forget the stored artist pictures",
 			force: true,
-			run: func(force bool, _ int32) error {
-				return engine.PurgeArtistImages(readEnvOrFile, out, os.Stdin, version, commit, force)
+			run: func(f flags) error {
+				return engine.PurgeArtistImages(readEnvOrFile, out, os.Stdin, version, commit, f.force)
 			},
 		},
 		{
 			name:  "purge-album-images",
 			usage: "forget the stored album covers",
 			force: true,
-			run: func(force bool, _ int32) error {
-				return engine.PurgeAlbumImages(readEnvOrFile, out, os.Stdin, version, commit, force)
+			run: func(f flags) error {
+				return engine.PurgeAlbumImages(readEnvOrFile, out, os.Stdin, version, commit, f.force)
 			},
 		},
 		{
 			name:  "purge-database",
 			usage: "delete all listening data, keep users and keys",
 			force: true,
-			run: func(force bool, _ int32) error {
-				return engine.PurgeDatabase(readEnvOrFile, out, os.Stdin, version, commit, force)
+			run: func(f flags) error {
+				return engine.PurgeDatabase(readEnvOrFile, out, os.Stdin, version, commit, f.force)
 			},
 		},
 	}

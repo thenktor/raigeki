@@ -129,7 +129,6 @@ All of these need an API key or a session.
 | `DELETE /apis/web/v1/track/{id}/artists/{artist_id}` | — |
 | `PATCH /apis/web/v1/track/{id}/artists/{artist_id}` | `{"is_primary": true}` |
 | `PATCH /apis/web/v1/album/{id}/artists/{artist_id}` | `{"is_primary": true}` |
-| `POST /apis/web/v1/{kind}/{id}/merge` | `{"merge_from_id": 12}` (tracks) or with `"replace_image": true` |
 | `PATCH /apis/web/v1/{kind}/{id}/image` | multipart upload, field `image` |
 | `POST /apis/web/v1/listens` | `{"track_id": 446, "unix": 1700000000, "client": "…"}`, `201` |
 | `DELETE /apis/web/v1/listens?track_id=446&unix=1700000000` | — |
@@ -145,21 +144,22 @@ a missing `alias` is `400 alias must be provided`.
 history that a scrobbler never reported. Posting the same track and timestamp
 twice is accepted and changes nothing.
 
-### Deleting an item is not part of the API
+### Deleting and merging are not part of the API
 
-Artists, albums and tracks are deleted on the server, not over HTTP:
+Artists, albums and tracks are deleted and merged on the server, not over HTTP:
 
 ```sh
 sudo -u raigeki raigeki delete-artist -id 42
+sudo -u raigeki raigeki merge-artist  -into-id 42 -from-id 17
 ```
 
-`delete-album` and `delete-track` work the same way; each command names the item
-and what goes with it, asks for the word `DELETE` and takes `-force` to skip the
-question.
-See [Deleting a single item](/guides/installation#deleting-a-single-item).
+The family is `delete-artist`, `delete-album`, `delete-track`, `merge-artist`,
+`merge-album` and `merge-track`; each command names the items and what goes with
+them, asks for a word to confirm and takes `-force` to skip the question. See
+[Deleting a single item](/guides/installation#deleting-a-single-item) and
+[Merging two items](/guides/installation#merging-two-items).
 
-That is not a limitation of the transport: a delete here is much more than one
-row.
+That is not a limitation of the transport: neither is a single row.
 
 - Deleting an **artist** also deletes every album where that artist is the last
   one, together with all of its tracks and their listens. A trigger
@@ -167,7 +167,8 @@ row.
 - Deleting an **album** removes its tracks and their listens.
 - Deleting a **track** removes its listens; if it was the last track of the
   album, the album goes as well.
-- A **merge** cleans up afterwards across the whole database: tracks without
+- A **merge** moves the children of one item to the other, deletes the first
+  with its aliases and then cleans up across the whole database: tracks without
   listens and artists without tracks disappear, and albums that lose their last
   artist disappear with them. That is why a merge can remove items that have
   nothing to do with the two IDs in the request.

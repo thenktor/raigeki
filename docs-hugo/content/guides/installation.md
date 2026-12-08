@@ -65,6 +65,9 @@ commands:
   delete-artist         delete an artist, its albums and their listens, needs -id
   delete-album          delete an album with its tracks and their listens, needs -id
   delete-track          delete a track with its listens, needs -id
+  merge-artist          merge the artist -from-id into -into-id and delete the former
+  merge-album           merge the album -from-id into -into-id and delete the former
+  merge-track           merge the track -from-id into -into-id and delete the former
   purge-artist-images   forget the stored artist pictures
   purge-album-images    forget the stored album covers
   purge-database        delete all listening data, keep users and keys
@@ -119,6 +122,25 @@ sudo -u raigeki raigeki delete-track -id 446 -force
 The server can keep running while you do this — SQLite runs in WAL mode, so a
 second process may write while the server reads. What the server caches in
 memory is not touched: the numbers on `/stats` may stay old for up to 30 minutes.
+
+## Merging two items
+
+A merge keeps the item in `-into-id` and deletes the one in `-from-id`, after
+moving what hangs on it over:
+
+```sh
+sudo -u raigeki raigeki merge-artist -into-id 42 -from-id 17
+sudo -u raigeki raigeki merge-album  -into-id 153 -from-id 210
+sudo -u raigeki raigeki merge-track  -into-id 446 -from-id 512
+```
+
+For artists and albums `-replace-image` takes the artwork of the merged-in item
+instead of keeping the one of the target. The command asks for the word `MERGE`;
+`-force` skips it.
+
+The aliases of the merged-in item are **not** moved — they are deleted with it.
+If the other spellings should stay, add them to the target first. Merging an item
+into itself is refused, because that deletes it.
 
 ## Deleting all listening data
 

@@ -13,7 +13,7 @@ You have to be logged in either way. See the [Setting up the Scrobbler](/guides/
 The artwork forms are part of the web interface. Everything else — aliases,
 artist associations, MusicBrainz IDs, merging and deleting — is only exposed by
 the JSON API at the moment, so those parts of this page use `curl`. The
-[endpoints](#metadata-via-the-api) take your API key from the settings page.
+[endpoints](/guides/editing#metadata-via-the-api) take your API key from the settings page.
 {{< /note >}}
 
 ## Artwork
@@ -69,19 +69,22 @@ already belongs to another artist, album or track is rejected.
 
 Merging assigns every child of one item (artists: albums, tracks and listens;
 albums: tracks and listens; tracks: listens) to another item and deletes the
-former. The item you address in the path is the one that survives:
+former. It runs on the server, not over the API:
 
 ```sh
 # merge track 17 into track 12; 12 keeps its own artwork
-curl -H "Authorization: Token $KEY" -H "Content-Type: application/json" \
-     -X POST "$RAIGEKI/apis/web/v1/track/12/merge" \
-     -d '{"merge_from_id": 17, "replace_image": false}'
+sudo -u raigeki raigeki merge-track -into-id 12 -from-id 17
 ```
 
-Set `replace_image` to `true` if the artwork of the merged-in item should win.
-The [HTTP API reference](/reference/api#writing) has the same request for albums
-and artists, and describes what a merge cleans up afterwards: tracks without
-listens and albums that lost their last artist disappear with it.
+`merge-artist` and `merge-album` take `-replace-image` if the artwork of the
+merged-in item should win. Each command asks for the word `MERGE`, `-force` skips
+it. See [Merging two items]({{< relref "/guides/installation#merging-two-items" >}}).
+
+The aliases of the merged-in item are deleted with it, not moved over. And a
+merge cleans up afterwards across the whole database: tracks without listens and
+albums that lost their last artist disappear with it — the
+[HTTP API reference](/reference/api#deleting-and-merging-are-not-part-of-the-api)
+spells that out.
 
 {{< danger >}}
 Merging cannot be undone. Check both IDs before you run it.
@@ -101,10 +104,9 @@ what goes with it, asks for the word `DELETE` and takes `-force`. See
 
 This removes the item together with all of its children and their listens — and
 with more than you may expect: deleting an artist also deletes every album where
-that artist was the last one, and a merge cleans up orphaned tracks and albums
-database-wide. The
-[HTTP API reference](/reference/api#deleting-an-item-is-not-part-of-the-api)
-spells out which request removes what.
+that artist was the last one. The
+[HTTP API reference](/reference/api#deleting-and-merging-are-not-part-of-the-api)
+spells out what a delete and a merge take with them.
 
 {{< danger >}}
 Deleting cannot be undone. If you want to delete all listening data instead of a

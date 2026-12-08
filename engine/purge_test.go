@@ -92,7 +92,8 @@ func TestPurgeDataNeedsTheWord(t *testing.T) {
 // The question is the last chance to stop: it names how much is about to go.
 func TestPurgeQuestionNamesTheAmount(t *testing.T) {
 	var out bytes.Buffer
-	ok, err := confirmed(&out, strings.NewReader("PURGE\n"), false, "18888 listens and with them every track, album and artist", "PURGE")
+	question := "This deletes 18888 listens and with them every track, album and artist."
+	ok, err := confirmed(&out, strings.NewReader("PURGE\n"), false, question, "PURGE")
 	require.NoError(t, err)
 	assert.True(t, ok)
 	assert.Contains(t, out.String(), "This deletes 18888 listens and with them every track, album and artist.")
@@ -244,4 +245,74 @@ func TestDeleteItem(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A merge names both items, refuses to merge an item into itself, and only
+// moves data after the word.
+func TestMergeItem(t *testing.T) {
+	newStore := func(t *testing.T) (db.DB, int32, int32) {
+		t.Helper()
+		ctx := context.Background()
+		store, err := sqlite.NewInMemory()
+		require.NoError(t, err)
+		seedListens(t, store)
+		// a second artist with its own track and listen, to merge into the first
+		other, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Other Artist"})
+		require.NoError(t, err)
+		album, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "Other Album", ArtistIDs: []int32{other.ID}})
+		require.NoError(t, err)
+		track, err := store.SaveTrack(ctx, db.SaveTrackOpts{Title: "Other Track", AlbumID: album.ID, ArtistIDs: []int32{other.ID}})
+		require.NoError(t, err)
+		require.NoError(t, store.SaveListen(ctx, db.SaveListenOpts{TrackID: track.ID, UserID: 1, Time: time.Now()}))
+		return store, 1, other.ID
+	}
+
+	t.Run("merged", func(t *testing.T) {
+		ctx := context.Background()
+		store, to, from := newStore(t)
+
+		var out bytes.Buffer
+		l := zerolog.Nop()
+		require.NoError(t, mergeData(ctx, &l, store, &out, strings.NewReader("MERGE\n"), to, from, false, false, artistMergeSet))
+		assert.Contains(t, out.String(), `This merges the artist "Other Artist"`)
+		assert.Contains(t, out.String(), "Type MERGE to continue:")
+
+		_, err := store.GetArtist(ctx, db.GetArtistOpts{ID: from})
+		require.Error(t, err, "the merged-in artist is gone")
+		assert.EqualValues(t, 3, listenCount(t, store), "the listens moved over")
+	})
+
+	t.Run("refused", func(t *testing.T) {
+		ctx := context.Background()
+		store, to, from := newStore(t)
+
+		var out bytes.Buffer
+		l := zerolog.Nop()
+		require.Error(t, mergeData(ctx, &l, store, &out, strings.NewReader("no\n"), to, from, false, false, artistMergeSet))
+		_, err := store.GetArtist(ctx, db.GetArtistOpts{ID: from})
+		require.NoError(t, err, "nothing happened")
+		assert.EqualValues(t, 3, listenCount(t, store))
+	})
+
+	t.Run("into itself", func(t *testing.T) {
+		ctx := context.Background()
+		store, to, _ := newStore(t)
+
+		var out bytes.Buffer
+		l := zerolog.Nop()
+		err := mergeData(ctx, &l, store, &out, strings.NewReader("MERGE\n"), to, to, false, false, artistMergeSet)
+		require.Error(t, err)
+		_, getErr := store.GetArtist(ctx, db.GetArtistOpts{ID: to})
+		require.NoError(t, getErr, "the artist is still there")
+	})
+
+	t.Run("unknown source", func(t *testing.T) {
+		ctx := context.Background()
+		store, to, _ := newStore(t)
+
+		var out bytes.Buffer
+		l := zerolog.Nop()
+		err := mergeData(ctx, &l, store, &out, strings.NewReader("MERGE\n"), to, 999, false, false, artistMergeSet)
+		require.ErrorContains(t, err, "no artist with id 999")
+	})
 }

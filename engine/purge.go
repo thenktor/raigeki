@@ -49,8 +49,8 @@ func purgeData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer,
 		return nil
 	}
 
-	what := fmt.Sprintf("%d listens and with them every track, album and artist", listens)
-	ok, err := confirmed(w, confirm, force, what, "PURGE")
+	question := fmt.Sprintf("This deletes %d listens and with them every track, album and artist.", listens)
+	ok, err := confirmed(w, confirm, force, question, "PURGE")
 	if err != nil {
 		return err
 	}
@@ -66,13 +66,14 @@ func purgeData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer,
 }
 
 // confirmed asks for the given word unless force is set. An empty answer, a
-// closed input or anything else means no.
-func confirmed(w io.Writer, confirm io.Reader, force bool, what, word string) (bool, error) {
+// closed input or anything else means no. The caller phrases the question, so
+// a delete and a merge can ask in their own words.
+func confirmed(w io.Writer, confirm io.Reader, force bool, question, word string) (bool, error) {
 	if force {
 		return true, nil
 	}
 
-	fmt.Fprintf(w, "This deletes %s.\n", what)
+	fmt.Fprintln(w, question)
 	fmt.Fprintf(w, "Type %s to continue: ", word)
 
 	answer, err := bufio.NewReader(confirm).ReadString('\n')
