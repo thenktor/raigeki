@@ -9,36 +9,6 @@ import (
 )
 
 // SetPrimaryTrackAliasHandler sets the primary alias for a given track.
-func SetPrimaryTrackAliasHandler(store db.TrackStore) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		ctx := r.Context()
-		l := logger.FromContext(ctx)
-
-		trackID, err := utils.ParseIDParam(r, "id")
-		if err != nil {
-			l.Debug().AnErr("error", err).Msg("SetPrimaryTrackAliasHandler: Invalid track id")
-			utils.WriteError(w, "invalid track id", http.StatusBadRequest)
-			return
-		}
-
-		body, err := utils.DecodeBody[struct {
-			Alias string `json:"alias"`
-		}](r)
-		if err != nil || body.Alias == "" {
-			l.Debug().Msg("SetPrimaryTrackAliasHandler: Invalid or missing alias in request body")
-			utils.WriteError(w, "alias must be provided", http.StatusBadRequest)
-			return
-		}
-
-		if err = store.SetPrimaryTrackAlias(ctx, trackID, body.Alias); err != nil {
-			l.Error().Err(err).Msg("SetPrimaryTrackAliasHandler: Failed to set track primary alias")
-			utils.WriteError(w, "failed to set primary alias", http.StatusInternalServerError)
-			return
-		}
-
-		w.WriteHeader(http.StatusNoContent)
-	}
-}
 
 // SetPrimaryTrackArtistHandler sets whether a given artist is the primary artist for a track.
 func SetPrimaryTrackArtistHandler(store db.ArtistStore) http.HandlerFunc {

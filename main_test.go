@@ -246,3 +246,18 @@ func TestRunRenameUserNeedsName(t *testing.T) {
 		}
 	}
 }
+
+func TestRunSetPrimaryAliasNeedsFlags(t *testing.T) {
+	for _, args := range [][]string{
+		{"set-primary-alias"},
+		{"set-primary-alias", "-kind", "artist"},
+		{"set-primary-alias", "-kind", "artist", "-id", "15"},
+		{"set-primary-alias", "-kind", "artist", "-id", "15", "-alias", "  "},
+	} {
+		var out bytes.Buffer
+		var ue usageError
+		if err := run(args, &out, "v0.4.0", "1b2c3d4"); !errors.As(err, &ue) {
+			t.Errorf("%v: got %v, want a usage error", args, err)
+		}
+	}
+}

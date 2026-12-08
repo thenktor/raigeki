@@ -12,14 +12,15 @@ import (
 	"github.com/thenktor/raigeki/internal/models"
 )
 
-// aliasSet is one kind of alias: how to name its owner, list its aliases and add
-// or delete one of them.
+// aliasSet is one kind of alias: how to name its owner, list its aliases, add or
+// delete one of them and make one the display name.
 type aliasSet struct {
-	noun  string
-	label func(context.Context, db.DB, int32) (string, error)
-	list  func(context.Context, db.DB, int32) ([]models.Alias, error)
-	add   func(context.Context, db.DB, int32, string) error
-	del   func(context.Context, db.DB, int32, string) error
+	noun    string
+	label   func(context.Context, db.DB, int32) (string, error)
+	list    func(context.Context, db.DB, int32) ([]models.Alias, error)
+	add     func(context.Context, db.DB, int32, string) error
+	del     func(context.Context, db.DB, int32, string) error
+	primary func(context.Context, db.DB, int32, string) error
 }
 
 var aliasSets = map[string]aliasSet{
@@ -41,6 +42,9 @@ var aliasSets = map[string]aliasSet{
 		del: func(ctx context.Context, store db.DB, id int32, alias string) error {
 			return store.DeleteArtistAlias(ctx, id, alias)
 		},
+		primary: func(ctx context.Context, store db.DB, id int32, alias string) error {
+			return store.SetPrimaryArtistAlias(ctx, id, alias)
+		},
 	},
 	"album": {
 		noun: "album",
@@ -60,6 +64,9 @@ var aliasSets = map[string]aliasSet{
 		del: func(ctx context.Context, store db.DB, id int32, alias string) error {
 			return store.DeleteAlbumAlias(ctx, id, alias)
 		},
+		primary: func(ctx context.Context, store db.DB, id int32, alias string) error {
+			return store.SetPrimaryAlbumAlias(ctx, id, alias)
+		},
 	},
 	"track": {
 		noun: "track",
@@ -78,6 +85,9 @@ var aliasSets = map[string]aliasSet{
 		},
 		del: func(ctx context.Context, store db.DB, id int32, alias string) error {
 			return store.DeleteTrackAlias(ctx, id, alias)
+		},
+		primary: func(ctx context.Context, store db.DB, id int32, alias string) error {
+			return store.SetPrimaryTrackAlias(ctx, id, alias)
 		},
 	},
 }
@@ -143,6 +153,69 @@ func addAliasData(ctx context.Context, l *zerolog.Logger, store db.DB, id int32,
 		return fmt.Errorf("add the alias %q: %w", alias, err)
 	}
 	l.Info().Msgf("Added the alias %q to the %s %q (%d)", alias, set.noun, label, id)
+	return nil
+}
+
+// SetPrimaryAlias makes one alias the display name of an artist, album or track.
+// The alias has to exist already; nothing is created here.
+func SetPrimaryAlias(getenv func(string) string, w io.Writer, version, commit, kind string, id int32, alias string) error {
+	set, ok := aliasSets[kind]
+	if !ok {
+		return fmt.Errorf("SetPrimaryAlias: unknown kind %q, use one of %s", kind, AliasKinds())
+	}
+	alias = strings.TrimSpace(alias)
+	if alias == "" {
+		return fmt.Errorf("SetPrimaryAlias: the alias must not be blank")
+	}
+
+	l, ctx, err := initLogger(getenv, version, commit, w)
+	if err != nil {
+		return fmt.Errorf("SetPrimaryAlias: %w", err)
+	}
+
+	store := connectDB(l)
+	defer store.Close(ctx)
+
+	if err := setPrimaryAliasData(ctx, l, store, id, alias, set); err != nil {
+		return fmt.Errorf("SetPrimaryAlias: %w", err)
+	}
+	return nil
+}
+
+// setPrimaryAliasData is the part that talks to the database, separated so a test
+// can hand in its own store.
+func setPrimaryAliasData(ctx context.Context, l *zerolog.Logger, store db.DB, id int32, alias string, set aliasSet) error {
+	label, err := set.label(ctx, store, id)
+	if err != nil {
+		return err
+	}
+
+	aliases, err := set.list(ctx, store, id)
+	if err != nil {
+		return fmt.Errorf("read the aliases of %s %d: %w", set.noun, id, err)
+	}
+
+	// The store refuses an unknown alias with "alias does not exist", which the
+	// API turned into a 500. Name the item and what it can be instead.
+	var found *models.Alias
+	for i, a := range aliases {
+		if a.Alias == alias {
+			found = &aliases[i]
+			break
+		}
+	}
+	if found == nil {
+		return fmt.Errorf("the %s %q has no alias %q", set.noun, label, alias)
+	}
+	if found.Primary {
+		l.Info().Msgf("%q is already the display name of the %s %q", alias, set.noun, label)
+		return nil
+	}
+
+	if err := set.primary(ctx, store, id, alias); err != nil {
+		return fmt.Errorf("make the alias %q primary: %w", alias, err)
+	}
+	l.Info().Msgf("The %s %q (%d) is shown as %q from now on", set.noun, label, id, alias)
 	return nil
 }
 

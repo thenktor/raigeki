@@ -642,9 +642,12 @@ func TestAliasesAndSearch(t *testing.T) {
 
 	require.NoError(t, engine.AddAlias(noEnv, io.Discard, "vTest", "testsha", "track", 1, "Tower of Flower"))
 
-	resp, err = makeAuthRequest(t, session, "PATCH", "/apis/web/v1/track/1/aliases/primary", strings.NewReader(`{"alias":"Tower of Flower"}`))
+	// choosing the display name is a command on the server now
+	require.NoError(t, engine.SetPrimaryAlias(noEnv, io.Discard, "vTest", "testsha", "track", 1, "Tower of Flower"))
+
+	resp, err = makeAuthRequest(t, session, "PATCH", "/apis/web/v1/track/1/aliases/primary", strings.NewReader(`{"alias":"x"}`))
 	require.NoError(t, err)
-	require.Equal(t, 204, resp.StatusCode)
+	require.Equal(t, 404, resp.StatusCode)
 
 	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/track/1")
 	require.NoError(t, err)
@@ -654,9 +657,11 @@ func TestAliasesAndSearch(t *testing.T) {
 	require.Len(t, actual, 2)
 	assert.Equal(t, track.Title, "Tower of Flower")
 
-	resp, err = makeAuthRequest(t, session, "PATCH", "/apis/web/v1/artist/1/aliases/primary", strings.NewReader(`{"alias":"Sayuri"}`))
+	require.NoError(t, engine.SetPrimaryAlias(noEnv, io.Discard, "vTest", "testsha", "artist", 1, "Sayuri"))
+
+	resp, err = makeAuthRequest(t, session, "PATCH", "/apis/web/v1/artist/1/aliases/primary", strings.NewReader(`{"alias":"x"}`))
 	require.NoError(t, err)
-	require.Equal(t, 204, resp.StatusCode)
+	require.Equal(t, 404, resp.StatusCode)
 
 	// make sure searching works with aliases
 

@@ -120,7 +120,6 @@ All of these need an API key or a session.
 | Request | Payload |
 |---|---|
 | `PATCH /apis/web/v1/album/{id}` | `{"is_various_artists": true}` |
-| `PATCH /apis/web/v1/{kind}/{id}/aliases/primary` | `{"alias": "…"}` |
 | `POST /apis/web/v1/track/{id}/artists` | `{"artist_ids": [1, 2]}` |
 | `PATCH /apis/web/v1/track/{id}/artists/{artist_id}` | `{"is_primary": true}` |
 | `PATCH /apis/web/v1/album/{id}/artists/{artist_id}` | `{"is_primary": true}` |
@@ -130,10 +129,10 @@ All of these need an API key or a session.
 carries nothing it knows. MusicBrainz IDs are set on the server, see
 [Setting a MusicBrainz ID](/reference/commands#setting-a-musicbrainz-id).
 
-Aliases are added and removed on the server — see
-[Adding an alias](/reference/commands#adding-an-alias) and
-[Removing an alias](/reference/commands#removing-an-alias). This API only decides
-which of them is the display name.
+Aliases live on the server: adding one, removing one and deciding which of them
+is the display name are
+[Commands](/reference/commands#adding-an-alias); this API only reads them, with
+`GET /apis/web/v1/{kind}/{id}/aliases`.
 
 `POST /listens` adds a listen with the timestamp you give it — the way to write
 history that a scrobbler never reported. Posting the same track and timestamp

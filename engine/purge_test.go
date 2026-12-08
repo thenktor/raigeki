@@ -1040,3 +1040,46 @@ func TestRenameUserData(t *testing.T) {
 		require.ErrorContains(t, renameUserData(ctx, &l, store, "thenktor"), "no admin user found")
 	})
 }
+
+// Choosing the display name, which the API used to answer 500 for.
+func TestSetPrimaryAliasData(t *testing.T) {
+	newArtist := func(t *testing.T) (*sqlite.Sqlite, *zerolog.Logger) {
+		t.Helper()
+		store, err := sqlite.NewInMemory()
+		require.NoError(t, err)
+		ctx := context.Background()
+		artist, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Ozzy Osbourne"})
+		require.NoError(t, err)
+		require.NoError(t, store.SaveArtistAliases(ctx, artist.ID, []string{"オジー・オズボーン"}, "Manual"))
+		l := zerolog.Nop()
+		return store, &l
+	}
+	aliases := func(t *testing.T, store *sqlite.Sqlite, id int32) map[string]bool {
+		t.Helper()
+		all, err := store.GetAllArtistAliases(context.Background(), id)
+		require.NoError(t, err)
+		out := map[string]bool{}
+		for _, a := range all {
+			out[a.Alias] = a.Primary
+		}
+		return out
+	}
+
+	store, l := newArtist(t)
+	ctx := context.Background()
+	require.NoError(t, setPrimaryAliasData(ctx, l, store, 1, "オジー・オズボーン", aliasSets["artist"]))
+
+	// exactly one alias is the display name: the old one lost it
+	assert.Equal(t, map[string]bool{"Ozzy Osbourne": false, "オジー・オズボーン": true}, aliases(t, store, 1))
+
+	// asking again changes nothing and is not an error
+	require.NoError(t, setPrimaryAliasData(ctx, l, store, 1, "オジー・オズボーン", aliasSets["artist"]))
+	assert.Equal(t, map[string]bool{"Ozzy Osbourne": false, "オジー・オズボーン": true}, aliases(t, store, 1))
+
+	// an alias that does not exist is named, not swallowed
+	err := setPrimaryAliasData(ctx, l, store, 1, "Nope", aliasSets["artist"])
+	require.ErrorContains(t, err, `the artist "オジー・オズボーン" has no alias "Nope"`)
+
+	// the alias is not created on the way
+	assert.Equal(t, map[string]bool{"Ozzy Osbourne": false, "オジー・オズボーン": true}, aliases(t, store, 1))
+}

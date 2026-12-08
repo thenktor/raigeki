@@ -25,6 +25,7 @@ commands:
   delete-album          delete an album with its tracks and their listens, needs -id
   delete-track          delete a track with its listens, needs -id
   add-alias             add a spelling to an artist, album or track
+  set-primary-alias     make an alias the name that is shown
   delete-alias          delete one alias of an artist, album or track
   remove-track-artist   take one artist off a track
   delete-listen         delete one listen, needs -track-id and -timestamp
@@ -174,15 +175,32 @@ sudo -u raigeki raigeki add-alias -kind artist -id 14 -alias "Gamma Strahl"
 
 `-kind` is `artist`, `album` or `track`, `-alias` the spelling you want. Leading
 and trailing spaces are removed, and a name the item already has changes nothing.
-The new alias does not become the display name; which alias is shown is set with
-`PATCH /apis/web/v1/{kind}/{id}/aliases/primary`, see the
-[HTTP API](/reference/api#writing).
+The new alias does not become the display name — that is
+[Choosing the display name](#choosing-the-display-name) below.
 
 {{< note >}}
 The match is exact, including upper and lower case. A client that sends "gamma
 strahl" instead still creates a new artist, so add the spellings your clients
 actually send.
 {{< /note >}}
+
+## Choosing the display name
+
+The name Raigeki shows for an artist, album or track is one of its aliases, the
+primary one:
+
+```sh
+sudo -u raigeki raigeki set-primary-alias -kind artist -id 15 -alias "オジー・オズボーン"
+The artist "Ozzy Osbourne" (15) is shown as "オジー・オズボーン" from now on
+```
+
+The alias has to exist already — this only decides which one is shown, so
+`add-alias` comes first if the spelling is new. Exactly one alias stays primary:
+the one that had it loses the flag in the same transaction. Setting the alias that
+is already primary changes nothing and is not an error.
+
+All aliases keep matching incoming listens; this is about the label, not the
+matching.
 
 ## Removing an alias
 
@@ -198,7 +216,8 @@ stored — fetch it with `GET /apis/web/v1/{kind}/{id}/aliases` if you are unsur
 about the characters. The command asks for the word `DELETE`, `-force` skips it.
 
 The display name is not an alias that can be removed; make another alias primary
-first, or the entry would be left without a name.
+first with [Choosing the display name](#choosing-the-display-name), or the entry
+would be left without a name.
 
 {{< danger >}}
 The alias is gone. A client that sends that spelling no longer matches this item,

@@ -128,6 +128,7 @@ commands:
   delete-album          delete an album with its tracks and their listens, needs -id
   delete-track          delete a track with its listens, needs -id
   add-alias             add a spelling to an artist, album or track
+  set-primary-alias     make an alias the name that is shown
   delete-alias          delete one alias of an artist, album or track
   remove-track-artist   take one artist off a track
   delete-listen         delete one listen, needs -track-id and -timestamp

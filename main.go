@@ -253,7 +253,7 @@ func run(args []string, out io.Writer, version, commit string) error {
 		if cmd.mbid && f.mbid == "" {
 			return usageError{fmt.Sprintf("%s needs -mbid, run %q for an overview", cmd.name, "raigeki help")}
 		}
-		if cmd.alias && f.alias == "" {
+		if cmd.alias && strings.TrimSpace(f.alias) == "" {
 			return usageError{fmt.Sprintf("%s needs -alias, run %q for an overview", cmd.name, "raigeki help")}
 		}
 		if cmd.rename && strings.TrimSpace(f.name) == "" {
@@ -384,6 +384,17 @@ func commands(version, commit string, out io.Writer) []command {
 			alias:  true,
 			run: func(f flags) error {
 				return engine.AddAlias(readEnvOrFile, out, version, commit, f.kind, f.id, f.alias)
+			},
+		},
+		{
+			name:   "set-primary-alias",
+			usage:  "make an alias the name that is shown",
+			id:     "id",
+			idHelp: "the id of the item the alias belongs to",
+			kind:   true,
+			alias:  true,
+			run: func(f flags) error {
+				return engine.SetPrimaryAlias(readEnvOrFile, out, version, commit, f.kind, f.id, f.alias)
 			},
 		},
 		{

@@ -9,36 +9,6 @@ import (
 )
 
 // SetPrimaryAlbumAliasHandler sets the primary alias for a given album.
-func SetPrimaryAlbumAliasHandler(store db.AlbumStore) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		ctx := r.Context()
-		l := logger.FromContext(ctx)
-
-		albumID, err := utils.ParseIDParam(r, "id")
-		if err != nil {
-			l.Debug().AnErr("error", err).Msg("SetPrimaryAlbumAliasHandler: Invalid album id")
-			utils.WriteError(w, "invalid album id", http.StatusBadRequest)
-			return
-		}
-
-		body, err := utils.DecodeBody[struct {
-			Alias string `json:"alias"`
-		}](r)
-		if err != nil || body.Alias == "" {
-			l.Debug().Msg("SetPrimaryAlbumAliasHandler: Invalid or missing alias in request body")
-			utils.WriteError(w, "alias must be provided", http.StatusBadRequest)
-			return
-		}
-
-		if err = store.SetPrimaryAlbumAlias(ctx, albumID, body.Alias); err != nil {
-			l.Error().Err(err).Msg("SetPrimaryAlbumAliasHandler: Failed to set album primary alias")
-			utils.WriteError(w, "failed to set primary alias", http.StatusInternalServerError)
-			return
-		}
-
-		w.WriteHeader(http.StatusNoContent)
-	}
-}
 
 // SetPrimaryAlbumArtistHandler sets whether a given artist is the primary artist for an album.
 func SetPrimaryAlbumArtistHandler(store db.ArtistStore) http.HandlerFunc {
