@@ -89,20 +89,17 @@ func bindRoutes(
 		r.Group(func(r chi.Router) {
 			r.Use(middleware.Authenticate(db, middleware.AuthModeSessionOrAPIKey))
 
-			r.Delete("/artist/{id}/aliases", handlers.DeleteArtistAliasHandler(db))
 			r.Post("/artist/{id}/aliases", handlers.CreateArtistAliasHandler(db))
 			r.Patch("/artist/{id}", handlers.UpdateArtistHandler(db))
 			r.Patch("/artist/{id}/image", handlers.ReplaceArtistImageHandler(db))
 			r.Patch("/artist/{id}/aliases/primary", handlers.SetPrimaryArtistAliasHandler(db))
 
-			r.Delete("/album/{id}/aliases", handlers.DeleteAlbumAliasHandler(db))
 			r.Post("/album/{id}/aliases", handlers.CreateAlbumAliasHandler(db))
 			r.Patch("/album/{id}", handlers.UpdateAlbumHandler(db))
 			r.Patch("/album/{id}/image", handlers.ReplaceAlbumImageHandler(db))
 			r.Patch("/album/{id}/aliases/primary", handlers.SetPrimaryAlbumAliasHandler(db))
 			r.Patch("/album/{id}/artists/{artist_id}", handlers.SetPrimaryAlbumArtistHandler(db))
 
-			r.Delete("/track/{id}/aliases", handlers.DeleteTrackAliasHandler(db))
 			r.Delete("/track/{id}/artists/{artist_id}", handlers.DeleteTrackArtistHandler(db))
 			r.Post("/track/{id}/aliases", handlers.CreateTrackAliasHandler(db))
 			r.Post("/track/{id}/artists", handlers.AddTrackArtistsHandler(db))

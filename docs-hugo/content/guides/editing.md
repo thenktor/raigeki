@@ -53,14 +53,15 @@ accordingly.
 |---|---|
 | Set the MusicBrainz ID | `PATCH /apis/web/v1/{kind}/{id}` with `{"mbid": "…"}` |
 | Add an alias | `POST /apis/web/v1/{kind}/{id}/aliases` with `{"alias": "…"}` |
-| Remove an alias | `DELETE /apis/web/v1/{kind}/{id}/aliases` with `{"alias": "…"}` |
 | Make an alias the display name | `PATCH /apis/web/v1/{kind}/{id}/aliases/primary` with `{"alias": "…"}` |
 | Add an artist to a track | `POST /apis/web/v1/track/{id}/artists` with `{"artist_ids": [1, 2]}` |
 | Remove an artist from a track | `DELETE /apis/web/v1/track/{id}/artists/{artist_id}` |
 | Make an artist the primary one | `PATCH /apis/web/v1/track/{id}/artists/{artist_id}` |
 
 Aliases are what the interface shows and what Raigeki matches submitted listens
-against, so they are also the way to make non-latin titles searchable.
+against, so they are also the way to make non-latin titles searchable. Removing
+one is a command on the server:
+[Removing an alias]({{< relref "/guides/installation#removing-an-alias" >}}).
 
 MusicBrainz IDs must be unique among items of the same kind; reusing one that
 already belongs to another artist, album or track is rejected.

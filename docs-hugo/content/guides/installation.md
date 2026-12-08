@@ -65,6 +65,7 @@ commands:
   delete-artist         delete an artist, its albums and their listens, needs -id
   delete-album          delete an album with its tracks and their listens, needs -id
   delete-track          delete a track with its listens, needs -id
+  delete-alias          delete one alias of an artist, album or track
   merge-artist          merge the artist -from-id into -into-id and delete the former
   merge-album           merge the album -from-id into -into-id and delete the former
   merge-track           merge the track -from-id into -into-id and delete the former
@@ -122,6 +123,22 @@ sudo -u raigeki raigeki delete-track -id 446 -force
 The server can keep running while you do this — SQLite runs in WAL mode, so a
 second process may write while the server reads. What the server caches in
 memory is not touched: the numbers on `/stats` may stay old for up to 30 minutes.
+
+## Removing an alias
+
+Aliases are what Raigeki shows and what it matches submitted listens against.
+One can be removed on the server:
+
+```sh
+sudo -u raigeki raigeki delete-alias -kind artist -id 42 -alias "Gamma Ray"
+```
+
+`-kind` is `artist`, `album` or `track`, `-alias` the spelling exactly as it is
+stored — fetch it with `GET /apis/web/v1/{kind}/{id}/aliases` if you are unsure
+about the characters. The command asks for the word `DELETE`, `-force` skips it.
+
+The display name is not an alias that can be removed; make another alias primary
+first, or the entry would be left without a name.
 
 ## Merging two items
 

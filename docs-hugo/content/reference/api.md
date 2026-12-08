@@ -123,7 +123,6 @@ All of these need an API key or a session.
 | `PATCH /apis/web/v1/album/{id}` | `{"mbid": "…", "is_various_artists": true}` |
 | `PATCH /apis/web/v1/track/{id}` | `{"mbid": "…"}` |
 | `POST /apis/web/v1/{kind}/{id}/aliases` | `{"alias": "…"}`, `201` |
-| `DELETE /apis/web/v1/{kind}/{id}/aliases` | `{"alias": "…"}` |
 | `PATCH /apis/web/v1/{kind}/{id}/aliases/primary` | `{"alias": "…"}` |
 | `POST /apis/web/v1/track/{id}/artists` | `{"artist_ids": [1, 2]}` |
 | `DELETE /apis/web/v1/track/{id}/artists/{artist_id}` | — |
@@ -138,7 +137,8 @@ carries nothing it knows, and `400 provided musicbrainz id is invalid` for a
 string that is not a UUID.
 
 An alias that is already the display name can be posted again without an error,
-a missing `alias` is `400 alias must be provided`.
+a missing `alias` is `400 alias must be provided`. Removing an alias is a
+command on the server, see below.
 
 `POST /listens` adds a listen with the timestamp you give it — the way to write
 history that a scrobbler never reported. Posting the same track and timestamp

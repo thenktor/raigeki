@@ -83,6 +83,8 @@ type flags struct {
 	id           int32
 	from         int32
 	replaceImage bool
+	kind         string
+	alias        string
 }
 
 // command is one subcommand of the binary.
@@ -99,7 +101,10 @@ type command struct {
 	from  string
 	// idHelp says what the id flag means for this command.
 	idHelp string
-	run    func(flags) error
+	// kind and alias register -kind and -alias.
+	kind  bool
+	alias bool
+	run   func(flags) error
 }
 
 // usageError marks a command line the binary could not make sense of; it exits
@@ -153,6 +158,12 @@ func run(args []string, out io.Writer, version, commit string) error {
 		if cmd.image {
 			fs.BoolVar(&f.replaceImage, "replace-image", false, "take the artwork of the merged-in item")
 		}
+		if cmd.kind {
+			fs.StringVar(&f.kind, "kind", "", "what the alias belongs to: "+engine.AliasKinds())
+		}
+		if cmd.alias {
+			fs.StringVar(&f.alias, "alias", "", "the alias exactly as it is stored")
+		}
 		// flag exits with 2 on a wrong flag, which is what we want.
 		_ = fs.Parse(args[1:])
 		f.id, f.from = int32(id), int32(from)
@@ -165,6 +176,12 @@ func run(args []string, out io.Writer, version, commit string) error {
 		}
 		if cmd.from != "" && f.id == f.from {
 			return usageError{fmt.Sprintf("-%s and -%s must be different items", cmd.id, cmd.from)}
+		}
+		if cmd.kind && f.kind == "" {
+			return usageError{fmt.Sprintf("%s needs -kind, run %q for an overview", cmd.name, "raigeki help")}
+		}
+		if cmd.alias && f.alias == "" {
+			return usageError{fmt.Sprintf("%s needs -alias, run %q for an overview", cmd.name, "raigeki help")}
 		}
 		return cmd.run(f)
 	}
@@ -218,6 +235,18 @@ func commands(version, commit string, out io.Writer) []command {
 			idHelp: "the id of the item, see the URL in the web interface",
 			run: func(f flags) error {
 				return engine.DeleteTrack(readEnvOrFile, out, os.Stdin, version, commit, f.id, f.force)
+			},
+		},
+		{
+			name:   "delete-alias",
+			usage:  "delete one alias of an artist, album or track",
+			force:  true,
+			id:     "id",
+			idHelp: "the id of the item the alias belongs to",
+			kind:   true,
+			alias:  true,
+			run: func(f flags) error {
+				return engine.DeleteAlias(readEnvOrFile, out, os.Stdin, version, commit, f.kind, f.id, f.alias, f.force)
 			},
 		},
 		{

@@ -92,3 +92,19 @@ func TestRunMergeNeedsBothIDs(t *testing.T) {
 		}
 	}
 }
+
+// delete-alias needs its kind, the id and the alias.
+func TestRunDeleteAliasNeedsFlags(t *testing.T) {
+	for _, args := range [][]string{
+		{"delete-alias"},
+		{"delete-alias", "-kind", "artist"},
+		{"delete-alias", "-kind", "artist", "-id", "5"},
+		{"delete-alias", "-kind", "artist", "-alias", "x"},
+	} {
+		var out bytes.Buffer
+		var ue usageError
+		if err := run(args, &out, "v0.4.0", "1b2c3d4"); !errors.As(err, &ue) {
+			t.Errorf("%v: got %v, want a usage error", args, err)
+		}
+	}
+}

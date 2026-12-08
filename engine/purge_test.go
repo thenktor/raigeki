@@ -316,3 +316,61 @@ func TestMergeItem(t *testing.T) {
 		require.ErrorContains(t, err, "no artist with id 999")
 	})
 }
+
+// Deleting an alias names the owner and the alias, refuses the display name and
+// an alias that is not there.
+func TestDeleteAliasData(t *testing.T) {
+	newStore := func(t *testing.T) db.DB {
+		t.Helper()
+		store, err := sqlite.NewInMemory()
+		require.NoError(t, err)
+		seedListens(t, store)
+		require.NoError(t, store.SaveArtistAliases(context.Background(), 1, []string{"Alt Name"}, "MusicBrainz"))
+		return store
+	}
+
+	t.Run("deleted", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+
+		var out bytes.Buffer
+		l := zerolog.Nop()
+		require.NoError(t, deleteAliasData(ctx, &l, store, &out, strings.NewReader("DELETE\n"), 1, "Alt Name", false, aliasSets["artist"]))
+		assert.Contains(t, out.String(), `This deletes the alias "Alt Name" of the artist "Test Artist".`)
+		assert.Contains(t, out.String(), "Type DELETE to continue:")
+
+		aliases, err := store.GetAllArtistAliases(ctx, 1)
+		require.NoError(t, err)
+		assert.Len(t, aliases, 1, "only the canonical alias is left")
+	})
+
+	t.Run("refused", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+
+		var out bytes.Buffer
+		l := zerolog.Nop()
+		require.Error(t, deleteAliasData(ctx, &l, store, &out, strings.NewReader("no\n"), 1, "Alt Name", false, aliasSets["artist"]))
+		aliases, err := store.GetAllArtistAliases(ctx, 1)
+		require.NoError(t, err)
+		assert.Len(t, aliases, 2)
+	})
+
+	t.Run("display name", func(t *testing.T) {
+		store := newStore(t)
+
+		var out bytes.Buffer
+		l := zerolog.Nop()
+		err := deleteAliasData(context.Background(), &l, store, &out, strings.NewReader("DELETE\n"), 1, "Test Artist", true, aliasSets["artist"])
+		require.ErrorContains(t, err, "is the display name")
+	})
+
+	t.Run("unknown alias", func(t *testing.T) {
+		store := newStore(t)
+
+		var out bytes.Buffer
+		l := zerolog.Nop()
+		err := deleteAliasData(context.Background(), &l, store, &out, strings.NewReader("DELETE\n"), 1, "Alt name", true, aliasSets["artist"])
+		require.ErrorContains(t, err, `has no alias "Alt name"`)
+	})
+}
