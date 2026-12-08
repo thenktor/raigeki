@@ -875,78 +875,56 @@ func TestDeleteListen(t *testing.T) {
 	assert.EqualValues(t, 0, track.ListenCount)
 }
 
-func TestArtistReplaceImage(t *testing.T) {
+// The artwork upload lives in the web interface; the API has no endpoint for it.
+func TestReplaceImage(t *testing.T) {
+	upload := func(t *testing.T, target string) *http.Response {
+		t.Helper()
+		buf := &bytes.Buffer{}
+		mpw := multipart.NewWriter(buf)
+		w, err := mpw.CreateFormFile("image", path.Join("..", "test_assets", "yuu.jpg"))
+		require.NoError(t, err)
+		f, err := os.Open(path.Join("..", "test_assets", "yuu.jpg"))
+		require.NoError(t, err)
+		defer f.Close()
+		_, err = io.Copy(w, f)
+		require.NoError(t, err)
+		require.NoError(t, mpw.Close())
+
+		req, err := http.NewRequest("POST", host()+target, buf)
+		require.NoError(t, err)
+		req.AddCookie(&http.Cookie{Name: "raigeki_session", Value: session})
+		req.Header.Add("Content-Type", mpw.FormDataContentType())
+		// the form answers with a redirect back to the page; do not follow it
+		// or the test would see the rendered page instead of the status
+		client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		}}
+		resp, err := client.Do(req)
+		require.NoError(t, err)
+		return resp
+	}
+
 	truncateTestData(t)
 	t.Run("Submit Listens", doSubmitListens)
 
-	buf := &bytes.Buffer{}
-	mpw := multipart.NewWriter(buf)
-	mpw.WriteField("artist_id", "1")
-	w, err := mpw.CreateFormFile("image", path.Join("..", "test_assets", "yuu.jpg"))
-	require.NoError(t, err)
-	f, err := os.Open(path.Join("..", "test_assets", "yuu.jpg"))
-	require.NoError(t, err)
-	defer f.Close()
-	_, err = io.Copy(w, f)
-	require.NoError(t, err)
-	require.NoError(t, mpw.Close())
-
-	req, err := http.NewRequest("PATCH", host()+"/apis/web/v1/artist/1/image", buf)
-	require.NoError(t, err)
-	req.AddCookie(&http.Cookie{
-		Name:  "raigeki_session",
-		Value: session,
-	})
-	req.Header.Add("Content-Type", mpw.FormDataContentType())
-	resp, err := http.DefaultClient.Do(req)
-	require.NoError(t, err)
-	require.Equal(t, 200, resp.StatusCode)
-	response := new(handlers.ReplaceImageResponse)
-	require.NoError(t, json.NewDecoder(resp.Body).Decode(response))
-	require.NotEmpty(t, response.Image)
-	require.NoError(t, err)
-
+	resp := upload(t, "/artist/1/image")
+	require.Equal(t, http.StatusSeeOther, resp.StatusCode)
 	a, err := store.GetArtist(context.Background(), db.GetArtistOpts{ID: 1})
 	require.NoError(t, err)
-	assert.NotNil(t, a.Image)
-	assert.Contains(t, a.Image.Small, response.Image)
-}
+	assert.NotEmpty(t, a.Image.Small, "the artist has an artwork")
 
-func TestAlbumReplaceImage(t *testing.T) {
+	resp = upload(t, "/album/1/image")
+	require.Equal(t, http.StatusSeeOther, resp.StatusCode)
+	al, err := store.GetAlbum(context.Background(), db.GetAlbumOpts{ID: 1})
+	require.NoError(t, err)
+	assert.NotEmpty(t, al.Image.Small, "the album has an artwork")
+
+	// the API endpoint is gone
+	resp, err = makeAuthRequest(t, session, "PATCH", "/apis/web/v1/artist/1/image", nil)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+
 	truncateTestData(t)
-	t.Run("Submit Listens", doSubmitListens)
-
-	buf := &bytes.Buffer{}
-	mpw := multipart.NewWriter(buf)
-	mpw.WriteField("album_id", "1")
-	w, err := mpw.CreateFormFile("image", path.Join("..", "test_assets", "yuu.jpg"))
-	require.NoError(t, err)
-	f, err := os.Open(path.Join("..", "test_assets", "yuu.jpg"))
-	require.NoError(t, err)
-	defer f.Close()
-	_, err = io.Copy(w, f)
-	require.NoError(t, err)
-	require.NoError(t, mpw.Close())
-
-	req, err := http.NewRequest("PATCH", host()+"/apis/web/v1/album/1/image", buf)
-	require.NoError(t, err)
-	req.AddCookie(&http.Cookie{
-		Name:  "raigeki_session",
-		Value: session,
-	})
-	req.Header.Add("Content-Type", mpw.FormDataContentType())
-	resp, err := http.DefaultClient.Do(req)
-	require.NoError(t, err)
-	require.Equal(t, 200, resp.StatusCode)
-	response := new(handlers.ReplaceImageResponse)
-	require.NoError(t, json.NewDecoder(resp.Body).Decode(response))
-	require.NotEmpty(t, response.Image)
-	require.NoError(t, err)
-
-	a, err := store.GetAlbum(context.Background(), db.GetAlbumOpts{ID: 1})
-	require.NoError(t, err)
-	assert.NotNil(t, a.Image)
-	assert.Contains(t, a.Image.Small, response.Image)
 }
 
 func TestSetPrimaryArtist(t *testing.T) {

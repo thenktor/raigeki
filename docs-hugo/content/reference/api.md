@@ -127,7 +127,6 @@ All of these need an API key or a session.
 | `POST /apis/web/v1/track/{id}/artists` | `{"artist_ids": [1, 2]}` |
 | `PATCH /apis/web/v1/track/{id}/artists/{artist_id}` | `{"is_primary": true}` |
 | `PATCH /apis/web/v1/album/{id}/artists/{artist_id}` | `{"is_primary": true}` |
-| `PATCH /apis/web/v1/{kind}/{id}/image` | multipart upload, field `image` |
 | `POST /apis/web/v1/listens` | `{"track_id": 446, "unix": 1700000000, "client": "…"}`, `201` |
 
 `PATCH {kind}/{id}` answers `400 no updatable fields provided` when the body
@@ -202,9 +201,9 @@ placeholder SVG comes back with `no-store` instead of a `404`. An unknown size
 name (`large.webp` instead of `640x640.webp`) is `500`, because the size is
 parsed before the cache is asked.
 
-`PATCH {kind}/{id}/image` uploads a new picture as `multipart/form-data` with the
-field `image` (PNG, JPEG, WebP or GIF, at most 8 MB). The old file is deleted.
-The answer is `{"success": true, "image": "<uuid>"}`.
+Uploading a picture is not part of the API: the artwork forms on the artist and
+album pages do that, and they need a session. The API only serves what is stored
+there.
 
 ## ListenBrainz
 
