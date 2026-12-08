@@ -399,6 +399,23 @@ func TestMerge_ConflictingListens(t *testing.T) {
 	assert.Equal(t, 404, resp.StatusCode)
 }
 
+// Deleting an api key moved to the command line.
+func TestDeleteApiKeyIsNotInTheAPI(t *testing.T) {
+	truncateTestData(t)
+	t.Run("Submit Listens", doSubmitListens)
+
+	resp, err := makeAuthRequest(t, session, "DELETE", "/apis/web/v1/user/apikeys/1", nil)
+	require.NoError(t, err)
+	// the path still serves a GET, so only the method is gone
+	assert.Equal(t, 405, resp.StatusCode, "the route is gone")
+
+	resp, err = makeAuthRequest(t, session, "GET", "/apis/web/v1/user/apikeys", nil)
+	require.NoError(t, err)
+	assert.Equal(t, 200, resp.StatusCode, "the keys are still listed")
+
+	truncateTestData(t)
+}
+
 // Deleting a single listen moved to the command line.
 func TestDeleteListenIsNotInTheAPI(t *testing.T) {
 	truncateTestData(t)

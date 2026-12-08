@@ -579,3 +579,75 @@ func TestDeleteListensInRangeData(t *testing.T) {
 		assert.EqualValues(t, 2, listenCount(t, store))
 	})
 }
+
+// The api keys can be listed and deleted by id; an unknown id is an error.
+func TestApiKeys(t *testing.T) {
+	newStore := func(t *testing.T) db.DB {
+		t.Helper()
+		ctx := context.Background()
+		store, err := sqlite.NewInMemory()
+		require.NoError(t, err)
+		user, err := store.SaveUser(ctx, db.SaveUserOpts{Username: "test", Password: "hunter2hunter2"})
+		require.NoError(t, err)
+		_, err = store.SaveApiKey(ctx, db.SaveApiKeyOpts{UserID: user.ID, Key: "key-one", Label: "scrobbler"})
+		require.NoError(t, err)
+		_, err = store.SaveApiKey(ctx, db.SaveApiKeyOpts{UserID: user.ID, Key: "key-two", Label: "script"})
+		require.NoError(t, err)
+		return store
+	}
+
+	t.Run("listed", func(t *testing.T) {
+		var out bytes.Buffer
+		keys, err := newStore(t).GetAllApiKeys(context.Background())
+		require.NoError(t, err)
+		require.NoError(t, writeApiKeys(&out, keys))
+
+		assert.Contains(t, out.String(), "ID")
+		assert.Contains(t, out.String(), "scrobbler")
+		assert.Contains(t, out.String(), "script")
+		assert.Contains(t, out.String(), "key-one")
+		assert.Contains(t, out.String(), "key-two")
+	})
+
+	t.Run("deleted", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		keys, err := store.GetAllApiKeys(ctx)
+		require.NoError(t, err)
+		require.Len(t, keys, 2)
+
+		var out bytes.Buffer
+		l := zerolog.Nop()
+		require.NoError(t, deleteApiKeyData(ctx, &l, store, &out, strings.NewReader("DELETE\n"), keys[0].ID, false))
+		assert.Contains(t, out.String(), `This deletes the api key "scrobbler"`)
+		assert.Contains(t, out.String(), "Type DELETE to continue:")
+
+		left, err := store.GetAllApiKeys(ctx)
+		require.NoError(t, err)
+		require.Len(t, left, 1)
+		assert.Equal(t, "script", left[0].Label)
+	})
+
+	t.Run("refused", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		keys, err := store.GetAllApiKeys(ctx)
+		require.NoError(t, err)
+
+		var out bytes.Buffer
+		l := zerolog.Nop()
+		require.Error(t, deleteApiKeyData(ctx, &l, store, &out, strings.NewReader("no\n"), keys[0].ID, false))
+		left, err := store.GetAllApiKeys(ctx)
+		require.NoError(t, err)
+		assert.Len(t, left, 2)
+	})
+
+	t.Run("unknown id", func(t *testing.T) {
+		store := newStore(t)
+
+		var out bytes.Buffer
+		l := zerolog.Nop()
+		err := deleteApiKeyData(context.Background(), &l, store, &out, strings.NewReader("DELETE\n"), 999, true)
+		require.ErrorContains(t, err, "no api key with id 999")
+	})
+}

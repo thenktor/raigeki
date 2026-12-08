@@ -116,13 +116,15 @@ lists them:
 commands:
   version               print the version and the commit it was built from
   reset-password        generate a new admin password and invalidate the sessions
+  list-apikeys          list the api keys with their id
+  delete-apikey         delete an api key, needs -id
   delete-artist         delete an artist, its albums and their listens, needs -id
   delete-album          delete an album with its tracks and their listens, needs -id
   delete-track          delete a track with its listens, needs -id
   delete-alias          delete one alias of an artist, album or track
   remove-track-artist   take one artist off a track
   delete-listen         delete one listen, needs -track-id and -timestamp
-  delete-listen-range   delete the listens of a track in a time range, needs -track-id, -after and -before
+  delete-listen-range   delete the listens of a track in a range, needs -track-id, -after, -before
   merge-artist          merge the artist -from-id into -into-id and delete the former
   merge-album           merge the album -from-id into -into-id and delete the former
   merge-track           merge the track -from-id into -into-id and delete the former

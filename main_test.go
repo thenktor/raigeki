@@ -193,3 +193,12 @@ func TestTimeFlagParsing(t *testing.T) {
 		}
 	}
 }
+
+// delete-apikey needs the id of the key.
+func TestRunDeleteApikeyNeedsID(t *testing.T) {
+	var out bytes.Buffer
+	var ue usageError
+	if err := run([]string{"delete-apikey"}, &out, "v0.4.0", "1b2c3d4"); !errors.As(err, &ue) {
+		t.Errorf("got %v, want a usage error", err)
+	}
+}

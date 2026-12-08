@@ -62,13 +62,15 @@ it can do:
 commands:
   version               print the version and the commit it was built from
   reset-password        generate a new admin password and invalidate the sessions
+  list-apikeys          list the api keys with their id
+  delete-apikey         delete an api key, needs -id
   delete-artist         delete an artist, its albums and their listens, needs -id
   delete-album          delete an album with its tracks and their listens, needs -id
   delete-track          delete a track with its listens, needs -id
   delete-alias          delete one alias of an artist, album or track
   remove-track-artist   take one artist off a track
   delete-listen         delete one listen, needs -track-id and -timestamp
-  delete-listen-range   delete the listens of a track in a time range, needs -track-id, -after and -before
+  delete-listen-range   delete the listens of a track in a range, needs -track-id, -after, -before
   merge-artist          merge the artist -from-id into -into-id and delete the former
   merge-album           merge the album -from-id into -into-id and delete the former
   merge-track           merge the track -from-id into -into-id and delete the former
@@ -170,6 +172,27 @@ sudo -u raigeki raigeki delete-listen -track-id 446 -timestamp 1135024438
 zone. `GET /apis/web/v1/listens` and the JSON export both show the timestamp of
 every listen. The command names the track and the time in UTC, asks for the word
 `DELETE`, and refuses when there is no such listen. `-force` skips the question.
+
+## Managing API keys
+
+The keys are listed with their id, which is what the delete command needs:
+
+```sh
+sudo -u raigeki raigeki list-apikeys
+ID  LABEL      USER  CREATED (UTC)        KEY
+1   Default    1     2026-12-04 10:23:21  RYVkhhU2Qn2kvilvHTOxCUhR0iEJzA7tOVT4SXV4cunS7ctS
+2   Navidrome  1     2026-12-04 14:31:47  HLtfmFmo6f8Qt8fzln1IbJPMFSVjg9e3y2sEEB7WB--vebf8
+```
+
+To revoke one — for example because a device is gone — delete it by that id:
+
+```sh
+sudo -u raigeki raigeki delete-apikey -id 2
+```
+
+The command names the label and warns that a client using the key stops working,
+asks for the word `DELETE` and takes `-force`. New keys are created in the web
+interface under *Settings → API keys*, a session is needed for that.
 
 ## Deleting a range of listens
 

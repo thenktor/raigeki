@@ -171,8 +171,8 @@ That is not a limitation of the transport: neither is a single row.
   artist disappear with them. That is why a merge can remove items that have
   nothing to do with the two IDs in the request.
 
-No `DELETE` is left in the API except revoking an API key: everything that
-removes data is a command on the server.
+The API has no `DELETE` left at all: everything that removes something is a
+command on the server.
 
 ## Account
 
@@ -183,10 +183,11 @@ removes data is a command on the server.
 | `PATCH /apis/web/v1/user` | `{"username": "…", "password": "…"}`, both optional |
 | `POST /apis/web/v1/user/apikeys` | `{"label": "…"}`, `201` with the new key in the answer |
 | `PATCH /apis/web/v1/user/apikeys/{id}` | `{"label": "…"}` |
-| `DELETE /apis/web/v1/user/apikeys/{id}` | `204` |
 
 A wrong password is `401 invalid credentials`. The key is only shown in the
-answer to `POST /user/apikeys` and in `GET /user/apikeys`.
+answer to `POST /user/apikeys` and in `GET /user/apikeys`. Removing a key is a
+command on the server: `raigeki list-apikeys` and `raigeki delete-apikey -id …`,
+see [Managing API keys](/guides/installation#managing-api-keys).
 
 ## Images
 

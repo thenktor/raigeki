@@ -96,6 +96,9 @@ type UserStore interface {
 	GetUserByApiKey(ctx context.Context, key string) (*models.User, error)
 	GetAdminUser(ctx context.Context) (*models.User, error)
 	GetApiKeysByUserID(ctx context.Context, id int32) ([]models.ApiKey, error)
+	// GetAllApiKeys lists the keys of every user, for the command line, where
+	// there is no session to take a user from.
+	GetAllApiKeys(ctx context.Context) ([]models.ApiKey, error)
 	SaveUser(ctx context.Context, opts SaveUserOpts) (*models.User, error)
 	SaveApiKey(ctx context.Context, opts SaveApiKeyOpts) (*models.ApiKey, error)
 	SaveSession(ctx context.Context, userId int32, expiresAt time.Time, persistent bool) (*models.Session, error)

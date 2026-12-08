@@ -199,6 +199,27 @@ func (s *Sqlite) GetApiKeysByUserID(ctx context.Context, id int32) ([]models.Api
 	return keys, rows.Err()
 }
 
+// GetAllApiKeys lists the keys of every user, newest first.
+func (s *Sqlite) GetAllApiKeys(ctx context.Context) ([]models.ApiKey, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT id, key, user_id, label, created_at FROM api_keys ORDER BY id`)
+	if err != nil {
+		return nil, fmt.Errorf("GetAllApiKeys: %w", err)
+	}
+	defer rows.Close()
+	var keys []models.ApiKey
+	for rows.Next() {
+		var k models.ApiKey
+		var createdAt int64
+		if err := rows.Scan(&k.ID, &k.Key, &k.UserID, &k.Label, &createdAt); err != nil {
+			return nil, fmt.Errorf("GetAllApiKeys: scan: %w", err)
+		}
+		k.CreatedAt = time.Unix(createdAt, 0).UTC()
+		keys = append(keys, k)
+	}
+	return keys, rows.Err()
+}
+
 func (s *Sqlite) UpdateApiKeyLabel(ctx context.Context, opts db.UpdateApiKeyLabelOpts) error {
 	_, err := s.db.ExecContext(ctx,
 		`UPDATE api_keys SET label = ? WHERE id = ? AND user_id = ?`,

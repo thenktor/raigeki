@@ -53,36 +53,6 @@ func GenerateApiKeyHandler(store db.UserStore) http.HandlerFunc {
 	}
 }
 
-func DeleteApiKeyHandler(store db.UserStore) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		ctx := r.Context()
-		l := logger.FromContext(ctx)
-
-		user := middleware.GetUserFromContext(ctx)
-		if user == nil {
-			l.Debug().Msg("DeleteApiKeyHandler: Invalid user context")
-			utils.WriteError(w, "unauthorized", http.StatusUnauthorized)
-			return
-		}
-
-		apiKeyID, err := utils.ParseIDParam(r, "id")
-		if err != nil {
-			l.Debug().AnErr("error", err).Msg("DeleteApiKeyHandler: Invalid API key ID")
-			utils.WriteError(w, "invalid id", http.StatusBadRequest)
-			return
-		}
-
-		if err := store.DeleteApiKey(ctx, apiKeyID); err != nil {
-			l.Error().Err(err).Msg("DeleteApiKeyHandler: Failed to delete API key")
-			utils.WriteError(w, "failed to delete api key", http.StatusInternalServerError)
-			return
-		}
-
-		l.Debug().Msgf("DeleteApiKeyHandler: Successfully deleted API key ID %d", apiKeyID)
-		w.WriteHeader(http.StatusNoContent)
-	}
-}
-
 func GetApiKeysHandler(store db.UserStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()

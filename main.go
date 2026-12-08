@@ -279,6 +279,23 @@ func commands(version, commit string, out io.Writer) []command {
 			},
 		},
 		{
+			name:  "list-apikeys",
+			usage: "list the api keys with their id",
+			run: func(flags) error {
+				return engine.ListApiKeys(readEnvOrFile, out, version, commit)
+			},
+		},
+		{
+			name:   "delete-apikey",
+			usage:  "delete an api key, needs -id",
+			force:  true,
+			id:     "id",
+			idHelp: "the id of the api key, see list-apikeys",
+			run: func(f flags) error {
+				return engine.DeleteApiKey(readEnvOrFile, out, os.Stdin, version, commit, f.id, f.force)
+			},
+		},
+		{
 			name:   "delete-artist",
 			usage:  "delete an artist, its albums and their listens, needs -id",
 			force:  true,
@@ -331,17 +348,6 @@ func commands(version, commit string, out io.Writer) []command {
 			},
 		},
 		{
-			name:   "delete-listen-range",
-			usage:  "delete every listen of a track in a time range, needs -track-id, -after and -before",
-			force:  true,
-			track:  "track-id",
-			after:  "after",
-			before: "before",
-			run: func(f flags) error {
-				return engine.DeleteListensInRange(readEnvOrFile, out, os.Stdin, version, commit, f.track, f.after, f.before, f.force)
-			},
-		},
-		{
 			name:      "delete-listen",
 			usage:     "delete one listen, needs -track-id and -timestamp",
 			force:     true,
@@ -349,6 +355,17 @@ func commands(version, commit string, out io.Writer) []command {
 			timestamp: "timestamp",
 			run: func(f flags) error {
 				return engine.DeleteListen(readEnvOrFile, out, os.Stdin, version, commit, f.track, f.timestamp, f.force)
+			},
+		},
+		{
+			name:   "delete-listen-range",
+			usage:  "delete the listens of a track in a range, needs -track-id, -after, -before",
+			force:  true,
+			track:  "track-id",
+			after:  "after",
+			before: "before",
+			run: func(f flags) error {
+				return engine.DeleteListensInRange(readEnvOrFile, out, os.Stdin, version, commit, f.track, f.after, f.before, f.force)
 			},
 		},
 		{
