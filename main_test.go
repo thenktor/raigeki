@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestRunHelp(t *testing.T) {
@@ -135,6 +136,60 @@ func TestRunDeleteListenNeedsBothFlags(t *testing.T) {
 		var ue usageError
 		if err := run(args, &out, "v0.4.0", "1b2c3d4"); !errors.As(err, &ue) {
 			t.Errorf("%v: got %v, want a usage error", args, err)
+		}
+	}
+}
+
+// delete-listen-range needs the track and both bounds, and the bounds have to be
+// readable times.
+func TestRunDeleteListenRangeNeedsBounds(t *testing.T) {
+	for _, args := range [][]string{
+		{"delete-listen-range"},
+		{"delete-listen-range", "-track-id", "446"},
+		{"delete-listen-range", "-track-id", "446", "-after", "2005-12-01"},
+		{"delete-listen-range", "-track-id", "446", "-before", "2006-01-01"},
+	} {
+		var out bytes.Buffer
+		var ue usageError
+		if err := run(args, &out, "v0.4.0", "1b2c3d4"); !errors.As(err, &ue) {
+			t.Errorf("%v: got %v, want a usage error", args, err)
+		}
+	}
+}
+
+// The bounds take a date, a date with time or RFC 3339, and mean UTC.
+func TestTimeFlagParsing(t *testing.T) {
+	want := time.Date(2005, 12, 19, 20, 33, 58, 0, time.UTC)
+
+	for _, in := range []string{
+		"2005-12-19T20:33:58Z",
+		"2005-12-19T21:33:58+01:00",
+		"2005-12-19 20:33:58",
+	} {
+		var f timeFlag
+		if err := f.Set(in); err != nil {
+			t.Fatalf("%s: %v", in, err)
+		}
+		if !want.Equal(f.t) {
+			t.Errorf("%s: parsed to %s, want %s", in, f.t, want)
+		}
+		if got := f.String(); got != "2005-12-19T20:33:58Z" {
+			t.Errorf("%s: String() = %q", in, got)
+		}
+	}
+
+	var dateOnly timeFlag
+	if err := dateOnly.Set("2005-12-19"); err != nil {
+		t.Fatalf("date only: %v", err)
+	}
+	if wantDate := time.Date(2005, 12, 19, 0, 0, 0, 0, time.UTC); !wantDate.Equal(dateOnly.t) {
+		t.Errorf("a date should be midnight UTC, got %s", dateOnly.t)
+	}
+
+	for _, in := range []string{"", "19.12.2005", "2005-13-01", "gestern"} {
+		var f timeFlag
+		if err := f.Set(in); err == nil {
+			t.Errorf("%q should not parse", in)
 		}
 	}
 }

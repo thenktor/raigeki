@@ -65,6 +65,77 @@ func deleteListenData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.
 	return nil
 }
 
+// DeleteListensInRange deletes every listen of a track between the two
+// timestamps, both included. Both bounds are required: an open end would delete
+// the whole history of the track on a typo.
+func DeleteListensInRange(getenv func(string) string, w io.Writer, confirm io.Reader, version, commit string, trackID int32, from, to time.Time, force bool) error {
+	l, ctx, err := initLogger(getenv, version, commit, w)
+	if err != nil {
+		return fmt.Errorf("DeleteListensInRange: %w", err)
+	}
+
+	store := connectDB(l)
+	defer store.Close(ctx)
+
+	if err := deleteListensInRangeData(ctx, l, store, w, confirm, trackID, from, to, force); err != nil {
+		return fmt.Errorf("DeleteListensInRange: %w", err)
+	}
+	return nil
+}
+
+// deleteListensInRangeData is the part that talks to the database, separated so a
+// test can hand in its own store.
+func deleteListensInRangeData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, confirm io.Reader, trackID int32, from, to time.Time, force bool) error {
+	if from.After(to) {
+		return fmt.Errorf("the range ends before it starts: %s is after %s", listenTime(from.Unix()), listenTime(to.Unix()))
+	}
+
+	track, err := store.GetTrack(ctx, db.GetTrackOpts{ID: trackID})
+	if err != nil || track == nil {
+		return fmt.Errorf("no track with id %d", trackID)
+	}
+
+	// Count first: the question has to name how many listens are about to go,
+	// and a range without any match is refused.
+	existing, err := store.GetListensPaginated(ctx, db.GetItemsOpts{
+		Page:      1,
+		Limit:     1,
+		TrackID:   int(trackID),
+		Timeframe: db.Timeframe{FromUnix: from.Unix(), ToUnix: to.Unix()},
+	})
+	if err != nil {
+		return fmt.Errorf("count the listens: %w", err)
+	}
+	if existing == nil || existing.TotalCount == 0 {
+		return fmt.Errorf("the track %q has no listen between %s and %s", track.Title, listenTime(from.Unix()), listenTime(to.Unix()))
+	}
+
+	question := fmt.Sprintf("This deletes %s of the track %q between %s and %s, both included.",
+		listensLabel(existing.TotalCount), track.Title, listenTime(from.Unix()), listenTime(to.Unix()))
+	ok, err := confirmed(w, confirm, force, question, "DELETE")
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errNothingDeleted
+	}
+
+	deleted, err := store.DeleteListensInRange(ctx, trackID, from, to)
+	if err != nil {
+		return fmt.Errorf("delete the listens of track %d: %w", trackID, err)
+	}
+	l.Info().Msgf("Deleted %s of the track %q (%d) between %s and %s", listensLabel(deleted), track.Title, trackID, listenTime(from.Unix()), listenTime(to.Unix()))
+	return nil
+}
+
+// listensLabel writes "1 listen" or "2 listens".
+func listensLabel(n int64) string {
+	if n == 1 {
+		return "1 listen"
+	}
+	return fmt.Sprintf("%d listens", n)
+}
+
 // listenTime renders a unix timestamp the way it is stored, in UTC, so the
 // output can be compared with the database without guessing a time zone.
 func listenTime(timestamp int64) string {

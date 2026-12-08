@@ -9,6 +9,7 @@ import (
 	"os"
 	"runtime/debug"
 	"strings"
+	"time"
 
 	"codeberg.org/unixery/buildinfo"
 	"github.com/thenktor/raigeki/engine"
@@ -88,6 +89,8 @@ type flags struct {
 	track        int32
 	artist       int32
 	timestamp    int64
+	after        time.Time
+	before       time.Time
 }
 
 // command is one subcommand of the binary.
@@ -112,7 +115,31 @@ type command struct {
 	artist string
 	// timestamp registers a -timestamp flag with that name.
 	timestamp string
-	run       func(flags) error
+	// after and before register time range flags with that name.
+	after  string
+	before string
+	run    func(flags) error
+}
+
+// timeFlag is a -after/-before value: a date or a date with time. Without an
+// explicit offset it is UTC, like the timestamps in the database.
+type timeFlag struct{ t time.Time }
+
+func (f *timeFlag) String() string {
+	if f == nil || f.t.IsZero() {
+		return ""
+	}
+	return f.t.UTC().Format(time.RFC3339)
+}
+
+func (f *timeFlag) Set(s string) error {
+	for _, layout := range []string{time.RFC3339, "2006-01-02 15:04:05", "2006-01-02"} {
+		if t, err := time.Parse(layout, s); err == nil {
+			f.t = t
+			return nil
+		}
+	}
+	return fmt.Errorf("expected 2006-01-02, \"2006-01-02 15:04:05\" or %s, in UTC", time.RFC3339)
 }
 
 // usageError marks a command line the binary could not make sense of; it exits
@@ -182,10 +209,18 @@ func run(args []string, out io.Writer, version, commit string) error {
 		if cmd.timestamp != "" {
 			fs.Int64Var(&f.timestamp, cmd.timestamp, 0, "the timestamp of the listen in seconds since the epoch")
 		}
+		var after, before timeFlag
+		if cmd.after != "" {
+			fs.Var(&after, cmd.after, "start of the range, included: 2006-01-02, \"2006-01-02 15:04:05\" or RFC 3339, in UTC")
+		}
+		if cmd.before != "" {
+			fs.Var(&before, cmd.before, "end of the range, included: 2006-01-02, \"2006-01-02 15:04:05\" or RFC 3339, in UTC")
+		}
 		// flag exits with 2 on a wrong flag, which is what we want.
 		_ = fs.Parse(args[1:])
 		f.id, f.from = int32(id), int32(from)
 		f.track, f.artist = int32(trackID), int32(artistID)
+		f.after, f.before = after.t, before.t
 
 		if cmd.id != "" && f.id < 1 {
 			return usageError{fmt.Sprintf("%s needs -%s, run %q for an overview", cmd.name, cmd.id, "raigeki help")}
@@ -210,6 +245,14 @@ func run(args []string, out io.Writer, version, commit string) error {
 		}
 		if cmd.timestamp != "" && f.timestamp < 1 {
 			return usageError{fmt.Sprintf("%s needs -%s, run %q for an overview", cmd.name, cmd.timestamp, "raigeki help")}
+		}
+		for _, flagName := range []struct {
+			name string
+			set  bool
+		}{{cmd.after, !f.after.IsZero()}, {cmd.before, !f.before.IsZero()}} {
+			if flagName.name != "" && !flagName.set {
+				return usageError{fmt.Sprintf("%s needs -%s, run %q for an overview", cmd.name, flagName.name, "raigeki help")}
+			}
 		}
 		return cmd.run(f)
 	}
@@ -285,6 +328,17 @@ func commands(version, commit string, out io.Writer) []command {
 			artist: "artist-id",
 			run: func(f flags) error {
 				return engine.RemoveTrackArtist(readEnvOrFile, out, os.Stdin, version, commit, f.track, f.artist, f.force)
+			},
+		},
+		{
+			name:   "delete-listen-range",
+			usage:  "delete every listen of a track in a time range, needs -track-id, -after and -before",
+			force:  true,
+			track:  "track-id",
+			after:  "after",
+			before: "before",
+			run: func(f flags) error {
+				return engine.DeleteListensInRange(readEnvOrFile, out, os.Stdin, version, commit, f.track, f.after, f.before, f.force)
 			},
 		},
 		{

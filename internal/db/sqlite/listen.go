@@ -42,6 +42,26 @@ func (s *Sqlite) DeleteListen(ctx context.Context, trackId int32, listenedAt tim
 	return err
 }
 
+// DeleteListensInRange deletes every listen of a track between the two
+// timestamps, both included, and reports how many rows it removed.
+func (s *Sqlite) DeleteListensInRange(ctx context.Context, trackID int32, from, to time.Time) (int64, error) {
+	if trackID == 0 {
+		return 0, errors.New("DeleteListensInRange: required parameter 'trackID' missing")
+	}
+	res, err := s.db.ExecContext(ctx,
+		`DELETE FROM listens WHERE track_id = ? AND listened_at BETWEEN ? AND ?`,
+		trackID, from.Unix(), to.Unix(),
+	)
+	if err != nil {
+		return 0, fmt.Errorf("DeleteListensInRange: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("DeleteListensInRange: rows affected: %w", err)
+	}
+	return n, nil
+}
+
 // listenRow is an intermediate scan target used to decouple the main rows
 // query from the per-row artistsForTrack sub-query. With MaxOpenConns(1),
 // both the count query and the artistsForTrack call would deadlock if

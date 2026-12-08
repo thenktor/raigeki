@@ -508,3 +508,74 @@ func TestDeleteListenData(t *testing.T) {
 		require.ErrorContains(t, err, "no track with id 999")
 	})
 }
+
+// A range delete counts what it is about to remove, deletes only inside the
+// bounds, and refuses an empty or reversed range.
+func TestDeleteListensInRangeData(t *testing.T) {
+	// seedListens writes two listens for track 1: now and an hour before.
+	newStore := func(t *testing.T) (db.DB, int32, time.Time, time.Time) {
+		t.Helper()
+		store, err := sqlite.NewInMemory()
+		require.NoError(t, err)
+		seedListens(t, store)
+		now := time.Now()
+		return store, 1, now.Add(-2 * time.Hour), now.Add(time.Hour)
+	}
+
+	t.Run("deleted", func(t *testing.T) {
+		ctx := context.Background()
+		store, trackID, from, to := newStore(t)
+
+		var out bytes.Buffer
+		l := zerolog.Nop()
+		require.EqualValues(t, 2, listenCount(t, store))
+		require.NoError(t, deleteListensInRangeData(ctx, &l, store, &out, strings.NewReader("DELETE\n"), trackID, from, to, false))
+		assert.Contains(t, out.String(), `This deletes 2 listens of the track "Test Track" between`)
+		assert.Contains(t, out.String(), "both included")
+		assert.Contains(t, out.String(), "Type DELETE to continue:")
+		assert.EqualValues(t, 0, listenCount(t, store))
+	})
+
+	t.Run("only inside the bounds", func(t *testing.T) {
+		ctx := context.Background()
+		store, trackID, _, _ := newStore(t)
+
+		// everything up to an hour ago: the newest listen stays
+		from := time.Unix(1, 0)
+		to := time.Now().Add(-30 * time.Minute)
+
+		var out bytes.Buffer
+		l := zerolog.Nop()
+		require.NoError(t, deleteListensInRangeData(ctx, &l, store, &out, strings.NewReader("DELETE\n"), trackID, from, to, false))
+		assert.EqualValues(t, 1, listenCount(t, store))
+	})
+
+	t.Run("nothing in the range", func(t *testing.T) {
+		store, trackID, _, _ := newStore(t)
+
+		var out bytes.Buffer
+		l := zerolog.Nop()
+		err := deleteListensInRangeData(context.Background(), &l, store, &out, strings.NewReader("DELETE\n"), trackID,
+			time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2021, 1, 1, 0, 0, 0, 0, time.UTC), true)
+		require.ErrorContains(t, err, "has no listen between")
+	})
+
+	t.Run("reversed range", func(t *testing.T) {
+		store, trackID, from, to := newStore(t)
+
+		var out bytes.Buffer
+		l := zerolog.Nop()
+		err := deleteListensInRangeData(context.Background(), &l, store, &out, strings.NewReader("DELETE\n"), trackID, to, from, true)
+		require.ErrorContains(t, err, "ends before it starts")
+	})
+
+	t.Run("refused", func(t *testing.T) {
+		ctx := context.Background()
+		store, trackID, from, to := newStore(t)
+
+		var out bytes.Buffer
+		l := zerolog.Nop()
+		require.Error(t, deleteListensInRangeData(ctx, &l, store, &out, strings.NewReader("no\n"), trackID, from, to, false))
+		assert.EqualValues(t, 2, listenCount(t, store))
+	})
+}

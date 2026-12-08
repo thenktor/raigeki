@@ -122,6 +122,7 @@ commands:
   delete-alias          delete one alias of an artist, album or track
   remove-track-artist   take one artist off a track
   delete-listen         delete one listen, needs -track-id and -timestamp
+  delete-listen-range   delete the listens of a track in a time range, needs -track-id, -after and -before
   merge-artist          merge the artist -from-id into -into-id and delete the former
   merge-album           merge the album -from-id into -into-id and delete the former
   merge-track           merge the track -from-id into -into-id and delete the former

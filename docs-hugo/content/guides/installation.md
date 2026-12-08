@@ -68,6 +68,7 @@ commands:
   delete-alias          delete one alias of an artist, album or track
   remove-track-artist   take one artist off a track
   delete-listen         delete one listen, needs -track-id and -timestamp
+  delete-listen-range   delete the listens of a track in a time range, needs -track-id, -after and -before
   merge-artist          merge the artist -from-id into -into-id and delete the former
   merge-album           merge the album -from-id into -into-id and delete the former
   merge-track           merge the track -from-id into -into-id and delete the former
@@ -169,6 +170,32 @@ sudo -u raigeki raigeki delete-listen -track-id 446 -timestamp 1135024438
 zone. `GET /apis/web/v1/listens` and the JSON export both show the timestamp of
 every listen. The command names the track and the time in UTC, asks for the word
 `DELETE`, and refuses when there is no such listen. `-force` skips the question.
+
+## Deleting a range of listens
+
+Everything a track has in a time range is deleted with both bounds given:
+
+```sh
+sudo -u raigeki raigeki delete-listen-range -track-id 446 \
+    -after 2005-12-01 -before 2006-01-01
+```
+
+`-after` and `-before` are **both required** — an open end would delete the whole
+history of the track on a typo. Both bounds are **included**, `-before 2006-01-01`
+therefore removes everything up to and including `2006-01-01 00:00:00`.
+
+**Times are UTC.** The bounds accept three notations, all read as UTC unless an
+offset is given:
+
+| Notation | Example |
+|---|---|
+| date | `2005-12-01` (means `2005-12-01 00:00:00 UTC`) |
+| date and time | `"2005-12-01 20:33:58"` |
+| RFC 3339 with offset | `2005-12-01T20:33:58Z` or `2005-12-01T21:33:58+01:00` |
+
+The command says how many listens it is about to delete, asks for the word
+`DELETE` and takes `-force`. A range without a listen in it is refused, a reversed
+range (`-after` later than `-before`) as well.
 
 ## Merging two items
 

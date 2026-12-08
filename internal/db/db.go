@@ -74,6 +74,9 @@ type ListenStore interface {
 	GetInterest(ctx context.Context, opts GetInterestOpts) ([]InterestBucket, error)
 	SaveListen(ctx context.Context, opts SaveListenOpts) error
 	DeleteListen(ctx context.Context, trackId int32, listenedAt time.Time) error
+	// DeleteListensInRange deletes every listen of a track between the two
+	// timestamps (both included) and reports how many rows it removed.
+	DeleteListensInRange(ctx context.Context, trackID int32, from, to time.Time) (int64, error)
 	CountListens(ctx context.Context, timeframe Timeframe) (int64, error)
 	CountListensToItem(ctx context.Context, opts TimeListenedOpts) (int64, error)
 	CountTimeListened(ctx context.Context, timeframe Timeframe) (int64, error)
