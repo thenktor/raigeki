@@ -12,12 +12,13 @@ import (
 	"github.com/thenktor/raigeki/internal/models"
 )
 
-// aliasSet is one kind of alias: how to name its owner, list its aliases and
-// delete one of them.
+// aliasSet is one kind of alias: how to name its owner, list its aliases and add
+// or delete one of them.
 type aliasSet struct {
 	noun  string
 	label func(context.Context, db.DB, int32) (string, error)
 	list  func(context.Context, db.DB, int32) ([]models.Alias, error)
+	add   func(context.Context, db.DB, int32, string) error
 	del   func(context.Context, db.DB, int32, string) error
 }
 
@@ -33,6 +34,9 @@ var aliasSets = map[string]aliasSet{
 		},
 		list: func(ctx context.Context, store db.DB, id int32) ([]models.Alias, error) {
 			return store.GetAllArtistAliases(ctx, id)
+		},
+		add: func(ctx context.Context, store db.DB, id int32, alias string) error {
+			return store.SaveArtistAliases(ctx, id, []string{alias}, "Manual")
 		},
 		del: func(ctx context.Context, store db.DB, id int32, alias string) error {
 			return store.DeleteArtistAlias(ctx, id, alias)
@@ -50,6 +54,9 @@ var aliasSets = map[string]aliasSet{
 		list: func(ctx context.Context, store db.DB, id int32) ([]models.Alias, error) {
 			return store.GetAllAlbumAliases(ctx, id)
 		},
+		add: func(ctx context.Context, store db.DB, id int32, alias string) error {
+			return store.SaveAlbumAliases(ctx, id, []string{alias}, "Manual")
+		},
 		del: func(ctx context.Context, store db.DB, id int32, alias string) error {
 			return store.DeleteAlbumAlias(ctx, id, alias)
 		},
@@ -66,6 +73,9 @@ var aliasSets = map[string]aliasSet{
 		list: func(ctx context.Context, store db.DB, id int32) ([]models.Alias, error) {
 			return store.GetAllTrackAliases(ctx, id)
 		},
+		add: func(ctx context.Context, store db.DB, id int32, alias string) error {
+			return store.SaveTrackAliases(ctx, id, []string{alias}, "Manual")
+		},
 		del: func(ctx context.Context, store db.DB, id int32, alias string) error {
 			return store.DeleteTrackAlias(ctx, id, alias)
 		},
@@ -80,6 +90,60 @@ func AliasKinds() string {
 	}
 	sort.Strings(kinds)
 	return strings.Join(kinds, ", ")
+}
+
+// AddAlias adds a spelling to an artist, album or track, so that incoming listens
+// under that name match this item instead of creating a new one.
+func AddAlias(getenv func(string) string, w io.Writer, version, commit, kind string, id int32, alias string) error {
+	set, ok := aliasSets[kind]
+	if !ok {
+		return fmt.Errorf("AddAlias: unknown kind %q, use one of %s", kind, AliasKinds())
+	}
+	alias = strings.TrimSpace(alias)
+	if alias == "" {
+		return fmt.Errorf("AddAlias: the alias must not be blank")
+	}
+
+	l, ctx, err := initLogger(getenv, version, commit, w)
+	if err != nil {
+		return fmt.Errorf("AddAlias: %w", err)
+	}
+
+	store := connectDB(l)
+	defer store.Close(ctx)
+
+	if err := addAliasData(ctx, l, store, id, alias, set); err != nil {
+		return fmt.Errorf("AddAlias: %w", err)
+	}
+	return nil
+}
+
+// addAliasData is the part that talks to the database, separated so a test can
+// hand in its own store.
+func addAliasData(ctx context.Context, l *zerolog.Logger, store db.DB, id int32, alias string, set aliasSet) error {
+	label, err := set.label(ctx, store, id)
+	if err != nil {
+		return err
+	}
+
+	// Adding an alias twice is not an error, but saying so is friendlier than
+	// pretending something happened.
+	aliases, err := set.list(ctx, store, id)
+	if err != nil {
+		return fmt.Errorf("read the aliases of %s %d: %w", set.noun, id, err)
+	}
+	for _, a := range aliases {
+		if a.Alias == alias {
+			l.Info().Msgf("The %s %q already has the alias %q", set.noun, label, alias)
+			return nil
+		}
+	}
+
+	if err := set.add(ctx, store, id, alias); err != nil {
+		return fmt.Errorf("add the alias %q: %w", alias, err)
+	}
+	l.Info().Msgf("Added the alias %q to the %s %q (%d)", alias, set.noun, label, id)
+	return nil
 }
 
 // DeleteAlias deletes one alias of an artist, album or track. The display name

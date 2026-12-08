@@ -860,3 +860,55 @@ func TestListenCount(t *testing.T) {
 		assert.Equal(t, total, counted, "repaired")
 	})
 }
+
+// Adding an alias names the owner, trims the spelling and says so when nothing
+// had to be done.
+func TestAddAliasData(t *testing.T) {
+	newStore := func(t *testing.T) *sqlite.Sqlite {
+		t.Helper()
+		store, err := sqlite.NewInMemory()
+		require.NoError(t, err)
+		seedListens(t, store)
+		return store
+	}
+
+	t.Run("added", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+
+		require.NoError(t, addAliasData(ctx, &l, store, 1, "Alt Name", aliasSets["artist"]))
+		aliases, err := store.GetAllArtistAliases(ctx, 1)
+		require.NoError(t, err)
+		require.Len(t, aliases, 2)
+
+		var found *models.Alias
+		for i := range aliases {
+			if aliases[i].Alias == "Alt Name" {
+				found = &aliases[i]
+			}
+		}
+		require.NotNil(t, found)
+		assert.Equal(t, "Manual", found.Source)
+		assert.False(t, found.Primary, "an added alias does not become the display name")
+	})
+
+	t.Run("already there", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+		require.NoError(t, addAliasData(ctx, &l, store, 1, "Alt Name", aliasSets["artist"]))
+		require.NoError(t, addAliasData(ctx, &l, store, 1, "Alt Name", aliasSets["artist"]))
+
+		aliases, err := store.GetAllArtistAliases(ctx, 1)
+		require.NoError(t, err)
+		assert.Len(t, aliases, 2, "no duplicate")
+	})
+
+	t.Run("unknown item", func(t *testing.T) {
+		store := newStore(t)
+		l := zerolog.Nop()
+		err := addAliasData(context.Background(), &l, store, 999, "X", aliasSets["artist"])
+		require.ErrorContains(t, err, "no artist with id 999")
+	})
+}

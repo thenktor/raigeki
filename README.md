@@ -119,12 +119,13 @@ lists them:
 commands:
   version               print the version and the commit it was built from
   reset-password        generate a new admin password and invalidate the sessions
-  set-mbid              set the MusicBrainz ID of an artist, album or track
   list-apikeys          list the api keys with their id
+  set-mbid              set the MusicBrainz ID of an artist, album or track
   delete-apikey         delete an api key, needs -id
   delete-artist         delete an artist, its albums and their listens, needs -id
   delete-album          delete an album with its tracks and their listens, needs -id
   delete-track          delete a track with its listens, needs -id
+  add-alias             add a spelling to an artist, album or track
   delete-alias          delete one alias of an artist, album or track
   remove-track-artist   take one artist off a track
   delete-listen         delete one listen, needs -track-id and -timestamp

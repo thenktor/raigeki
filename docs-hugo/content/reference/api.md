@@ -120,7 +120,6 @@ All of these need an API key or a session.
 | Request | Payload |
 |---|---|
 | `PATCH /apis/web/v1/album/{id}` | `{"is_various_artists": true}` |
-| `POST /apis/web/v1/{kind}/{id}/aliases` | `{"alias": "…"}`, `201` |
 | `PATCH /apis/web/v1/{kind}/{id}/aliases/primary` | `{"alias": "…"}` |
 | `POST /apis/web/v1/track/{id}/artists` | `{"artist_ids": [1, 2]}` |
 | `PATCH /apis/web/v1/track/{id}/artists/{artist_id}` | `{"is_primary": true}` |
@@ -129,47 +128,20 @@ All of these need an API key or a session.
 
 `PATCH /album/{id}` answers `400 no updatable fields provided` when the body
 carries nothing it knows. MusicBrainz IDs are set on the server, see
-[Setting a MusicBrainz ID](/guides/installation#setting-a-musicbrainz-id).
+[Setting a MusicBrainz ID](/reference/commands#setting-a-musicbrainz-id).
 
-An alias that is already the display name can be posted again without an error,
-a missing `alias` is `400 alias must be provided`. Removing an alias is a
-command on the server, see below.
+Aliases are added and removed on the server — see
+[Adding an alias](/reference/commands#adding-an-alias) and
+[Removing an alias](/reference/commands#removing-an-alias). This API only decides
+which of them is the display name.
 
 `POST /listens` adds a listen with the timestamp you give it — the way to write
 history that a scrobbler never reported. Posting the same track and timestamp
 twice is accepted and changes nothing.
 
-### Deleting and merging are not part of the API
-
-Artists, albums and tracks are deleted and merged on the server, not over HTTP:
-
-```sh
-sudo -u raigeki raigeki delete-artist -id 42
-sudo -u raigeki raigeki merge-artist  -into-id 42 -from-id 17
-```
-
-The family is `delete-artist`, `delete-album`, `delete-track`, `merge-artist`,
-`merge-album` and `merge-track`; each command names the items and what goes with
-them, asks for a word to confirm and takes `-force` to skip the question. See
-[Deleting a single item](/guides/installation#deleting-a-single-item) and
-[Merging two items](/guides/installation#merging-two-items).
-
-That is not a limitation of the transport: neither is a single row.
-
-- Deleting an **artist** also deletes every album where that artist is the last
-  one, together with all of its tracks and their listens. A trigger
-  (`trg_delete_orphan_releases`) does this, not the handler.
-- Deleting an **album** removes its tracks and their listens.
-- Deleting a **track** removes its listens; if it was the last track of the
-  album, the album goes as well.
-- A **merge** moves the children of one item to the other, deletes the first
-  with its aliases and then cleans up across the whole database: tracks without
-  listens and artists without tracks disappear, and albums that lose their last
-  artist disappear with them. That is why a merge can remove items that have
-  nothing to do with the two IDs in the request.
-
-The API has no `DELETE` left at all: everything that removes something is a
-command on the server.
+Removing or overwriting an item is not in this API at all: there is no `DELETE`
+and no merge, and the MusicBrainz ID is set on the server as well. See
+[Commands](/reference/commands) and [Editing Data](/guides/editing).
 
 ## Account
 
@@ -184,7 +156,7 @@ command on the server.
 A wrong password is `401 invalid credentials`. The key is only shown in the
 answer to `POST /user/apikeys` and in `GET /user/apikeys`. Removing a key is a
 command on the server: `raigeki list-apikeys` and `raigeki delete-apikey -id …`,
-see [Managing API keys](/guides/installation#managing-api-keys).
+see [Managing API keys](/reference/commands#managing-api-keys).
 
 ## Images
 

@@ -218,3 +218,18 @@ func TestRunSetMbidNeedsFlags(t *testing.T) {
 		}
 	}
 }
+
+// add-alias needs kind, id and the spelling.
+func TestRunAddAliasNeedsFlags(t *testing.T) {
+	for _, args := range [][]string{
+		{"add-alias"},
+		{"add-alias", "-kind", "artist"},
+		{"add-alias", "-kind", "artist", "-id", "14"},
+	} {
+		var out bytes.Buffer
+		var ue usageError
+		if err := run(args, &out, "v0.4.0", "1b2c3d4"); !errors.As(err, &ue) {
+			t.Errorf("%v: got %v, want a usage error", args, err)
+		}
+	}
+}

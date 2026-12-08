@@ -546,13 +546,14 @@ func TestLoginGate(t *testing.T) {
 	truncateTestData(t)
 	t.Run("Submit Listens", doSubmitListens)
 
-	req, err := http.NewRequest("POST", host()+"/apis/web/v1/artist/1/aliases",
-		strings.NewReader(`{"alias":"Gate Test"}`))
+	// a write with an api key: adding an artist to a track
+	req, err := http.NewRequest("POST", host()+"/apis/web/v1/track/1/artists",
+		strings.NewReader(`{"artist_ids":[2]}`))
 	require.NoError(t, err)
 	req.Header.Add("Authorization", "Token "+apikey)
 	resp, err := http.DefaultClient.Do(req)
 	assert.NoError(t, err)
-	assert.Equal(t, 201, resp.StatusCode)
+	assert.Equal(t, 204, resp.StatusCode)
 
 	req, err = http.NewRequest("GET", host()+"/apis/web/v1/artist/3", nil)
 	require.NoError(t, err)
@@ -592,9 +593,13 @@ func TestAliasesAndSearch(t *testing.T) {
 	truncateTestData(t)
 	t.Run("Submit Listens", doSubmitListens)
 
-	resp, err := makeAuthRequest(t, session, "POST", "/apis/web/v1/artist/1/aliases", strings.NewReader(`{"alias":"Sayuri"}`))
+	// adding an alias is a command on the server now
+	require.NoError(t, engine.AddAlias(noEnv, io.Discard, "vTest", "testsha", "artist", 1, "Sayuri"))
+
+	// the API route for it is gone
+	resp, err := makeAuthRequest(t, session, "POST", "/apis/web/v1/artist/1/aliases", strings.NewReader(`{"alias":"Nope"}`))
 	require.NoError(t, err)
-	require.Equal(t, 201, resp.StatusCode)
+	require.Equal(t, 405, resp.StatusCode)
 
 	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/artist/1/aliases")
 	require.NoError(t, err)
@@ -607,9 +612,7 @@ func TestAliasesAndSearch(t *testing.T) {
 		{ID: 1, Alias: "Sayuri", Source: "Manual", Primary: false},
 	}, actual)
 
-	resp, err = makeAuthRequest(t, session, "POST", "/apis/web/v1/album/1/aliases", strings.NewReader(`{"alias":"Sanketsu Girl"}`))
-	require.NoError(t, err)
-	require.Equal(t, 201, resp.StatusCode)
+	require.NoError(t, engine.AddAlias(noEnv, io.Discard, "vTest", "testsha", "album", 1, "Sanketsu Girl"))
 
 	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/album/1/aliases")
 	require.NoError(t, err)
@@ -622,9 +625,7 @@ func TestAliasesAndSearch(t *testing.T) {
 		{ID: 1, Alias: "Sanketsu Girl", Source: "Manual", Primary: false},
 	}, actual)
 
-	resp, err = makeAuthRequest(t, session, "POST", "/apis/web/v1/track/1/aliases", strings.NewReader(`{"alias":"Tower of Flower"}`))
-	require.NoError(t, err)
-	require.Equal(t, 201, resp.StatusCode)
+	require.NoError(t, engine.AddAlias(noEnv, io.Discard, "vTest", "testsha", "track", 1, "Tower of Flower"))
 
 	resp, err = makeAuthRequest(t, session, "PATCH", "/apis/web/v1/track/1/aliases/primary", strings.NewReader(`{"alias":"Tower of Flower"}`))
 	require.NoError(t, err)

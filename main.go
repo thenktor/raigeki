@@ -346,6 +346,17 @@ func commands(version, commit string, out io.Writer) []command {
 			},
 		},
 		{
+			name:   "add-alias",
+			usage:  "add a spelling to an artist, album or track",
+			id:     "id",
+			idHelp: "the id of the item the alias belongs to",
+			kind:   true,
+			alias:  true,
+			run: func(f flags) error {
+				return engine.AddAlias(readEnvOrFile, out, version, commit, f.kind, f.id, f.alias)
+			},
+		},
+		{
 			name:   "delete-alias",
 			usage:  "delete one alias of an artist, album or track",
 			force:  true,
