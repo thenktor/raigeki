@@ -58,7 +58,7 @@ func TestFindDuplicatesData(t *testing.T) {
 	saveAlbumWithTrack(third.ID, "Heresy", "Heresy")
 
 	var out bytes.Buffer
-	require.ErrorContains(t, findDuplicatesData(logCtx, &l, store, &out, ""), "groups, see above")
+	require.ErrorContains(t, findDuplicatesData(logCtx, &l, store, &out, "", looseNone), "groups, see above")
 
 	report := out.String()
 	assert.Contains(t, report, "Artists, spelling differs (1 group)")
@@ -93,7 +93,7 @@ func TestFindDuplicatesClean(t *testing.T) {
 	require.NoError(t, err)
 
 	var out bytes.Buffer
-	require.NoError(t, findDuplicatesData(logCtx, &l, store, &out, ""))
+	require.NoError(t, findDuplicatesData(logCtx, &l, store, &out, "", looseNone))
 	assert.Contains(t, out.String(), "No entries differ only in spelling.")
 }
 
@@ -111,7 +111,7 @@ func TestFindDuplicatesKind(t *testing.T) {
 	require.NoError(t, err)
 
 	var out bytes.Buffer
-	require.ErrorContains(t, findDuplicatesData(logCtx, &l, store, &out, "artist"), "1 group,")
+	require.ErrorContains(t, findDuplicatesData(logCtx, &l, store, &out, "artist", looseNone), "1 group,")
 	assert.Contains(t, out.String(), "Artists, spelling differs (1 group)")
 	assert.NotContains(t, out.String(), "Albums")
 }
@@ -127,4 +127,45 @@ func TestSplitByCertainty(t *testing.T) {
 	assert.Len(t, exact, 1, "only the byte-identical group is a certain duplicate")
 	assert.Equal(t, int32(1), exact[0][0].ID)
 	assert.Len(t, variant, 2)
+}
+
+// The loose levels decide how much of a spelling is ignored.
+func TestFold(t *testing.T) {
+	tests := []struct {
+		a, b string
+		want [3]bool // equal at level 0, 1, 2
+	}{
+		{"StormWarrior", "stormwarrior", [3]bool{true, true, true}},
+		{" Testband ", "testband", [3]bool{true, true, true}},
+		// a space inside is not punctuation: it still separates two words
+		{"Test band", "Testband", [3]bool{false, false, false}},
+		{"Oomph!", "Oomph", [3]bool{false, true, true}},
+		{"Paul Di’Anno", "Paul Di'anno", [3]bool{false, true, true}},
+		{"Dew‐Scented", "Dew-Scented", [3]bool{false, true, true}},
+		{"Motörhead", "Motorhead", [3]bool{false, false, true}},
+		{"Motörhead", "motörhead", [3]bool{true, true, true}},
+		// ß is not a letter with a mark, so even level 2 keeps it apart
+		{"Testbaß", "Testbass", [3]bool{false, false, false}},
+	}
+
+	for _, tc := range tests {
+		for level := range 3 {
+			got := fold(tc.a, level) == fold(tc.b, level)
+			if got != tc.want[level] {
+				t.Errorf("fold(%q, %d) == fold(%q, %d) is %v, want %v",
+					tc.a, level, tc.b, level, got, tc.want[level])
+			}
+		}
+	}
+}
+
+// A level that does not exist is refused instead of silently grouping nothing.
+func TestFindDuplicatesUnknownLooseLevel(t *testing.T) {
+	l := zerolog.Nop()
+	store, err := sqlite.NewInMemory()
+	require.NoError(t, err)
+
+	var out bytes.Buffer
+	err = findDuplicatesData(logger.NewContext(&l), &l, store, &out, "", 3)
+	require.ErrorContains(t, err, "unknown loose level 3")
 }

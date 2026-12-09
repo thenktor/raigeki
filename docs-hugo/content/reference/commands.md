@@ -151,20 +151,28 @@ the one to keep. What distinguishes an entry is part of the comparison: an album
 its artist, a track by its artist *and* its album. "Heresy" on an album called
 "Heresy" by another band is a cover, not a duplicate.
 
-Two names belong together when they differ in **case or in leading and trailing
-spaces** — nothing else:
+How much of a spelling is ignored is `-loose`, and it decides what counts as the
+same name:
 
-| pair | grouped |
-|---|---|
-| `StormWarrior` / `Stormwarrior` | yes |
-| `Testband` / ` TESTBAND ` | yes |
-| `Test band` | no — the space inside counts |
-| `Tëstband`, `Testbaß`, `Testband!` | no — umlauts, ß and punctuation count |
-| `Motörhead` / `Motorhead` | no — an ö is not an o |
+| `-loose` | ignores | example that is one group |
+|---|---|---|
+| `0` (default) | case and surrounding spaces | `StormWarrior` / `Stormwarrior` |
+| `1` | also punctuation | `Oomph!` / `Oomph`, `Paul Di’Anno` / `Paul Di'anno` |
+| `2` | also diacritics | `Motörhead` / `Motorhead` |
 
-So the report finds the case variants and the exact duplicates, not the spelling
-mistakes. A merge that folds umlauts, `ß` and punctuation away would catch more and
-would also merge bands that only look alike; that is a decision for a second mode.
+A space inside a name is not punctuation: `Test band` and `Testband` stay apart at
+every level, and so does `ß` (`Testbaß` / `Testbass`), because it is a letter of its
+own and not a letter with a mark.
+
+The numbers for the production library, artists: 14 groups at `0`, 27 at `1`, 28 at
+`2`; albums 621, 667 and 668. Level 1 is where the typographic variants live — the
+curly apostrophe against the straight one, the hyphen from a word processor against
+the ASCII one. Level 2 found exactly one more artist (`Drunkards` / `Drünkards`).
+
+The report still separates what is certain from what needs an eye, and punctuation
+brings the case that makes that necessary: `In the Flesh` and `In the Flesh?` are two
+different songs on *The Wall*, and they land in the same group at level 1. Merge
+nothing without looking.
 
 `-kind artist|album|track` narrows it down; without it all three are reported. The
 command changes nothing and exits `1` when it found a group, like `check`.

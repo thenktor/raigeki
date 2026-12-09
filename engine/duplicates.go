@@ -6,6 +6,9 @@ import (
 	"io"
 	"sort"
 	"strings"
+	"unicode"
+
+	"golang.org/x/text/unicode/norm"
 	"text/tabwriter"
 
 	"github.com/rs/zerolog"
@@ -20,7 +23,7 @@ var duplicateKinds = []string{"artist", "album", "track"}
 // letters, surrounding spaces. Those are candidates for a merge, not necessarily
 // the same thing — "WIZO" and "Wizo" usually are, "Oomph!" and "OOMPH!" too, but a
 // human has to look at every group.
-func FindDuplicates(getenv func(string) string, w io.Writer, version, commit, kind string) error {
+func FindDuplicates(getenv func(string) string, w io.Writer, version, commit, kind string, loose int) error {
 	if kind != "" && !isDuplicateKind(kind) {
 		return fmt.Errorf("FindDuplicates: unknown kind %q, use one of %s", kind, strings.Join(duplicateKinds, ", "))
 	}
@@ -37,7 +40,7 @@ func FindDuplicates(getenv func(string) string, w io.Writer, version, commit, ki
 	}
 	defer store.Close(ctx)
 
-	if err := findDuplicatesData(ctx, l, store, w, kind); err != nil {
+	if err := findDuplicatesData(ctx, l, store, w, kind, loose); err != nil {
 		return fmt.Errorf("FindDuplicates: %w", err)
 	}
 	return nil
@@ -54,7 +57,11 @@ func isDuplicateKind(kind string) bool {
 
 // findDuplicatesData is the part that reads and groups, separated so a test can hand
 // in its own store.
-func findDuplicatesData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, kind string) error {
+func findDuplicatesData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, kind string, loose int) error {
+	if loose < looseNone || loose > looseDiacritics {
+		return fmt.Errorf("unknown loose level %d, use one of %d, %d, %d", loose, looseNone, loosePunctuation, looseDiacritics)
+	}
+	fmt.Fprintf(w, "Comparing at loose level %d: %s\n\n", loose, looseDescription(loose))
 	loaders := []struct {
 		kind string
 		load func(context.Context, db.DB) ([]db.DuplicateItem, error)
@@ -79,7 +86,7 @@ func findDuplicatesData(ctx context.Context, l *zerolog.Logger, store db.DB, w i
 		if err != nil {
 			return err
 		}
-		exact, variant := splitByCertainty(groupDuplicates(items))
+		exact, variant := splitByCertainty(groupDuplicates(items, loose))
 		groups += writeDuplicateGroups(w, loader.kind, "same spelling", exact)
 		groups += writeDuplicateGroups(w, loader.kind, "spelling differs", variant)
 	}
@@ -97,12 +104,12 @@ func findDuplicatesData(ctx context.Context, l *zerolog.Logger, store db.DB, w i
 }
 
 // groupDuplicates collects the entries whose folded name and group match.
-func groupDuplicates(items []db.DuplicateItem) [][]db.DuplicateItem {
+func groupDuplicates(items []db.DuplicateItem, loose int) [][]db.DuplicateItem {
 	byKey := map[string][]db.DuplicateItem{}
 	for _, item := range items {
 		// artist, album and title together: the same title under another artist or
 		// on another album is another track, not a duplicate
-		key := fold(item.Artist) + "\x00" + fold(item.Group) + "\x00" + fold(item.Name)
+		key := fold(item.Artist, loose) + "\x00" + fold(item.Group, loose) + "\x00" + fold(item.Name, loose)
 		byKey[key] = append(byKey[key], item)
 	}
 
@@ -152,10 +159,70 @@ func splitByCertainty(groups [][]db.DuplicateItem) (exact, variant [][]db.Duplic
 	return exact, variant
 }
 
-// fold is what makes two spellings comparable: case and surrounding spaces do not
-// distinguish two artists for a reader.
-func fold(s string) string {
-	return strings.ToLower(strings.TrimSpace(s))
+// The loose levels say how much of a spelling is ignored.
+const (
+	// looseNone ignores case and surrounding spaces — what two names may differ in
+	// and still be the same for a reader.
+	looseNone = 0
+	// loosePunctuation ignores punctuation as well: "Oomph!" and "Oomph", "Dew‐
+	// Scented" and "Dew-Scented", "Paul Di’Anno" and "Paul Di'anno". A space inside
+	// is not punctuation — "Test band" and "Testband" stay apart.
+	loosePunctuation = 1
+	// looseDiacritics ignores diacritics as well: "Motörhead" and "Motorhead".
+	// This one folds meaning away — in German an umlaut is a letter, not decoration
+	// — which is why it is not the default.
+	looseDiacritics = 2
+)
+
+// fold is what makes two spellings comparable.
+func fold(s string, loose int) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if loose >= loosePunctuation {
+		s = dropPunctuation(s)
+	}
+	if loose >= looseDiacritics {
+		s = dropDiacritics(s)
+	}
+	return s
+}
+
+// dropPunctuation keeps letters and digits, turns everything else into a space and
+// collapses the spaces: "Vanity / Nemesis" and "Vanity/Nemesis" become one key.
+func dropPunctuation(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			b.WriteRune(r)
+			continue
+		}
+		b.WriteRune(' ')
+	}
+	return strings.Join(strings.Fields(b.String()), " ")
+}
+
+// dropDiacritics removes combining marks: "Motörhead" becomes "motorhead". ß and
+// other letters that are not a base letter with a mark stay as they are.
+func dropDiacritics(s string) string {
+	var b strings.Builder
+	for _, r := range norm.NFD.String(s) {
+		if unicode.Is(unicode.Mn, r) {
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return norm.NFC.String(b.String())
+}
+
+// looseDescription names what a level ignores, for the report header.
+func looseDescription(loose int) string {
+	switch loose {
+	case looseNone:
+		return "case and surrounding spaces"
+	case loosePunctuation:
+		return "case, surrounding spaces and punctuation"
+	default:
+		return "case, surrounding spaces, punctuation and diacritics"
+	}
 }
 
 // writeDuplicateGroups prints one block per group and answers how many it wrote.

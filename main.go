@@ -102,6 +102,7 @@ type flags struct {
 	file         string
 	pidFile      string
 	limit        int32
+	loose        int
 	fixIt        bool
 	albumMerge   bool
 	useSubsonic  bool
@@ -142,6 +143,8 @@ type command struct {
 	seconds bool
 	// markPrimary registers -primary with a default of false, for add-alias.
 	markPrimary bool
+	// loose registers -loose, how much of a spelling is ignored.
+	loose bool
 	// kindOptional makes -kind a filter instead of a requirement.
 	kindOptional bool
 	// dir registers -dir, fileFlag names the -file flag ("file" or empty),
@@ -281,6 +284,9 @@ func run(args []string, out io.Writer, version, commit string) error {
 			fs.StringVar(&f.pidFile, "pidfile", engine.DefaultPidFile,
 				"a pid file to check whether the server is still running; only used when it exists")
 		}
+		if cmd.loose {
+			fs.IntVar(&f.loose, "loose", 0, "how much of a spelling to ignore: 0 case and spaces, 1 also punctuation, 2 also diacritics")
+		}
 		if cmd.seconds {
 			fs.IntVar(&f.seconds, "seconds", 0, "the length of the track in seconds")
 		}
@@ -409,8 +415,9 @@ func commands(version, commit string, out io.Writer) []command {
 			kind:         true,
 			kindOptional: true,
 			kinds:        "artist, album, track",
+			loose:        true,
 			run: func(f flags) error {
-				return engine.FindDuplicates(readEnvOrFile, out, version, commit, f.kind)
+				return engine.FindDuplicates(readEnvOrFile, out, version, commit, f.kind, f.loose)
 			},
 		},
 		{
