@@ -103,6 +103,7 @@ type flags struct {
 	pidFile      string
 	limit        int32
 	loose        int
+	fixBy        string
 	fixIt        bool
 	albumMerge   bool
 	useSubsonic  bool
@@ -143,8 +144,10 @@ type command struct {
 	seconds bool
 	// markPrimary registers -primary with a default of false, for add-alias.
 	markPrimary bool
-	// loose registers -loose, how much of a spelling is ignored.
+	// loose registers -loose, how much of a spelling is ignored; fixBy registers
+	// -fix-by, which method resolves a group on its own.
 	loose bool
+	fixBy bool
 	// kindOptional makes -kind a filter instead of a requirement.
 	kindOptional bool
 	// dir registers -dir, fileFlag names the -file flag ("file" or empty),
@@ -284,6 +287,9 @@ func run(args []string, out io.Writer, version, commit string) error {
 			fs.StringVar(&f.pidFile, "pidfile", engine.DefaultPidFile,
 				"a pid file to check whether the server is still running; only used when it exists")
 		}
+		if cmd.fixBy {
+			fs.StringVar(&f.fixBy, "fix-by", "", "merge the groups on the way: \"mbid\" (the only member with a MusicBrainz ID) or \"listens\" (into the one with the most)")
+		}
 		if cmd.loose {
 			fs.IntVar(&f.loose, "loose", 0, "how much of a spelling to ignore: 0 case and spaces, 1 also punctuation, 2 also diacritics")
 		}
@@ -416,8 +422,10 @@ func commands(version, commit string, out io.Writer) []command {
 			kindOptional: true,
 			kinds:        "artist, album, track",
 			loose:        true,
+			fixBy:        true,
+			force:        true,
 			run: func(f flags) error {
-				return engine.FindDuplicates(readEnvOrFile, out, version, commit, f.kind, f.loose)
+				return engine.FindDuplicates(readEnvOrFile, out, os.Stdin, version, commit, f.kind, f.loose, f.fixBy, f.force)
 			},
 		},
 		{

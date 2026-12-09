@@ -175,7 +175,36 @@ different songs on *The Wall*, and they land in the same group at level 1. Merge
 nothing without looking.
 
 `-kind artist|album|track` narrows it down; without it all three are reported. The
-command changes nothing and exits `1` when it found a group, like `check`.
+command exits `1` when it found a group, like `check`.
+
+### Resolving groups automatically
+
+`-fix-by` merges the groups on the way, with two methods:
+
+```sh
+sudo -u raigeki raigeki find-duplicates -loose 1 -fix-by mbid
+```
+
+| `-fix-by` | keeps | refuses when |
+|---|---|---|
+| `mbid` | the only member that has a MusicBrainz ID | nobody has one, or several do |
+| `listens` | the member with the most listens | the most listens are shared |
+
+Each group shows what would happen, or why not:
+
+```
+282   StormWarrior     yes       418
+283   Stormwarrior     -          16
+                        merge [283] into 282 (mbid)
+```
+
+Merging is not undoable, so the command asks for the word `MERGE` (`-force` skips it)
+and names how many merges it is about to do. Groups without a clear winner are left
+alone and counted in the summary; the command then exits `1`, because there is
+something left to decide by hand.
+
+For a group where every member has an ID, the music server is the tie-breaker: it
+knows which of those recordings it actually holds. That method is not built yet.
 
 Resolving a group is a merge, which is not undoable — for artists:
 

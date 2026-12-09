@@ -6,10 +6,10 @@ import (
 	"io"
 	"sort"
 	"strings"
+	"text/tabwriter"
 	"unicode"
 
 	"golang.org/x/text/unicode/norm"
-	"text/tabwriter"
 
 	"github.com/rs/zerolog"
 
@@ -19,11 +19,33 @@ import (
 // duplicateKinds are the kinds -kind accepts, in report order.
 var duplicateKinds = []string{"artist", "album", "track"}
 
+// fixMethods are the ways -fix can decide a merge on its own. A method that needs a
+// source Raigeki does not have yet — the music server, to tell which MusicBrainz ID
+// the library actually holds — is not one of them.
+var fixMethods = []string{"mbid", "listens"}
+
+// mergePlan is one merge the report decided on.
+type mergePlan struct {
+	kind           string
+	keepID, dropID int32
+}
+
+// duplicateMergeSets resolve a group by kind, using the same store calls the
+// merge-artist/-album/-track commands use.
+var duplicateMergeSets = map[string]mergeSet{
+	"artist": artistMergeSet,
+	"album":  albumMergeSet,
+	"track":  trackMergeSet,
+}
+
 // FindDuplicates reports entries whose names differ only in spelling: capital
 // letters, surrounding spaces. Those are candidates for a merge, not necessarily
 // the same thing — "WIZO" and "Wizo" usually are, "Oomph!" and "OOMPH!" too, but a
 // human has to look at every group.
-func FindDuplicates(getenv func(string) string, w io.Writer, version, commit, kind string, loose int) error {
+func FindDuplicates(getenv func(string) string, w io.Writer, confirm io.Reader, version, commit, kind string, loose int, fix string, force bool) error {
+	if fix != "" && !isFixMethod(fix) {
+		return fmt.Errorf("FindDuplicates: unknown fix method %q, use one of %s", fix, strings.Join(fixMethods, ", "))
+	}
 	if kind != "" && !isDuplicateKind(kind) {
 		return fmt.Errorf("FindDuplicates: unknown kind %q, use one of %s", kind, strings.Join(duplicateKinds, ", "))
 	}
@@ -40,10 +62,19 @@ func FindDuplicates(getenv func(string) string, w io.Writer, version, commit, ki
 	}
 	defer store.Close(ctx)
 
-	if err := findDuplicatesData(ctx, l, store, w, kind, loose); err != nil {
+	if err := findDuplicatesData(ctx, l, store, w, confirm, kind, loose, fix, force); err != nil {
 		return fmt.Errorf("FindDuplicates: %w", err)
 	}
 	return nil
+}
+
+func isFixMethod(method string) bool {
+	for _, m := range fixMethods {
+		if m == method {
+			return true
+		}
+	}
+	return false
 }
 
 func isDuplicateKind(kind string) bool {
@@ -57,7 +88,7 @@ func isDuplicateKind(kind string) bool {
 
 // findDuplicatesData is the part that reads and groups, separated so a test can hand
 // in its own store.
-func findDuplicatesData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, kind string, loose int) error {
+func findDuplicatesData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, confirm io.Reader, kind string, loose int, fix string, force bool) error {
 	if loose < looseNone || loose > looseDiacritics {
 		return fmt.Errorf("unknown loose level %d, use one of %d, %d, %d", loose, looseNone, loosePunctuation, looseDiacritics)
 	}
@@ -77,6 +108,8 @@ func findDuplicatesData(ctx context.Context, l *zerolog.Logger, store db.DB, w i
 		}},
 	}
 
+	var planned []mergePlan
+	skipped := 0
 	groups := 0
 	for _, loader := range loaders {
 		if kind != "" && kind != loader.kind {
@@ -87,8 +120,16 @@ func findDuplicatesData(ctx context.Context, l *zerolog.Logger, store db.DB, w i
 			return err
 		}
 		exact, variant := splitByCertainty(groupDuplicates(items, loose))
-		groups += writeDuplicateGroups(w, loader.kind, "same spelling", exact)
-		groups += writeDuplicateGroups(w, loader.kind, "spelling differs", variant)
+		for _, section := range []struct {
+			what  string
+			items [][]db.DuplicateItem
+		}{{"same spelling", exact}, {"spelling differs", variant}} {
+			if len(section.items) == 0 {
+				continue
+			}
+			groups += len(section.items)
+			writeDuplicateGroups(w, loader.kind, section.what, section.items, fix, &planned, &skipped)
+		}
 	}
 
 	if groups == 0 {
@@ -96,11 +137,48 @@ func findDuplicatesData(ctx context.Context, l *zerolog.Logger, store db.DB, w i
 		return nil
 	}
 	fmt.Fprintln(w, "\"same spelling\" is a duplicate for sure; \"spelling differs\" needs an eye.")
-	fmt.Fprintf(w, "\n%s in total. Nothing was changed.\n", pluralGroups(groups))
-	fmt.Fprintln(w, "The first line of a group has the most listens — that is the one to keep. When")
-	fmt.Fprintln(w, "you are sure, merge the others into it, for artists:")
-	fmt.Fprintln(w, "  raigeki merge-artist -into-id <keep> -from-id <remove>")
-	return fmt.Errorf("%s, see above", pluralGroups(groups))
+	fmt.Fprintf(w, "\n%s in total.\n", pluralGroups(groups))
+
+	if fix == "" {
+		fmt.Fprintln(w, "The first line of a group has the most listens — that is the one to keep. When")
+		fmt.Fprintln(w, "you are sure, merge the others into it, for artists:")
+		fmt.Fprintln(w, "  raigeki merge-artist -into-id <keep> -from-id <remove>")
+		return fmt.Errorf("%s, see above", pluralGroups(groups))
+	}
+
+	if len(planned) == 0 {
+		fmt.Fprintf(w, "Nothing to merge by %s; %d groups have no clear winner.\n", fix, skipped)
+		return fmt.Errorf("%s, none of them by %s", pluralGroups(groups), fix)
+	}
+
+	question := fmt.Sprintf("This merges %s by %s; %d groups have no clear winner and stay untouched.",
+		pluralMerges(len(planned)), fix, skipped)
+	ok, err := confirmed(w, confirm, force, question, "MERGE")
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errNothingChanged
+	}
+
+	done := 0
+	for _, merge := range planned {
+		set := duplicateMergeSets[merge.kind]
+		if err := set.merge(ctx, store, merge.dropID, merge.keepID, false); err != nil {
+			l.Err(err).Int32("from_id", merge.dropID).Int32("into_id", merge.keepID).
+				Msg("FindDuplicates: merge failed")
+			continue
+		}
+		done++
+		l.Info().Int32("from_id", merge.dropID).Int32("into_id", merge.keepID).
+			Msg("FindDuplicates: merged")
+	}
+
+	fmt.Fprintf(w, "\nMerged %s.\n", pluralMerges(done))
+	if done < len(planned) {
+		return fmt.Errorf("%d of %d merges failed", len(planned)-done, len(planned))
+	}
+	return nil
 }
 
 // groupDuplicates collects the entries whose folded name and group match.
@@ -174,6 +252,51 @@ const (
 	looseDiacritics = 2
 )
 
+// planGroupFix decides how a group is resolved by the given method. It answers with a
+// reason instead of a guess when the group does not decide itself.
+func planGroupFix(members []db.DuplicateItem, method string) (keepID int32, drop []int32, reason string) {
+	switch method {
+	case "mbid":
+		var with []db.DuplicateItem
+		for _, item := range members {
+			if item.HasMbz {
+				with = append(with, item)
+			}
+		}
+		switch len(with) {
+		case 0:
+			return 0, nil, "no member has a MusicBrainz ID"
+		case 1:
+			keepID = with[0].ID
+		default:
+			return 0, nil, fmt.Sprintf("%d members have a MusicBrainz ID", len(with))
+		}
+	case "listens":
+		// members are sorted by listens already, the first one has the most
+		keepID = members[0].ID
+		if len(members) > 1 && members[0].Listens == members[1].Listens {
+			return 0, nil, "the most listens are shared"
+		}
+	default:
+		return 0, nil, fmt.Sprintf("unknown method %q", method)
+	}
+
+	for _, item := range members {
+		if item.ID != keepID {
+			drop = append(drop, item.ID)
+		}
+	}
+	return keepID, drop, ""
+}
+
+// pluralMerges writes "1 merge" or "3 merges".
+func pluralMerges(n int) string {
+	if n == 1 {
+		return "1 merge"
+	}
+	return fmt.Sprintf("%d merges", n)
+}
+
 // fold is what makes two spellings comparable.
 func fold(s string, loose int) string {
 	s = strings.ToLower(strings.TrimSpace(s))
@@ -225,12 +348,9 @@ func looseDescription(loose int) string {
 	}
 }
 
-// writeDuplicateGroups prints one block per group and answers how many it wrote.
-func writeDuplicateGroups(w io.Writer, kind, what string, groups [][]db.DuplicateItem) int {
+// writeDuplicateGroups prints one block per group, annotations for -fix included.
+func writeDuplicateGroups(w io.Writer, kind, what string, groups [][]db.DuplicateItem, fix string, planned *[]mergePlan, skipped *int) {
 	title := strings.ToUpper(kind[:1]) + kind[1:] + "s, " + what
-	if len(groups) == 0 {
-		return 0
-	}
 	fmt.Fprintf(w, "%s (%s)\n", title, pluralGroups(len(groups)))
 
 	// albums are compared by artist, tracks by artist and album; an artist has
@@ -259,12 +379,23 @@ func writeDuplicateGroups(w io.Writer, kind, what string, groups [][]db.Duplicat
 			}
 			fmt.Fprintf(table, "%s\t%d\n", mbz, item.Listens)
 		}
+		if fix != "" {
+			keepID, drop, reason := planGroupFix(members, fix)
+			if len(drop) == 0 {
+				*skipped++
+				fmt.Fprintf(table, "\t\t\tskipped: %s\n", reason)
+			} else {
+				fmt.Fprintf(table, "\t\t\tmerge %v into %d (%s)\n", drop, keepID, fix)
+				for _, dropID := range drop {
+					*planned = append(*planned, mergePlan{kind: kind, keepID: keepID, dropID: dropID})
+				}
+			}
+		}
 		// a blank line between groups, so they stay apart
 		fmt.Fprintln(table, "\t\t\t\t")
 	}
 	table.Flush()
 	fmt.Fprintln(w)
-	return len(groups)
 }
 
 // pluralGroups writes "1 group" or "3 groups".

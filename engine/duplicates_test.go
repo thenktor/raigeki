@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -58,7 +59,7 @@ func TestFindDuplicatesData(t *testing.T) {
 	saveAlbumWithTrack(third.ID, "Heresy", "Heresy")
 
 	var out bytes.Buffer
-	require.ErrorContains(t, findDuplicatesData(logCtx, &l, store, &out, "", looseNone), "groups, see above")
+	require.ErrorContains(t, findDuplicatesData(logCtx, &l, store, &out, nil, "", looseNone, "", false), "groups, see above")
 
 	report := out.String()
 	assert.Contains(t, report, "Artists, spelling differs (1 group)")
@@ -74,7 +75,8 @@ func TestFindDuplicatesData(t *testing.T) {
 	}
 	assert.Contains(t, report, "Albums, spelling differs (1 group)")
 	assert.Contains(t, report, "Collision Course")
-	assert.Contains(t, report, "Nothing was changed")
+	assert.Contains(t, report, "3 groups in total.")
+	assert.Contains(t, report, "merge-artist -into-id", "the report says how to resolve a group")
 }
 
 // The report answers with an exit code, like check; a clean library is not an error.
@@ -93,7 +95,7 @@ func TestFindDuplicatesClean(t *testing.T) {
 	require.NoError(t, err)
 
 	var out bytes.Buffer
-	require.NoError(t, findDuplicatesData(logCtx, &l, store, &out, "", looseNone))
+	require.NoError(t, findDuplicatesData(logCtx, &l, store, &out, nil, "", looseNone, "", false))
 	assert.Contains(t, out.String(), "No entries differ only in spelling.")
 }
 
@@ -111,7 +113,7 @@ func TestFindDuplicatesKind(t *testing.T) {
 	require.NoError(t, err)
 
 	var out bytes.Buffer
-	require.ErrorContains(t, findDuplicatesData(logCtx, &l, store, &out, "artist", looseNone), "1 group,")
+	require.ErrorContains(t, findDuplicatesData(logCtx, &l, store, &out, nil, "artist", looseNone, "", false), "1 group,")
 	assert.Contains(t, out.String(), "Artists, spelling differs (1 group)")
 	assert.NotContains(t, out.String(), "Albums")
 }
@@ -166,6 +168,71 @@ func TestFindDuplicatesUnknownLooseLevel(t *testing.T) {
 	require.NoError(t, err)
 
 	var out bytes.Buffer
-	err = findDuplicatesData(logger.NewContext(&l), &l, store, &out, "", 3)
+	err = findDuplicatesData(logger.NewContext(&l), &l, store, &out, nil, "", 3, "", false)
 	require.ErrorContains(t, err, "unknown loose level 3")
+}
+
+// What a fix method decides, and when it refuses to decide.
+func TestPlanGroupFix(t *testing.T) {
+	members := []db.DuplicateItem{
+		{ID: 1, Name: "StormWarrior", HasMbz: true, Listens: 418},
+		{ID: 2, Name: "Stormwarrior", Listens: 16},
+		{ID: 3, Name: "STORMWARRIOR", Listens: 2},
+	}
+
+	keep, drop, reason := planGroupFix(members, "mbid")
+	assert.Equal(t, int32(1), keep, "the only member with an ID wins")
+	assert.Equal(t, []int32{2, 3}, drop)
+	assert.Empty(t, reason)
+
+	keep, drop, _ = planGroupFix(members, "listens")
+	assert.Equal(t, int32(1), keep, "the one with the most listens wins")
+	assert.Equal(t, []int32{2, 3}, drop)
+
+	// two members with an ID: the method cannot decide
+	twoIDs := []db.DuplicateItem{
+		{ID: 1, HasMbz: true, Listens: 10},
+		{ID: 2, HasMbz: true, Listens: 5},
+	}
+	_, drop, reason = planGroupFix(twoIDs, "mbid")
+	assert.Empty(t, drop)
+	assert.Contains(t, reason, "2 members have a MusicBrainz ID")
+
+	// nobody has one
+	noIDs := []db.DuplicateItem{{ID: 1, Listens: 10}, {ID: 2, Listens: 5}}
+	_, drop, reason = planGroupFix(noIDs, "mbid")
+	assert.Empty(t, drop)
+	assert.Contains(t, reason, "no member has a MusicBrainz ID")
+
+	// the top listen count is shared
+	tie := []db.DuplicateItem{{ID: 1, Listens: 10}, {ID: 2, Listens: 10}}
+	_, drop, reason = planGroupFix(tie, "listens")
+	assert.Empty(t, drop)
+	assert.Contains(t, reason, "shared")
+}
+
+// The merge itself: with -fix mbid the duplicates are folded into the one that has
+// the ID, and the group is gone afterwards.
+func TestFindDuplicatesFixesByMbid(t *testing.T) {
+	ctx := context.Background()
+	l := zerolog.Nop()
+	logCtx := logger.NewContext(&l)
+
+	store, err := sqlite.NewInMemory()
+	require.NoError(t, err)
+	_, err = store.SaveArtist(ctx, db.SaveArtistOpts{Name: "StormWarrior", MusicBrainzID: uuid.New()})
+	require.NoError(t, err)
+	drop, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Stormwarrior"})
+	require.NoError(t, err)
+
+	var out bytes.Buffer
+	require.NoError(t, findDuplicatesData(logCtx, &l, store, &out, strings.NewReader("MERGE\n"), "artist", loosePunctuation, "mbid", false))
+	assert.Contains(t, out.String(), "Merged 1 merge.")
+
+	// the duplicate is gone, the group with it
+	_, err = store.GetArtist(ctx, db.GetArtistOpts{ID: drop.ID})
+	require.Error(t, err)
+	var out2 bytes.Buffer
+	require.NoError(t, findDuplicatesData(logCtx, &l, store, &out2, nil, "artist", loosePunctuation, "", false))
+	assert.Contains(t, out2.String(), "No entries differ only in spelling.")
 }
