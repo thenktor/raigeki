@@ -207,7 +207,14 @@ func Run(
 		EnableSubsonic: cfg.SubsonicEnabled(),
 		EnableLastFM:   cfg.LastFMApiKey() != "",
 	})
-	l.Info().Msg("Engine: Image sources initialized")
+	artwork, durations := describeSources(sources{
+		subsonic:        cfg.SubsonicEnabled(),
+		coverArtArchive: !cfg.CoverArtArchiveDisabled(),
+		deezer:          !cfg.DeezerDisabled(),
+		lastfm:          cfg.LastFMApiKey() != "",
+		musicBrainz:     !cfg.MusicBrainzDisabled(),
+	})
+	l.Info().Strs("artwork", artwork).Strs("durations", durations).Msg("Engine: Sources initialized")
 
 	if len(cfg.AllowedOrigins()) == 0 || cfg.AllowedOrigins()[0] == "" {
 		l.Info().Msgf("Engine: Using default CORS policy")
@@ -389,4 +396,39 @@ func RunImporter(l *zerolog.Logger, store db.DB, mbzc mbz.MusicBrainzCaller) {
 	if err := catalog.BackfillTrackDurations(logger.NewContext(l), store, mbzc); err != nil {
 		l.Err(err).Msg("Importer: Failed to backfill track durations")
 	}
+}
+
+// sources says which providers the configuration enabled.
+type sources struct {
+	subsonic, coverArtArchive, deezer, lastfm, musicBrainz bool
+}
+
+// describeSources names what artwork and durations are taken from. The same client
+// answers both, but not the same set of providers, and "why does it not ask my
+// server" is the first question when a duration stays empty — so the answer is
+// visible at startup instead of buried in the configuration.
+func describeSources(s sources) (artwork, durations []string) {
+	if s.subsonic {
+		artwork = append(artwork, "subsonic")
+	}
+	if s.coverArtArchive {
+		artwork = append(artwork, "coverartarchive")
+	}
+	if s.deezer {
+		artwork = append(artwork, "deezer")
+	}
+	if s.lastfm {
+		artwork = append(artwork, "lastfm")
+	}
+
+	if s.subsonic {
+		durations = append(durations, "subsonic")
+	}
+	if s.musicBrainz {
+		durations = append(durations, "musicbrainz")
+	}
+	if len(durations) == 0 {
+		durations = append(durations, "none")
+	}
+	return artwork, durations
 }
