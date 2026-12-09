@@ -103,8 +103,11 @@ func AliasKinds() string {
 }
 
 // AddAlias adds a spelling to an artist, album or track, so that incoming listens
-// under that name match this item instead of creating a new one.
-func AddAlias(getenv func(string) string, w io.Writer, version, commit, kind string, id int32, alias string) error {
+// under that name match this item instead of creating a new one. With primary the
+// new spelling also becomes the name that is shown, which is the rename: the old
+// spelling stays an alias, so a client that still sends it does not create a
+// second item.
+func AddAlias(getenv func(string) string, w io.Writer, version, commit, kind string, id int32, alias string, primary bool) error {
 	set, ok := aliasSets[kind]
 	if !ok {
 		return fmt.Errorf("AddAlias: unknown kind %q, use one of %s", kind, AliasKinds())
@@ -122,7 +125,7 @@ func AddAlias(getenv func(string) string, w io.Writer, version, commit, kind str
 	store := connectDB(l)
 	defer store.Close(ctx)
 
-	if err := addAliasData(ctx, l, store, id, alias, set); err != nil {
+	if err := addAliasData(ctx, l, store, id, alias, primary, set); err != nil {
 		return fmt.Errorf("AddAlias: %w", err)
 	}
 	return nil
@@ -130,29 +133,52 @@ func AddAlias(getenv func(string) string, w io.Writer, version, commit, kind str
 
 // addAliasData is the part that talks to the database, separated so a test can
 // hand in its own store.
-func addAliasData(ctx context.Context, l *zerolog.Logger, store db.DB, id int32, alias string, set aliasSet) error {
+func addAliasData(ctx context.Context, l *zerolog.Logger, store db.DB, id int32, alias string, primary bool, set aliasSet) error {
 	label, err := set.label(ctx, store, id)
 	if err != nil {
 		return err
 	}
 
 	// Adding an alias twice is not an error, but saying so is friendlier than
-	// pretending something happened.
+	// pretending something happened. With -primary the alias still has to become
+	// the display name, so that case falls through instead of returning here.
 	aliases, err := set.list(ctx, store, id)
 	if err != nil {
 		return fmt.Errorf("read the aliases of %s %d: %w", set.noun, id, err)
 	}
+	var known, isPrimary bool
 	for _, a := range aliases {
 		if a.Alias == alias {
-			l.Info().Msgf("The %s %q already has the alias %q", set.noun, label, alias)
-			return nil
+			known, isPrimary = true, a.Primary
 		}
 	}
 
-	if err := set.add(ctx, store, id, alias); err != nil {
-		return fmt.Errorf("add the alias %q: %w", alias, err)
+	switch {
+	case known && !primary:
+		l.Info().Msgf("The %s %q already has the alias %q", set.noun, label, alias)
+		return nil
+	case !known:
+		if err := set.add(ctx, store, id, alias); err != nil {
+			return fmt.Errorf("add the alias %q: %w", alias, err)
+		}
+		l.Info().Msgf("Added the alias %q to the %s %q (%d)", alias, set.noun, label, id)
 	}
-	l.Info().Msgf("Added the alias %q to the %s %q (%d)", alias, set.noun, label, id)
+
+	if !primary {
+		return nil
+	}
+	if isPrimary {
+		l.Info().Msgf("%q is already the display name of the %s %q", alias, set.noun, label)
+		return nil
+	}
+
+	// Two transactions, not one: the alias exists either way, so a failure here
+	// leaves a spelling that can be made primary with a second call.
+	if err := set.primary(ctx, store, id, alias); err != nil {
+		return fmt.Errorf("make the alias %q primary: %w", alias, err)
+	}
+	l.Info().Msgf("The %s %q (%d) is shown as %q from now on, %q stays an alias",
+		set.noun, label, id, alias, label)
 	return nil
 }
 

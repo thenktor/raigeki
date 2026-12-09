@@ -232,6 +232,20 @@ and trailing spaces are removed, and a name the item already has changes nothing
 The new alias does not become the display name — that is
 [Choosing the display name](#choosing-the-display-name) below.
 
+With `-primary` it does, which makes the two commands one:
+
+```sh
+sudo -u raigeki raigeki add-alias -kind track -id 167 -alias "Hell Patrol (Remastered)" -primary
+Added the alias "Hell Patrol (Remastered)" to the track "Hell Patrol" (167)
+The track "Hell Patrol" (167) is shown as "Hell Patrol (Remastered)" from now on, "Hell Patrol" stays an alias
+```
+
+That is the rename. The old spelling stays an alias, so a client that still sends
+it keeps matching this track instead of creating a second one. If the old spelling
+should disappear, remove it afterwards with
+[`delete-alias`](#removing-an-alias) — a rename does not do that on its own, because
+it cannot know whether some client still uses the old name.
+
 {{< note >}}
 The match is exact, including upper and lower case. A client that sends "gamma
 strahl" instead still creates a new artist, so add the spellings your clients

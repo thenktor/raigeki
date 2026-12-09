@@ -877,7 +877,7 @@ func TestAddAliasData(t *testing.T) {
 		store := newStore(t)
 		l := zerolog.Nop()
 
-		require.NoError(t, addAliasData(ctx, &l, store, 1, "Alt Name", aliasSets["artist"]))
+		require.NoError(t, addAliasData(ctx, &l, store, 1, "Alt Name", false, aliasSets["artist"]))
 		aliases, err := store.GetAllArtistAliases(ctx, 1)
 		require.NoError(t, err)
 		require.Len(t, aliases, 2)
@@ -897,8 +897,8 @@ func TestAddAliasData(t *testing.T) {
 		ctx := context.Background()
 		store := newStore(t)
 		l := zerolog.Nop()
-		require.NoError(t, addAliasData(ctx, &l, store, 1, "Alt Name", aliasSets["artist"]))
-		require.NoError(t, addAliasData(ctx, &l, store, 1, "Alt Name", aliasSets["artist"]))
+		require.NoError(t, addAliasData(ctx, &l, store, 1, "Alt Name", false, aliasSets["artist"]))
+		require.NoError(t, addAliasData(ctx, &l, store, 1, "Alt Name", false, aliasSets["artist"]))
 
 		aliases, err := store.GetAllArtistAliases(ctx, 1)
 		require.NoError(t, err)
@@ -908,8 +908,56 @@ func TestAddAliasData(t *testing.T) {
 	t.Run("unknown item", func(t *testing.T) {
 		store := newStore(t)
 		l := zerolog.Nop()
-		err := addAliasData(context.Background(), &l, store, 999, "X", aliasSets["artist"])
+		err := addAliasData(context.Background(), &l, store, 999, "X", false, aliasSets["artist"])
 		require.ErrorContains(t, err, "no artist with id 999")
+	})
+
+	// -primary is the rename: the new spelling is shown, the old one stays an
+	// alias, so a client that still sends it does not create a second artist.
+	t.Run("primary renames and keeps the old name", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+
+		require.NoError(t, addAliasData(ctx, &l, store, 1, "New Name", true, aliasSets["artist"]))
+
+		aliases, err := store.GetAllArtistAliases(ctx, 1)
+		require.NoError(t, err)
+		require.Len(t, aliases, 2)
+		primary := map[string]bool{}
+		for _, a := range aliases {
+			primary[a.Alias] = a.Primary
+		}
+		assert.Equal(t, map[string]bool{"Test Artist": false, "New Name": true}, primary)
+	})
+
+	t.Run("primary on an existing alias", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+
+		require.NoError(t, addAliasData(ctx, &l, store, 1, "Alt Name", false, aliasSets["artist"]))
+		require.NoError(t, addAliasData(ctx, &l, store, 1, "Alt Name", true, aliasSets["artist"]))
+
+		aliases, err := store.GetAllArtistAliases(ctx, 1)
+		require.NoError(t, err)
+		require.Len(t, aliases, 2, "the alias is not added twice")
+		for _, a := range aliases {
+			assert.Equal(t, a.Alias == "Alt Name", a.Primary)
+		}
+	})
+
+	t.Run("primary on the display name changes nothing", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+
+		// the display name is already this alias: nothing to do, nothing added
+		require.NoError(t, addAliasData(ctx, &l, store, 1, "Test Artist", true, aliasSets["artist"]))
+		aliases, err := store.GetAllArtistAliases(ctx, 1)
+		require.NoError(t, err)
+		require.Len(t, aliases, 1)
+		assert.True(t, aliases[0].Primary)
 	})
 }
 

@@ -133,9 +133,11 @@ type command struct {
 	// -primary. kinds overrides what -kind accepts in the help text.
 	artists bool
 	seconds bool
-	kinds   string
-	various bool
-	primary bool
+	// markPrimary registers -primary with a default of false, for add-alias.
+	markPrimary bool
+	kinds       string
+	various     bool
+	primary     bool
 	// track and artist name the flags that take an id of that kind.
 	track  string
 	artist string
@@ -249,6 +251,9 @@ func run(args []string, out io.Writer, version, commit string) error {
 		}
 		if cmd.primary {
 			fs.BoolVar(&f.primary, "primary", true, "true makes the artist the primary one, -primary=false removes that")
+		}
+		if cmd.markPrimary {
+			fs.BoolVar(&f.primary, "primary", false, "also make it the name that is shown")
 		}
 		if cmd.client {
 			fs.StringVar(&f.client, "client", "", "what reported the listen, defaults to \"Command line\"")
@@ -404,15 +409,16 @@ func commands(version, commit string, out io.Writer) []command {
 			},
 		},
 		{
-			section: "aliases",
-			name:    "add-alias",
-			usage:   "add a spelling to an artist, album or track",
-			id:      "id",
-			idHelp:  "the id of the item the alias belongs to",
-			kind:    true,
-			alias:   true,
+			section:     "aliases",
+			name:        "add-alias",
+			usage:       "add a spelling to an artist, album or track",
+			markPrimary: true,
+			id:          "id",
+			idHelp:      "the id of the item the alias belongs to",
+			kind:        true,
+			alias:       true,
 			run: func(f flags) error {
-				return engine.AddAlias(readEnvOrFile, out, version, commit, f.kind, f.id, f.alias)
+				return engine.AddAlias(readEnvOrFile, out, version, commit, f.kind, f.id, f.alias, f.primary)
 			},
 		},
 		{

@@ -627,7 +627,7 @@ func TestAliasesAndSearch(t *testing.T) {
 	t.Run("Submit Listens", doSubmitListens)
 
 	// adding an alias is a command on the server now
-	require.NoError(t, engine.AddAlias(noEnv, io.Discard, "vTest", "testsha", "artist", 1, "Sayuri"))
+	require.NoError(t, engine.AddAlias(noEnv, io.Discard, "vTest", "testsha", "artist", 1, "Sayuri", false))
 
 	// the API route for it is gone
 	resp, err := makeAuthRequest(t, session, "POST", "/apis/web/v1/artist/1/aliases", strings.NewReader(`{"alias":"Nope"}`))
@@ -645,7 +645,7 @@ func TestAliasesAndSearch(t *testing.T) {
 		{ID: 1, Alias: "Sayuri", Source: "Manual", Primary: false},
 	}, actual)
 
-	require.NoError(t, engine.AddAlias(noEnv, io.Discard, "vTest", "testsha", "album", 1, "Sanketsu Girl"))
+	require.NoError(t, engine.AddAlias(noEnv, io.Discard, "vTest", "testsha", "album", 1, "Sanketsu Girl", false))
 
 	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/album/1/aliases")
 	require.NoError(t, err)
@@ -658,7 +658,7 @@ func TestAliasesAndSearch(t *testing.T) {
 		{ID: 1, Alias: "Sanketsu Girl", Source: "Manual", Primary: false},
 	}, actual)
 
-	require.NoError(t, engine.AddAlias(noEnv, io.Discard, "vTest", "testsha", "track", 1, "Tower of Flower"))
+	require.NoError(t, engine.AddAlias(noEnv, io.Discard, "vTest", "testsha", "track", 1, "Tower of Flower", false))
 
 	// choosing the display name is a command on the server now
 	require.NoError(t, engine.SetPrimaryAlias(noEnv, io.Discard, "vTest", "testsha", "track", 1, "Tower of Flower"))
