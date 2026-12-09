@@ -37,6 +37,8 @@ type SaveTrackOpts struct {
 	ArtistIDs      []int32
 	RecordingMbzID uuid.UUID
 	Duration       int32
+	// DurationSource says where Duration came from, see models.Duration*.
+	DurationSource string
 }
 
 type SaveAlbumOpts struct {
@@ -90,8 +92,12 @@ type UpdateTrackOpts struct {
 	ID            int32
 	MusicBrainzID uuid.UUID
 	Duration      int32
-	AddArtists    []int32
-	RemoveArtists []int32
+	// DurationSource says where Duration came from, see models.Duration*. It is
+	// required whenever Duration is set, so the column never gets a value
+	// without an origin.
+	DurationSource string
+	AddArtists     []int32
+	RemoveArtists  []int32
 }
 
 type UpdateArtistOpts struct {

@@ -261,7 +261,7 @@ func Run(
 	})
 	l.Info().Msg("Engine: Running duration backfill task")
 	safeGo(l, "backfill-track-durations", func() {
-		catalog.BackfillTrackDurationsFromMusicBrainz(ctx, store, mbzC)
+		catalog.BackfillTrackDurations(ctx, store, mbzC)
 	})
 	if !cfg.MusicBrainzDisabled() {
 		l.Info().Msg("Engine: Resolving missing release groups")
@@ -386,7 +386,7 @@ func RunImporter(l *zerolog.Logger, store db.DB, mbzc mbz.MusicBrainzCaller) {
 	// Importers skip the per-listen duration lookup to save one MusicBrainz
 	// request per track; fill the gaps afterwards in a single pass.
 	l.Info().Msg("Importer: Filling in missing track durations")
-	if err := catalog.BackfillTrackDurationsFromMusicBrainz(logger.NewContext(l), store, mbzc); err != nil {
+	if err := catalog.BackfillTrackDurations(logger.NewContext(l), store, mbzc); err != nil {
 		l.Err(err).Msg("Importer: Failed to backfill track durations")
 	}
 }

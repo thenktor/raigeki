@@ -45,11 +45,11 @@ func (s *Sqlite) getTrackByID(ctx context.Context, id int32) (*models.Track, err
 	var track models.Track
 	var mbzID, image sql.NullString
 	err := s.db.QueryRowContext(ctx, `
-		SELECT t.id, t.musicbrainz_id, t.duration, t.release_id, t.title, r.image
+		SELECT t.id, t.musicbrainz_id, t.duration, t.duration_source, t.release_id, t.title, r.image
 		FROM tracks_with_title t
 		JOIN releases r ON t.release_id = r.id
 		WHERE t.id = ? LIMIT 1`, id).
-		Scan(&track.ID, &mbzID, &track.Duration, &track.AlbumID, &track.Title, &image)
+		Scan(&track.ID, &mbzID, &track.Duration, &track.DurationSource, &track.AlbumID, &track.Title, &image)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("getTrackByID: %w", db.ErrNotFound)
 	}
@@ -131,6 +131,12 @@ func (s *Sqlite) SaveTrack(ctx context.Context, opts db.SaveTrackOpts) (*models.
 	if opts.AlbumID == 0 {
 		return nil, errors.New("SaveTrack: required parameter 'AlbumID' missing")
 	}
+	if opts.Duration != 0 && opts.DurationSource == "" {
+		return nil, errors.New("SaveTrack: a duration needs a source")
+	}
+	if opts.DurationSource == "" {
+		opts.DurationSource = models.DurationUnknown
+	}
 
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -139,8 +145,8 @@ func (s *Sqlite) SaveTrack(ctx context.Context, opts db.SaveTrackOpts) (*models.
 	defer tx.Rollback()
 
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO tracks (musicbrainz_id, release_id, duration) VALUES (?,?,?)`,
-		nullableUUID(&opts.RecordingMbzID), opts.AlbumID, opts.Duration,
+		`INSERT INTO tracks (musicbrainz_id, release_id, duration, duration_source) VALUES (?,?,?,?)`,
+		nullableUUID(&opts.RecordingMbzID), opts.AlbumID, opts.Duration, opts.DurationSource,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("SaveTrack: insert: %w", err)
@@ -176,10 +182,11 @@ func (s *Sqlite) SaveTrack(ctx context.Context, opts db.SaveTrackOpts) (*models.
 	}
 
 	ret := &models.Track{
-		ID:       id,
-		Title:    opts.Title,
-		Duration: opts.Duration,
-		AlbumID:  opts.AlbumID,
+		ID:             id,
+		Title:          opts.Title,
+		Duration:       opts.Duration,
+		DurationSource: opts.DurationSource,
+		AlbumID:        opts.AlbumID,
 	}
 	if opts.RecordingMbzID != uuid.Nil {
 		u := opts.RecordingMbzID
@@ -258,9 +265,12 @@ func (s *Sqlite) UpdateTrack(ctx context.Context, opts db.UpdateTrackOpts) error
 		}
 	}
 	if opts.Duration != 0 {
+		if opts.DurationSource == "" {
+			return errors.New("UpdateTrack: a duration needs a source")
+		}
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE tracks SET duration = ? WHERE id = ?`,
-			opts.Duration, opts.ID); err != nil {
+			`UPDATE tracks SET duration = ?, duration_source = ? WHERE id = ?`,
+			opts.Duration, opts.DurationSource, opts.ID); err != nil {
 			return fmt.Errorf("UpdateTrack: duration: %w", err)
 		}
 	}
@@ -449,6 +459,33 @@ func (s *Sqlite) SetPrimaryTrackAlias(ctx context.Context, id int32, alias strin
 		}
 	}
 	return tx.Commit()
+}
+
+// GetTracksWithNoDuration lists tracks without a duration, with or without a
+// MusicBrainz ID: the music server can supply a length for tracks MusicBrainz has
+// never heard of.
+func (s *Sqlite) GetTracksWithNoDuration(ctx context.Context, from int32) ([]*models.Track, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, musicbrainz_id, duration, release_id, title
+		FROM tracks_with_title
+		WHERE duration = 0 AND id > ?
+		ORDER BY id ASC LIMIT 20`,
+		from)
+	if err != nil {
+		return nil, fmt.Errorf("GetTracksWithNoDuration: %w", err)
+	}
+	defer rows.Close()
+	var tracks []*models.Track
+	for rows.Next() {
+		var t models.Track
+		var mbzID sql.NullString
+		if err := rows.Scan(&t.ID, &mbzID, &t.Duration, &t.AlbumID, &t.Title); err != nil {
+			return nil, err
+		}
+		t.MbzID = parseNullableUUID(mbzID)
+		tracks = append(tracks, &t)
+	}
+	return tracks, rows.Err()
 }
 
 func (s *Sqlite) GetTracksWithNoDurationButHaveMbzID(ctx context.Context, from int32) ([]*models.Track, error) {

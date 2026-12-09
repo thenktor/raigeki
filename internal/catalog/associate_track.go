@@ -24,7 +24,9 @@ type AssociateTrackOpts struct {
 	TrackMbzID        uuid.UUID
 	TrackName         string
 	Duration          int32
-	Mbzc              mbz.MusicBrainzCaller
+	// DurationSource where Duration came from, see models.Duration*.
+	DurationSource string
+	Mbzc           mbz.MusicBrainzCaller
 }
 
 func AssociateTrack(ctx context.Context, d db.TrackStore, opts AssociateTrackOpts) (*models.Track, error) {
@@ -130,6 +132,7 @@ func matchTrackByTrackInfo(ctx context.Context, d db.TrackStore, opts AssociateT
 			Title:          opts.TrackName,
 			ArtistIDs:      opts.ArtistIDs,
 			Duration:       opts.Duration,
+			DurationSource: opts.DurationSource,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("matchTrackByTrackInfo: %w", err)

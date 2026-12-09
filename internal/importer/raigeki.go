@@ -153,6 +153,9 @@ func ImportRaigekiFile(ctx context.Context, store importStore, filename string) 
 				Title:          getPrimaryAliasFromAliasSlice(data.Listens[i].Track.Aliases),
 				RecordingMbzID: mbid,
 				Duration:       int32(data.Listens[i].Track.Duration),
+				// The export names the source when it knows it; older files do
+				// not, and then the value is the best we have.
+				DurationSource: durationSourceOrImport(data.Listens[i].Track.DurationSource),
 				ArtistIDs:      artistIds,
 				AlbumID:        albumId,
 			})
@@ -192,4 +195,13 @@ func getPrimaryAliasFromAliasSlice(aliases []models.Alias) string {
 		}
 	}
 	return ""
+}
+
+// durationSourceOrImport keeps the source an export recorded. Older exports do not
+// have one, and then the number is all we know.
+func durationSourceOrImport(source string) string {
+	if source == "" {
+		return models.DurationImport
+	}
+	return source
 }

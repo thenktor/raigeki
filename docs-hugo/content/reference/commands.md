@@ -33,6 +33,7 @@ commands:
   set-primary-artist    credit an artist first on a track or an album
   remove-track-artist   take one artist off a track
 
+  set-duration          overwrite the duration of a track
   set-mbid              set the MusicBrainz ID of an artist, album or track
   set-various-artists   mark an album as a various artists release
 
@@ -363,6 +364,28 @@ A wrong ID sends every lookup for this item to the wrong entry — cover art,
 release group, duration, the matching of incoming listens. There is no way to
 clear it again, only to overwrite it with the right one.
 {{< /danger >}}
+
+## Setting the duration of a track
+
+A duration is only ever filled in, never replaced: the first source that knows one
+wins, and that is right for the noise a client can report. It is wrong for the one
+track whose first scrobble came from a broken file, and that is what this command
+is for:
+
+```sh
+sudo -u raigeki raigeki set-duration -track-id 446 -seconds 278
+This overwrites the duration of the track "Land of the Free": it is 5m 24s from a
+scrobble, it becomes 4m 38s.
+Type SET to continue:
+```
+
+`-seconds` is the whole length in seconds. The command asks for the word `SET` and
+takes `-force`. It also says where the old value came from, because the database
+records that: `scrobble`, `musicbrainz`, `subsonic`, `import`, `manual` — or
+`unknown` for everything that was there before Raigeki recorded it.
+
+When a duration is missing, Raigeki asks the configured music server first and
+MusicBrainz afterwards, see [RAIGEKI_SUBSONIC_URL](/reference/configuration#raigeki_subsonic_url).
 
 ## Adding a listen
 

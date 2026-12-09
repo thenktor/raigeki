@@ -67,7 +67,10 @@ func NewSubsonicClient() *SubsonicClient {
 	ret.url = cfg.SubsonicUrl()
 	ret.userAgent = cfg.UserAgent()
 	ret.authParams = cfg.SubsonicParams()
-	ret.requestQueue = queue.NewRequestQueue(5, 5)
+	// 25 requests per second: a music server is not a public service, and a
+	// Navidrome answered 60 requests in 1.6 s without a single error in a test.
+	// The queue is shared by artwork and duration lookups.
+	ret.requestQueue = queue.NewRequestQueue(25, 25)
 	return ret
 }
 

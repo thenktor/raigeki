@@ -838,7 +838,7 @@ func TestListenCount(t *testing.T) {
 		require.NoError(t, err)
 		assert.EqualValues(t, 0, before, "the new listen adds nothing yet")
 
-		require.NoError(t, store.UpdateTrack(ctx, db.UpdateTrackOpts{ID: bare.ID, Duration: 245}))
+		require.NoError(t, store.UpdateTrack(ctx, db.UpdateTrackOpts{ID: bare.ID, Duration: 245, DurationSource: models.DurationManual}))
 		after, err := store.CountTimeListened(ctx, allTime)
 		require.NoError(t, err)
 		assert.EqualValues(t, 245, after, "the sum picks the duration up without any rewrite")
@@ -1449,5 +1449,96 @@ func TestCheckData(t *testing.T) {
 		err := checkData(ctx, &l, store, &out)
 		require.ErrorContains(t, err, "5 listens counted against 0 stored")
 		assert.Contains(t, out.String(), "off by 5")
+	})
+}
+
+// Overwriting a duration is the correction path: the write paths only ever fill a
+// duration that is still 0, so a wrong value would stay wrong forever.
+func TestSetDurationData(t *testing.T) {
+	newStore := func(t *testing.T) *sqlite.Sqlite {
+		t.Helper()
+		ctx := context.Background()
+		store, err := sqlite.NewInMemory()
+		require.NoError(t, err)
+		artist, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Sayuri"})
+		require.NoError(t, err)
+		album, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "Sanketsu Girl", ArtistIDs: []int32{artist.ID}})
+		require.NoError(t, err)
+		_, err = store.SaveTrack(ctx, db.SaveTrackOpts{Title: "Tower of Flower", AlbumID: album.ID, ArtistIDs: []int32{artist.ID}})
+		require.NoError(t, err)
+		require.NoError(t, store.UpdateTrack(ctx, db.UpdateTrackOpts{ID: 1, Duration: 240, DurationSource: models.DurationScrobble}))
+		return store
+	}
+	duration := func(t *testing.T, store *sqlite.Sqlite) (int32, string) {
+		t.Helper()
+		track, err := store.GetTrack(context.Background(), db.GetTrackOpts{ID: 1})
+		require.NoError(t, err)
+		return track.Duration, track.DurationSource
+	}
+
+	t.Run("overwritten", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+
+		var out bytes.Buffer
+		require.NoError(t, setDurationData(ctx, &l, store, &out, strings.NewReader("SET\n"), 1, 300, false))
+
+		// the question names what is replaced and where it came from
+		assert.Contains(t, out.String(), "4m 0s from a scrobble")
+		assert.Contains(t, out.String(), "it becomes 5m 0s")
+
+		d, source := duration(t, store)
+		assert.EqualValues(t, 300, d)
+		assert.Equal(t, models.DurationManual, source, "a hand-made value says so")
+	})
+
+	t.Run("cancelled", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+
+		var out bytes.Buffer
+		require.ErrorIs(t, setDurationData(ctx, &l, store, &out, strings.NewReader("no\n"), 1, 300, false), errNothingChanged)
+		d, _ := duration(t, store)
+		assert.EqualValues(t, 240, d)
+	})
+
+	t.Run("force skips the question", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+
+		var out bytes.Buffer
+		require.NoError(t, setDurationData(ctx, &l, store, &out, nil, 1, 300, true))
+		d, _ := duration(t, store)
+		assert.EqualValues(t, 300, d)
+	})
+
+	t.Run("same value", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+
+		var out bytes.Buffer
+		require.ErrorContains(t, setDurationData(ctx, &l, store, &out, nil, 1, 240, true), "already 4m 0s long")
+	})
+
+	t.Run("not a duration", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+
+		var out bytes.Buffer
+		require.ErrorContains(t, setDurationData(ctx, &l, store, &out, nil, 1, 0, true), "positive number of seconds")
+	})
+
+	t.Run("no track", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+
+		var out bytes.Buffer
+		require.ErrorContains(t, setDurationData(ctx, &l, store, &out, nil, 99, 300, true), "no track with id 99")
 	})
 }

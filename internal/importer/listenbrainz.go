@@ -17,6 +17,7 @@ import (
 	"github.com/thenktor/raigeki/internal/cfg"
 	"github.com/thenktor/raigeki/internal/logger"
 	"github.com/thenktor/raigeki/internal/mbz"
+	"github.com/thenktor/raigeki/internal/models"
 )
 
 func ImportListenBrainzExport(ctx context.Context, store importStore, mbzc mbz.MusicBrainzCaller, filename string) error {
@@ -135,6 +136,7 @@ func ImportListenBrainzFile(ctx context.Context, store importStore, mbzc mbz.Mus
 			ReleaseGroupMbzID:  rgMbzID,
 			ArtistMbidMappings: artistMbidMap,
 			Duration:           duration,
+			DurationSource:     models.DurationImport,
 			Time:               ts,
 			UserID:             1,
 			Client:             client,

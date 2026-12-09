@@ -136,6 +136,7 @@ commands:
   set-primary-artist    credit an artist first on a track or an album
   remove-track-artist   take one artist off a track
 
+  set-duration          overwrite the duration of a track
   set-mbid              set the MusicBrainz ID of an artist, album or track
   set-various-artists   mark an album as a various artists release
 

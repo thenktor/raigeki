@@ -26,10 +26,10 @@ func TestBackfillDuration(t *testing.T) {
 
 	var err error
 
-	err = catalog.BackfillTrackDurationsFromMusicBrainz(context.Background(), store, &mbz.MbzErrorCaller{})
+	err = catalog.BackfillTrackDurations(context.Background(), store, &mbz.MbzErrorCaller{})
 	assert.NoError(t, err)
 
-	err = catalog.BackfillTrackDurationsFromMusicBrainz(ctx, store, mbzc)
+	err = catalog.BackfillTrackDurations(ctx, store, mbzc)
 	assert.NoError(t, err)
 
 	count, err := store.Count(`
@@ -65,7 +65,7 @@ func TestBackfillTrackDurationsStopsOnRepeatedErrors(t *testing.T) {
 		Tracks:        map[uuid.UUID]*mbz.MusicBrainzTrack{},
 	}
 
-	require.NoError(t, catalog.BackfillTrackDurationsFromMusicBrainz(context.Background(), store, mbzc))
+	require.NoError(t, catalog.BackfillTrackDurations(context.Background(), store, mbzc))
 	require.Equal(t, 10, mbzc.TrackCalls, "the backfill should give up after 10 failures")
 
 	count, err := store.Count(`SELECT COUNT(*) FROM tracks WHERE duration > 0`)

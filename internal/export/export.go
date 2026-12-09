@@ -27,9 +27,12 @@ type RaigekiListen struct {
 	Artists    []RaigekiArtist `json:"artists"`
 }
 type RaigekiTrack struct {
-	MBID     *uuid.UUID     `json:"mbid"`
-	Duration int            `json:"duration"`
-	Aliases  []models.Alias `json:"aliases"`
+	MBID     *uuid.UUID `json:"mbid"`
+	Duration int        `json:"duration"`
+	// DurationSource says where Duration came from. Older exports do not contain
+	// it; the importer treats a missing value as "unknown".
+	DurationSource string         `json:"duration_source,omitempty"`
+	Aliases        []models.Alias `json:"aliases"`
 }
 type RaigekiAlbum struct {
 	ImageUrl string     `json:"image_url"`
@@ -132,7 +135,10 @@ func convertToExportFormat(item *db.ExportItem) *RaigekiListen {
 		Track: RaigekiTrack{
 			MBID:     item.TrackMbid,
 			Duration: int(item.TrackDuration),
-			Aliases:  item.TrackAliases,
+			// An export keeps the origin it recorded, so a round trip does not
+			// turn a known source into an unknown one.
+			DurationSource: item.TrackDurationSource,
+			Aliases:        item.TrackAliases,
 		},
 		Client: client,
 		Album: RaigekiAlbum{

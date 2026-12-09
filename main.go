@@ -97,6 +97,7 @@ type flags struct {
 	various      bool
 	primary      bool
 	timestamp    int64
+	seconds      int
 	after        time.Time
 	before       time.Time
 }
@@ -131,6 +132,7 @@ type command struct {
 	// artists registers a repeatable -artist-id, various -various, primary
 	// -primary. kinds overrides what -kind accepts in the help text.
 	artists bool
+	seconds bool
 	kinds   string
 	various bool
 	primary bool
@@ -235,6 +237,9 @@ func run(args []string, out io.Writer, version, commit string) error {
 		}
 		if cmd.rename {
 			fs.StringVar(&f.name, "name", "", "the new name")
+		}
+		if cmd.seconds {
+			fs.IntVar(&f.seconds, "seconds", 0, "the length of the track in seconds")
 		}
 		if cmd.artists {
 			fs.Var(&f.artistIDs, "artist-id", "an artist to add, repeat the flag for several")
@@ -468,6 +473,17 @@ func commands(version, commit string, out io.Writer) []command {
 			artist:  "artist-id",
 			run: func(f flags) error {
 				return engine.RemoveTrackArtist(readEnvOrFile, out, os.Stdin, version, commit, f.track, f.artist, f.force)
+			},
+		},
+		{
+			section: "metadata",
+			name:    "set-duration",
+			usage:   "overwrite the duration of a track",
+			force:   true,
+			track:   "track-id",
+			seconds: true,
+			run: func(f flags) error {
+				return engine.SetDuration(readEnvOrFile, out, os.Stdin, version, commit, f.track, int32(f.seconds), f.force)
 			},
 		},
 		{

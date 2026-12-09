@@ -62,6 +62,9 @@ type SubmitListenOpts struct {
 	TrackTitleAliases []string
 	RecordingMbzID    uuid.UUID
 	Duration          int32 // in seconds
+	// DurationSource says where Duration came from. Empty means a scrobble, the
+	// usual case; importers pass models.DurationImport.
+	DurationSource    string
 	ReleaseTitle      string
 	ReleaseMbzID      uuid.UUID
 	ReleaseGroupMbzID uuid.UUID
@@ -118,6 +121,9 @@ func submitListenOnce(ctx context.Context, store submitListenStore, opts SubmitL
 
 	if opts.Artist == "" || opts.TrackTitle == "" {
 		return errors.New("track name and artist are required")
+	}
+	if opts.Duration != 0 && opts.DurationSource == "" {
+		opts.DurationSource = models.DurationScrobble
 	}
 
 	// bandaid to ensure new activity does not have sub-second precision
@@ -179,6 +185,7 @@ func submitListenOnce(ctx context.Context, store submitListenStore, opts SubmitL
 		TrackMbzID:         opts.RecordingMbzID,
 		TrackName:          opts.TrackTitle,
 		Duration:           opts.Duration,
+		DurationSource:     opts.DurationSource,
 		Mbzc:               opts.MbzCaller,
 	})
 	if err != nil {
@@ -191,8 +198,9 @@ func submitListenOnce(ctx context.Context, store submitListenStore, opts SubmitL
 		if opts.Duration != 0 {
 			l.Debug().Msg("Updating duration using request information")
 			err := store.UpdateTrack(ctx, db.UpdateTrackOpts{
-				ID:       track.ID,
-				Duration: opts.Duration,
+				ID:             track.ID,
+				Duration:       opts.Duration,
+				DurationSource: opts.DurationSource,
 			})
 			if err != nil {
 				l.Err(err).Msgf("Failed to update duration for track %s", track.Title)
@@ -206,8 +214,9 @@ func submitListenOnce(ctx context.Context, store submitListenStore, opts SubmitL
 				l.Err(err).Msg("Failed to make request to MusicBrainz")
 			} else {
 				err = store.UpdateTrack(ctx, db.UpdateTrackOpts{
-					ID:       track.ID,
-					Duration: int32(mbztrack.LengthMs / 1000),
+					ID:             track.ID,
+					Duration:       int32(mbztrack.LengthMs / 1000),
+					DurationSource: models.DurationMusicBrainz,
 				})
 				if err != nil {
 					l.Err(err).Msgf("Failed to update duration for track %s", track.Title)

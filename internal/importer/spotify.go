@@ -12,6 +12,7 @@ import (
 	"github.com/thenktor/raigeki/internal/cfg"
 	"github.com/thenktor/raigeki/internal/logger"
 	mbz "github.com/thenktor/raigeki/internal/mbz"
+	"github.com/thenktor/raigeki/internal/models"
 )
 
 type SpotifyExportItem struct {
@@ -63,6 +64,7 @@ func ImportSpotifyFile(ctx context.Context, store importStore, mbzc mbz.MusicBra
 			TrackTitle:         item.TrackName,
 			ReleaseTitle:       item.AlbumName,
 			Duration:           dur / 1000,
+			DurationSource:     models.DurationImport,
 			Time:               item.Timestamp,
 			Client:             "spotify",
 			UserID:             1,

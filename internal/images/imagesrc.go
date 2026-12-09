@@ -92,6 +92,12 @@ func Initialize(opts ImageSourceOpts) {
 	})
 }
 
+// SubsonicConfigured reports whether a music server is set up, which is the
+// source for track durations as well as for artwork.
+func SubsonicConfigured() bool {
+	return imgsrc.subsonicEnabled
+}
+
 // Shutdown stops the request queues of every initialised image provider.
 func Shutdown() {
 	imgsrc.deezerC.Shutdown()

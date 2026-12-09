@@ -12,7 +12,7 @@ import (
 func (s *Sqlite) GetExportPage(ctx context.Context, opts db.GetExportPageOpts) ([]*db.ExportItem, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT l.listened_at, l.user_id, l.client,
-		       t.id AS track_id, t.musicbrainz_id AS track_mbid, t.duration,
+		       t.id AS track_id, t.musicbrainz_id AS track_mbid, t.duration, t.duration_source,
 		       t.release_id,
 		       r.musicbrainz_id AS release_mbid, r.release_group_mbid,
 		       r.image, r.image_source, r.various_artists
@@ -42,7 +42,7 @@ func (s *Sqlite) GetExportPage(ctx context.Context, opts db.GetExportPageOpts) (
 
 		if err := rows.Scan(
 			&listenedAt, &item.UserID, &client,
-			&item.TrackID, &trackMbid, &item.TrackDuration,
+			&item.TrackID, &trackMbid, &item.TrackDuration, &item.TrackDurationSource,
 			&item.ReleaseID,
 			&releaseMbid, &releaseGroupMbid, &releaseImage, &releaseImageSrc, &variousArtists,
 		); err != nil {
