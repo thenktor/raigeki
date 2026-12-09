@@ -19,7 +19,10 @@ func RemoveTrackArtist(getenv func(string) string, w io.Writer, confirm io.Reade
 		return fmt.Errorf("RemoveTrackArtist: %w", err)
 	}
 
-	store := connectDB(l)
+	store, err := connectDB(l)
+	if err != nil {
+		return fmt.Errorf("RemoveTrackArtist: %w", err)
+	}
 	defer store.Close(ctx)
 
 	if err := removeTrackArtistData(ctx, l, store, w, confirm, trackID, artistID, force); err != nil {
@@ -85,7 +88,10 @@ func AddTrackArtist(getenv func(string) string, w io.Writer, version, commit str
 		return fmt.Errorf("AddTrackArtist: %w", err)
 	}
 
-	store := connectDB(l)
+	store, err := connectDB(l)
+	if err != nil {
+		return fmt.Errorf("AddTrackArtist: %w", err)
+	}
 	defer store.Close(ctx)
 
 	if err := addTrackArtistData(ctx, l, store, trackID, artistIDs); err != nil {

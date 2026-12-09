@@ -16,7 +16,10 @@ func ResetPassword(getenv func(string) string, w io.Writer, version, commit stri
 		return fmt.Errorf("ResetPassword: %w", err)
 	}
 
-	store := connectDB(l)
+	store, err := connectDB(l)
+	if err != nil {
+		return fmt.Errorf("ResetPassword: %w", err)
+	}
 	defer store.Close(ctx)
 
 	user, err := store.GetAdminUser(ctx)

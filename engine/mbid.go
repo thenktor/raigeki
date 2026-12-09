@@ -124,7 +124,10 @@ func SetMBID(getenv func(string) string, w io.Writer, confirm io.Reader, version
 		return fmt.Errorf("SetMBID: %w", err)
 	}
 
-	store := connectDB(l)
+	store, err := connectDB(l)
+	if err != nil {
+		return fmt.Errorf("SetMBID: %w", err)
+	}
 	defer store.Close(ctx)
 
 	if err := setMbidData(ctx, l, store, w, confirm, id, parsed, force, set); err != nil {

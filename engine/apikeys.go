@@ -23,7 +23,10 @@ func ListApiKeys(getenv func(string) string, w io.Writer, version, commit string
 		return fmt.Errorf("ListApiKeys: %w", err)
 	}
 
-	store := connectDB(l)
+	store, err := connectDB(l)
+	if err != nil {
+		return fmt.Errorf("ListApiKeys: %w", err)
+	}
 	defer store.Close(ctx)
 
 	keys, err := store.GetAllApiKeys(ctx)
@@ -57,7 +60,10 @@ func AddApiKey(getenv func(string) string, w io.Writer, version, commit, label s
 		return fmt.Errorf("AddApiKey: %w", err)
 	}
 
-	store := connectDB(l)
+	store, err := connectDB(l)
+	if err != nil {
+		return fmt.Errorf("AddApiKey: %w", err)
+	}
 	defer store.Close(ctx)
 
 	if err := addApiKeyData(ctx, l, store, w, label); err != nil {
@@ -106,7 +112,10 @@ func RenameApiKey(getenv func(string) string, w io.Writer, version, commit strin
 		return fmt.Errorf("RenameApiKey: %w", err)
 	}
 
-	store := connectDB(l)
+	store, err := connectDB(l)
+	if err != nil {
+		return fmt.Errorf("RenameApiKey: %w", err)
+	}
 	defer store.Close(ctx)
 
 	if err := renameApiKeyData(ctx, l, store, id, label); err != nil {
@@ -165,7 +174,10 @@ func DeleteApiKey(getenv func(string) string, w io.Writer, confirm io.Reader, ve
 		return fmt.Errorf("DeleteApiKey: %w", err)
 	}
 
-	store := connectDB(l)
+	store, err := connectDB(l)
+	if err != nil {
+		return fmt.Errorf("DeleteApiKey: %w", err)
+	}
 	defer store.Close(ctx)
 
 	if err := deleteApiKeyData(ctx, l, store, w, confirm, id, force); err != nil {

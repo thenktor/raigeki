@@ -52,7 +52,10 @@ func purgeImages(getenv func(string) string, w io.Writer, confirm io.Reader, ver
 		return fmt.Errorf("%s: %w", name, err)
 	}
 
-	store := connectDB(l)
+	store, err := connectDB(l)
+	if err != nil {
+		return fmt.Errorf("purgeImages: %w", err)
+	}
 	defer store.Close(ctx)
 
 	if err := purgeImageSet(ctx, l, store, w, confirm, force, set, imagecache.DeleteImage); err != nil {

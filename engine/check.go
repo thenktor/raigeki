@@ -21,7 +21,10 @@ func Check(getenv func(string) string, w io.Writer, version, commit string) erro
 		return fmt.Errorf("Check: %w", err)
 	}
 
-	store := connectDB(l)
+	store, err := connectDB(l)
+	if err != nil {
+		return fmt.Errorf("Check: %w", err)
+	}
 	defer store.Close(ctx)
 
 	if err := checkData(ctx, l, store, w); err != nil {

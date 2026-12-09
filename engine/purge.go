@@ -29,7 +29,10 @@ func PurgeDatabase(getenv func(string) string, w io.Writer, confirm io.Reader, v
 		return fmt.Errorf("PurgeDatabase: %w", err)
 	}
 
-	store := connectDB(l)
+	store, err := connectDB(l)
+	if err != nil {
+		return fmt.Errorf("PurgeDatabase: %w", err)
+	}
 	defer store.Close(ctx)
 
 	if err := purgeData(ctx, l, store, w, confirm, force); err != nil {

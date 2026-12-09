@@ -20,7 +20,10 @@ func AddListen(getenv func(string) string, w io.Writer, version, commit string, 
 		return fmt.Errorf("AddListen: %w", err)
 	}
 
-	store := connectDB(l)
+	store, err := connectDB(l)
+	if err != nil {
+		return fmt.Errorf("AddListen: %w", err)
+	}
 	defer store.Close(ctx)
 
 	if err := addListenData(ctx, l, store, trackID, timestamp, client); err != nil {
@@ -96,7 +99,10 @@ func DeleteListen(getenv func(string) string, w io.Writer, confirm io.Reader, ve
 		return fmt.Errorf("DeleteListen: %w", err)
 	}
 
-	store := connectDB(l)
+	store, err := connectDB(l)
+	if err != nil {
+		return fmt.Errorf("DeleteListen: %w", err)
+	}
 	defer store.Close(ctx)
 
 	if err := deleteListenData(ctx, l, store, w, confirm, trackID, timestamp, force); err != nil {
@@ -152,7 +158,10 @@ func DeleteListensInRange(getenv func(string) string, w io.Writer, confirm io.Re
 		return fmt.Errorf("DeleteListensInRange: %w", err)
 	}
 
-	store := connectDB(l)
+	store, err := connectDB(l)
+	if err != nil {
+		return fmt.Errorf("DeleteListensInRange: %w", err)
+	}
 	defer store.Close(ctx)
 
 	if err := deleteListensInRangeData(ctx, l, store, w, confirm, trackID, from, to, force); err != nil {

@@ -21,7 +21,10 @@ func SetDuration(getenv func(string) string, w io.Writer, confirm io.Reader, ver
 		return fmt.Errorf("SetDuration: %w", err)
 	}
 
-	store := connectDB(l)
+	store, err := connectDB(l)
+	if err != nil {
+		return fmt.Errorf("SetDuration: %w", err)
+	}
 	defer store.Close(ctx)
 
 	if err := setDurationData(ctx, l, store, w, confirm, trackID, seconds, force); err != nil {

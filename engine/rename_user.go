@@ -20,7 +20,10 @@ func RenameUser(getenv func(string) string, w io.Writer, version, commit, name s
 		return fmt.Errorf("RenameUser: %w", err)
 	}
 
-	store := connectDB(l)
+	store, err := connectDB(l)
+	if err != nil {
+		return fmt.Errorf("RenameUser: %w", err)
+	}
 	defer store.Close(ctx)
 
 	if err := renameUserData(ctx, l, store, name); err != nil {

@@ -3,9 +3,14 @@ package main
 import (
 	"bytes"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestRunHelp(t *testing.T) {
@@ -306,4 +311,21 @@ func TestRunNewWriteCommandsNeedFlags(t *testing.T) {
 			t.Errorf("%v: got %v, want a usage error", args, err)
 		}
 	}
+}
+
+// A command has no business waiting: a database directory that cannot be opened is
+// an error with the path in it, not a retry loop. The server keeps its retries.
+func TestRunFailsFastWhenTheDatabaseIsNotThere(t *testing.T) {
+	broken := filepath.Join(t.TempDir(), "not-a-directory")
+	require.NoError(t, os.WriteFile(broken, []byte("x"), 0o644))
+	t.Setenv("RAIGEKI_DB_DIR", broken)
+
+	start := time.Now()
+	var out bytes.Buffer
+	err := run([]string{"check"}, &out, "v0.4.0", "1b2c3d4")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "unable to open database file")
+	assert.Contains(t, err.Error(), broken, "the message names the directory")
+	assert.Less(t, time.Since(start), 5*time.Second, "it gave up instead of retrying")
 }

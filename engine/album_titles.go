@@ -86,7 +86,10 @@ func FixAlbumTitles(getenv func(string) string, w io.Writer, confirm io.Reader, 
 		return fmt.Errorf("FixAlbumTitles: MusicBrainz is disabled with %s", cfg.DISABLE_MUSICBRAINZ_ENV)
 	}
 
-	store := connectDB(l)
+	store, err := connectDB(l)
+	if err != nil {
+		return fmt.Errorf("FixAlbumTitles: %w", err)
+	}
 	defer store.Close(ctx)
 
 	if err := fixAlbumTitlesData(ctx, l, store, w, confirm, mbz.NewMusicBrainzClient(), fixIt, merge, useSubsonic, force, limit); err != nil {

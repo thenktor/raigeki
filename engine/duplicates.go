@@ -31,7 +31,10 @@ func FindDuplicates(getenv func(string) string, w io.Writer, version, commit, ki
 	}
 	defer l.Debug().Msg("FindDuplicates: done")
 
-	store := connectDB(l)
+	store, err := connectDB(l)
+	if err != nil {
+		return fmt.Errorf("FindDuplicates: %w", err)
+	}
 	defer store.Close(ctx)
 
 	if err := findDuplicatesData(ctx, l, store, w, kind); err != nil {

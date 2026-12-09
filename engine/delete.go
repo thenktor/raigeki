@@ -89,7 +89,10 @@ func deleteItem(getenv func(string) string, w io.Writer, confirm io.Reader, vers
 		return fmt.Errorf("%s: %w", name, err)
 	}
 
-	store := connectDB(l)
+	store, err := connectDB(l)
+	if err != nil {
+		return fmt.Errorf("deleteItem: %w", err)
+	}
 	defer store.Close(ctx)
 
 	if err := deleteData(ctx, l, store, w, confirm, force, id, set); err != nil {

@@ -21,7 +21,10 @@ func SetVariousArtists(getenv func(string) string, w io.Writer, version, commit 
 		return fmt.Errorf("SetVariousArtists: %w", err)
 	}
 
-	store := connectDB(l)
+	store, err := connectDB(l)
+	if err != nil {
+		return fmt.Errorf("SetVariousArtists: %w", err)
+	}
 	defer store.Close(ctx)
 
 	if err := setVariousArtistsData(ctx, l, store, albumID, value); err != nil {
@@ -67,7 +70,10 @@ func SetPrimaryArtist(getenv func(string) string, w io.Writer, version, commit, 
 		return fmt.Errorf("SetPrimaryArtist: %w", err)
 	}
 
-	store := connectDB(l)
+	store, err := connectDB(l)
+	if err != nil {
+		return fmt.Errorf("SetPrimaryArtist: %w", err)
+	}
 	defer store.Close(ctx)
 
 	if err := setPrimaryArtistData(ctx, l, store, kind, id, artistID, value); err != nil {

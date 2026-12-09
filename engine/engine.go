@@ -67,17 +67,37 @@ func VersionLine(version, commit string) string {
 	return fmt.Sprintf("Raigeki %s", version)
 }
 
-func connectDB(l *zerolog.Logger) db.DB {
-	l.Debug().Msg("Engine: Initializing database connection")
-	l.Info().Msg("Engine: Using SQLite database driver")
-	s, err := sqlite.New()
+// connectDB opens the database once and fails when it cannot. A command has no
+// business waiting: a wrong RAIGEKI_DB_DIR should say so instead of retrying until
+// somebody gives up. The server uses connectDBRetry.
+func connectDB(l *zerolog.Logger) (db.DB, error) {
+	return openDB(l)
+}
+
+// connectDBRetry keeps trying, for the server: a database that is not there yet —
+// a mount that comes up after the process, a copy in progress — must not turn into
+// a restart loop.
+func connectDBRetry(l *zerolog.Logger) db.DB {
+	s, err := openDB(l)
 	for err != nil {
 		l.Error().Err(err).Msg("Engine: Failed to connect to database; retrying in 5 seconds")
 		time.Sleep(5 * time.Second)
-		s, err = sqlite.New()
+		s, err = openDB(l)
+	}
+	return s
+}
+
+// openDB opens the database and puts the directory into the error: "unable to open
+// database file" alone does not tell which directory was meant.
+func openDB(l *zerolog.Logger) (db.DB, error) {
+	l.Debug().Msg("Engine: Initializing database connection")
+	l.Info().Msg("Engine: Using SQLite database driver")
+	s, err := sqlite.New()
+	if err != nil {
+		return nil, fmt.Errorf("%w (database directory: %s, see %s)", err, cfg.DBDir(), cfg.DB_DIR_ENV)
 	}
 	l.Info().Msg("Engine: Database connection established")
-	return s
+	return s, nil
 }
 
 // listenCountCheckInterval is how often the listen counters are compared with the
@@ -128,7 +148,7 @@ func Run(
 		}
 	}
 
-	store := connectDB(l)
+	store := connectDBRetry(l)
 	defer store.Close(ctx)
 
 	l.Debug().Msg("Engine: Checking for default user")

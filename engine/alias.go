@@ -122,7 +122,10 @@ func AddAlias(getenv func(string) string, w io.Writer, version, commit, kind str
 		return fmt.Errorf("AddAlias: %w", err)
 	}
 
-	store := connectDB(l)
+	store, err := connectDB(l)
+	if err != nil {
+		return fmt.Errorf("AddAlias: %w", err)
+	}
 	defer store.Close(ctx)
 
 	if err := addAliasData(ctx, l, store, id, alias, primary, set); err != nil {
@@ -199,7 +202,10 @@ func SetPrimaryAlias(getenv func(string) string, w io.Writer, version, commit, k
 		return fmt.Errorf("SetPrimaryAlias: %w", err)
 	}
 
-	store := connectDB(l)
+	store, err := connectDB(l)
+	if err != nil {
+		return fmt.Errorf("SetPrimaryAlias: %w", err)
+	}
 	defer store.Close(ctx)
 
 	if err := setPrimaryAliasData(ctx, l, store, id, alias, set); err != nil {
@@ -258,7 +264,10 @@ func DeleteAlias(getenv func(string) string, w io.Writer, confirm io.Reader, ver
 		return fmt.Errorf("DeleteAlias: %w", err)
 	}
 
-	store := connectDB(l)
+	store, err := connectDB(l)
+	if err != nil {
+		return fmt.Errorf("DeleteAlias: %w", err)
+	}
 	defer store.Close(ctx)
 
 	if err := deleteAliasData(ctx, l, store, w, confirm, id, alias, force, set); err != nil {
