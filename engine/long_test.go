@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/thenktor/raigeki/engine"
@@ -24,6 +26,8 @@ import (
 	"github.com/thenktor/raigeki/internal/cfg"
 	"github.com/thenktor/raigeki/internal/db"
 	"github.com/thenktor/raigeki/internal/db/sqlite"
+	"github.com/thenktor/raigeki/internal/logger"
+	"github.com/thenktor/raigeki/internal/mbz"
 	"github.com/thenktor/raigeki/internal/models"
 )
 
@@ -1244,4 +1248,46 @@ func TestNowPlaying(t *testing.T) {
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&result))
 	require.True(t, result.CurrentlyPlaying)
 	require.Equal(t, "花の塔", result.Track.Title)
+}
+
+// MergeAlbums reads the artists through a second connection while its transaction
+// is open, which the single-connection in-memory store cannot do — so the merge
+// path of fix-album-titles runs against the file database.
+func TestFixAlbumTitlesMerges(t *testing.T) {
+	truncateTestData(t)
+	ctx := context.Background()
+
+	artist, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Gamma Ray"})
+	require.NoError(t, err)
+	pseudo, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "Rebellion", ArtistIDs: []int32{artist.ID}, MusicBrainzID: uuid.MustParse("55555555-5555-5555-5555-555555555555")})
+	require.NoError(t, err)
+	_, err = store.SaveTrack(ctx, db.SaveTrackOpts{Title: "Rebellion", AlbumID: pseudo.ID, ArtistIDs: []int32{artist.ID}})
+	require.NoError(t, err)
+	// an album with several tracks, one of them is the title track
+	real, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "Power Plant", ArtistIDs: []int32{artist.ID}})
+	require.NoError(t, err)
+	for _, title := range []string{"Power Plant", "Another"} {
+		_, err = store.SaveTrack(ctx, db.SaveTrackOpts{Title: title, AlbumID: real.ID, ArtistIDs: []int32{artist.ID}})
+		require.NoError(t, err)
+	}
+
+	mbzc := &mbz.MbzMockCaller{Releases: map[uuid.UUID]*mbz.MusicBrainzRelease{
+		uuid.MustParse("55555555-5555-5555-5555-555555555555"): {
+			Title:        "Power Plant",
+			ArtistCredit: []mbz.MusicBrainzArtistCredit{{Name: "Gamma Ray", Artist: mbz.MusicBrainzArtist{Name: "Gamma Ray"}}},
+		},
+	}}
+
+	l := zerolog.Nop()
+	var out bytes.Buffer
+	require.NoError(t, engine.FixAlbumTitlesData(logger.NewContext(&l), &l, store, &out, strings.NewReader("FIX\n"), mbzc, true, true, false))
+
+	// the album named after its track is gone, its track hangs on the real album
+	_, err = store.GetAlbum(ctx, db.GetAlbumOpts{ID: pseudo.ID})
+	require.Error(t, err)
+	count, err := store.Count(`SELECT COUNT(*) FROM tracks WHERE release_id = ?`, real.ID)
+	require.NoError(t, err)
+	assert.EqualValues(t, 3, count)
+
+	truncateTestData(t)
 }

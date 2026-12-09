@@ -572,6 +572,49 @@ func (s *Sqlite) GetTopAlbumsPaginated(ctx context.Context, opts db.GetItemsOpts
 // that happens to be called like the track. Skipping them takes two thirds of the
 // work away and stops it from inventing wrong covers; the albums that already got
 // one keep it.
+// AlbumsNamedAfterTheirTrack lists albums that were named after their only track,
+// most listened to first: those are the ones worth looking at.
+func (s *Sqlite) AlbumsNamedAfterTheirTrack(ctx context.Context, limit int32) ([]db.AlbumNamedAfterTrack, error) {
+	if limit <= 0 {
+		limit = 1000
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT r.id, r.title, r.musicbrainz_id,
+		       COALESCE((SELECT ar.artist_id FROM artist_releases ar
+		                  WHERE ar.release_id = r.id AND ar.is_primary = 1 LIMIT 1), 0),
+		       COALESCE((SELECT awn.name FROM artist_releases ar
+		                  JOIN artists_with_name awn ON awn.id = ar.artist_id
+		                 WHERE ar.release_id = r.id AND ar.is_primary = 1 LIMIT 1), ''),
+		       (SELECT COUNT(*) FROM listens l JOIN tracks t ON l.track_id = t.id
+		         WHERE t.release_id = r.id)
+		FROM releases_with_title r
+		WHERE r.musicbrainz_id IS NOT NULL
+		  AND (SELECT COUNT(*) FROM tracks t WHERE t.release_id = r.id) = 1
+		  AND EXISTS (SELECT 1 FROM tracks t JOIN tracks_with_title twt ON twt.id = t.id
+		               WHERE t.release_id = r.id AND twt.title = r.title)
+		ORDER BY 6 DESC, r.id
+		LIMIT ?`, limit)
+	if err != nil {
+		return nil, fmt.Errorf("AlbumsNamedAfterTheirTrack: %w", err)
+	}
+	defer rows.Close()
+	var out []db.AlbumNamedAfterTrack
+	for rows.Next() {
+		var item db.AlbumNamedAfterTrack
+		var mbzID sql.NullString
+		if err := rows.Scan(&item.ID, &item.Title, &mbzID, &item.ArtistID, &item.Artist, &item.Listens); err != nil {
+			return nil, fmt.Errorf("AlbumsNamedAfterTheirTrack: scan: %w", err)
+		}
+		parsed, err := uuid.Parse(mbzID.String)
+		if err != nil {
+			continue
+		}
+		item.MbzID = parsed
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
 func (s *Sqlite) AlbumsWithoutImages(ctx context.Context, from int32) ([]*models.Album, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, musicbrainz_id, release_group_mbid, image, image_source, various_artists, title

@@ -35,6 +35,7 @@ commands:
   remove-track-artist   take one artist off a track
 
   set-duration          overwrite the duration of a track
+  fix-album-titles      correct album names that are only their track's name
   set-mbid              set the MusicBrainz ID of an artist, album or track
   set-various-artists   mark an album as a various artists release
 
@@ -452,6 +453,45 @@ A wrong ID sends every lookup for this item to the wrong entry — cover art,
 release group, duration, the matching of incoming listens. There is no way to
 clear it again, only to overwrite it with the right one.
 {{< /danger >}}
+
+## Correcting album names
+
+An import that carries no release name gives the album the name of its track — that
+is what Raigeki does, because otherwise the listen would lose its album. The result
+is an "album" called like one song, and MusicBrainz usually knows better:
+
+```sh
+sudo -u raigeki raigeki fix-album-titles
+ID     NOW                                MUSICBRAINZ          ARTIST          LISTENS  RESULT
+5678   Here I Am                          Keep in Touch        Dominoe              35  rename
+8190   Hotel California                   Hotel California     Gipsy Kings          26  not needed
+8166   Creep                              Pablo Honey          Radiohead            21  rename
+7452   Lightning Rod Avenger              Exodus to Hell       Helvetets Port       19  target exists (id 7451)
+
+12 checked: 2 to rename, 1 already correct, 1 with an existing target, 0 suspicious, 0 failed
+```
+
+The command looks up every album that has a MusicBrainz ID and is named after its
+only track — most listened first — and asks MusicBrainz for the release title. Only
+albums that pass are touched:
+
+- `not needed`: MusicBrainz agrees. These are singles, which are legitimately named
+  after their track, and the majority.
+- `rename`: the release has another title.
+- `target exists`: an album of the same artist already carries the correct title.
+  Renaming would create a duplicate, so `-merge` folds the two together instead.
+- `artist does not match`: the release names other artists, so the MusicBrainz ID on
+  the album is probably wrong. Nothing is renamed on that.
+
+Without `-fix-it` the command only reports and exits `1` when something is to do. With
+it, it asks for the word `FIX` and applies; `-limit N` looks at the first N albums
+only, which is handy for trying it out. The lookups run at the MusicBrainz rate
+limit, half a second per album by default.
+
+Renaming goes through the alias path: the corrected title becomes the display name
+with the source `MusicBrainz`, and the old one stays an alias — a client that still
+sends the track title as album name keeps matching this album instead of creating a
+third one.
 
 ## Setting the duration of a track
 

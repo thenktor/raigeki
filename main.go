@@ -101,6 +101,9 @@ type flags struct {
 	dir          string
 	file         string
 	pidFile      string
+	limit        int32
+	fixIt        bool
+	albumMerge   bool
 	after        time.Time
 	before       time.Time
 }
@@ -140,12 +143,15 @@ type command struct {
 	markPrimary bool
 	// dir registers -dir, fileFlag names the -file flag ("file" or empty),
 	// pidFile registers -pidfile.
-	dir      bool
-	fileFlag string
-	pidFile  bool
-	kinds    string
-	various  bool
-	primary  bool
+	dir        bool
+	fileFlag   string
+	pidFile    bool
+	fixIt      bool
+	albumMerge bool
+	limit      bool
+	kinds      string
+	various    bool
+	primary    bool
 	// track and artist name the flags that take an id of that kind.
 	track  string
 	artist string
@@ -216,7 +222,7 @@ func run(args []string, out io.Writer, version, commit string) error {
 		}
 		fs := flag.NewFlagSet(cmd.name, flag.ExitOnError)
 		var f flags
-		var id, from int
+		var id, from, limit int
 		if cmd.force {
 			fs.BoolVar(&f.force, "force", false, "do it without asking for confirmation")
 		}
@@ -253,6 +259,15 @@ func run(args []string, out io.Writer, version, commit string) error {
 		}
 		if cmd.fileFlag != "" {
 			fs.StringVar(&f.file, cmd.fileFlag, "", "the backup file to restore")
+		}
+		if cmd.fixIt {
+			fs.BoolVar(&f.fixIt, "fix-it", false, "rename the albums instead of only reporting them")
+		}
+		if cmd.albumMerge {
+			fs.BoolVar(&f.albumMerge, "merge", false, "merge albums whose corrected name already exists (not undoable)")
+		}
+		if cmd.limit {
+			fs.IntVar(&limit, "limit", 0, "look at this many albums at most, 0 means all")
 		}
 		if cmd.pidFile {
 			fs.StringVar(&f.pidFile, "pidfile", engine.DefaultPidFile,
@@ -297,6 +312,7 @@ func run(args []string, out io.Writer, version, commit string) error {
 		_ = fs.Parse(args[1:])
 		f.id, f.from = int32(id), int32(from)
 		f.track, f.artist = int32(trackID), int32(artistID)
+		f.limit = int32(limit)
 		f.after, f.before = after.t, before.t
 
 		if cmd.id != "" && f.id < 1 {
@@ -517,6 +533,18 @@ func commands(version, commit string, out io.Writer) []command {
 			seconds: true,
 			run: func(f flags) error {
 				return engine.SetDuration(readEnvOrFile, out, os.Stdin, version, commit, f.track, int32(f.seconds), f.force)
+			},
+		},
+		{
+			section:    "metadata",
+			name:       "fix-album-titles",
+			usage:      "correct album names that are only their track's name",
+			force:      true,
+			fixIt:      true,
+			albumMerge: true,
+			limit:      true,
+			run: func(f flags) error {
+				return engine.FixAlbumTitles(readEnvOrFile, out, os.Stdin, version, commit, f.fixIt, f.albumMerge, f.force, f.limit)
 			},
 		},
 		{

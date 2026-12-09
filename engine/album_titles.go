@@ -1,0 +1,263 @@
+package engine
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/rs/zerolog"
+
+	"github.com/thenktor/raigeki/internal/cfg"
+	"github.com/thenktor/raigeki/internal/db"
+	"github.com/thenktor/raigeki/internal/mbz"
+)
+
+// albumTitleMaxErrors stops the run when MusicBrainz keeps failing, the same
+// threshold the backfills use.
+const albumTitleMaxErrors = 10
+
+// albumTitleOutcome says what the report found for one album.
+type albumTitleOutcome string
+
+const (
+	// outcomeRename: MusicBrainz knows a different title.
+	outcomeRename albumTitleOutcome = "rename"
+	// outcomeSame: the album is named like its track because that is its name —
+	// a single. Nothing to do.
+	outcomeSame albumTitleOutcome = "same"
+	// outcomeSuspicious: the release names other artists, so the ID on the album
+	// may be wrong. Nothing is renamed on a guess.
+	outcomeSuspicious albumTitleOutcome = "artist does not match"
+	// outcomeTwin: an album of the same artist already has the correct title;
+	// renaming would create two albums with one name.
+	outcomeTwin albumTitleOutcome = "target exists"
+	// outcomeFailed: MusicBrainz did not answer.
+	outcomeFailed albumTitleOutcome = "lookup failed"
+)
+
+// albumTitleCheck is one row of the report.
+type albumTitleCheck struct {
+	album   db.AlbumNamedAfterTrack
+	current string
+	outcome albumTitleOutcome
+	twinID  int32
+	err     error
+}
+
+// FixAlbumTitles looks up the albums that an import named after their only track
+// and corrects the name from MusicBrainz. Without fixIt it only reports.
+func FixAlbumTitles(getenv func(string) string, w io.Writer, confirm io.Reader, version, commit string, fixIt, merge, force bool, limit int32) error {
+	l, ctx, err := initLogger(getenv, version, commit, w)
+	if err != nil {
+		return fmt.Errorf("FixAlbumTitles: %w", err)
+	}
+
+	if cfg.MusicBrainzDisabled() {
+		return fmt.Errorf("FixAlbumTitles: MusicBrainz is disabled with %s", cfg.DISABLE_MUSICBRAINZ_ENV)
+	}
+
+	store := connectDB(l)
+	defer store.Close(ctx)
+
+	if err := fixAlbumTitlesData(ctx, l, store, w, confirm, mbz.NewMusicBrainzClient(), fixIt, merge, force, limit); err != nil {
+		return fmt.Errorf("FixAlbumTitles: %w", err)
+	}
+	return nil
+}
+
+// FixAlbumTitlesData exposes the deciding part for tests that need the file
+// database, where MergeAlbums can do its work.
+func FixAlbumTitlesData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, confirm io.Reader, mbzc mbz.MusicBrainzCaller, fixIt, merge, force bool) error {
+	return fixAlbumTitlesData(ctx, l, store, w, confirm, mbzc, fixIt, merge, force, 0)
+}
+
+// fixAlbumTitlesData is the part that decides and writes, separated so a test can
+// hand in its own store and caller.
+func fixAlbumTitlesData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, confirm io.Reader, mbzc mbz.MusicBrainzCaller, fixIt, merge, force bool, limit int32) error {
+	albums, err := store.AlbumsNamedAfterTheirTrack(ctx, limit)
+	if err != nil {
+		return err
+	}
+	if len(albums) == 0 {
+		fmt.Fprintln(w, "No album is named after its only track.")
+		return nil
+	}
+
+	checks := make([]albumTitleCheck, 0, len(albums))
+	consecutiveErrs := 0
+	for _, album := range albums {
+		if consecutiveErrs >= albumTitleMaxErrors {
+			l.Warn().Msg("FixAlbumTitles: MusicBrainz keeps failing, stopping; run it again later")
+			break
+		}
+
+		check := albumTitleCheck{album: album, current: album.Title}
+		release, err := mbzc.GetRelease(ctx, album.MbzID)
+		switch {
+		case err != nil:
+			consecutiveErrs++
+			l.Err(err).Int32("album_id", album.ID).Str("title", album.Title).
+				Msg("FixAlbumTitles: MusicBrainz did not answer")
+			check.outcome, check.err = outcomeFailed, err
+		default:
+			consecutiveErrs = 0
+			check.current = release.Title
+			switch {
+			case sameTitle(album.Title, release.Title):
+				check.outcome = outcomeSame
+			case !titleArtistFits(album.Artist, release):
+				check.outcome = outcomeSuspicious
+			default:
+				twin, err := store.GetAlbum(ctx, db.GetAlbumOpts{Title: release.Title, ArtistID: album.ArtistID})
+				if err == nil && twin != nil && twin.ID != album.ID {
+					check.outcome, check.twinID = outcomeTwin, twin.ID
+				} else {
+					check.outcome = outcomeRename
+				}
+			}
+		}
+		checks = append(checks, check)
+	}
+
+	writeAlbumTitleReport(w, checks)
+
+	changes := 0
+	for _, c := range checks {
+		if c.outcome == outcomeRename || (merge && c.outcome == outcomeTwin) {
+			changes++
+		}
+	}
+	if changes == 0 {
+		return nil
+	}
+	if !fixIt {
+		return fmt.Errorf("%s to fix, run again with -fix-it", pluralChanges(changes))
+	}
+
+	question := fmt.Sprintf("This renames %s from what MusicBrainz knows", pluralAlbums(changes))
+	if merge {
+		question += " and merges the albums whose target already exists"
+	}
+	question += "."
+	ok, err := confirmed(w, confirm, force, question, "FIX")
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errNothingChanged
+	}
+
+	var renamed, merged int
+	for _, c := range checks {
+		if c.outcome == outcomeRename {
+			if err := renameAlbumTo(ctx, store, c.album.ID, c.current); err != nil {
+				l.Err(err).Int32("album_id", c.album.ID).Msg("FixAlbumTitles: failed to rename")
+				continue
+			}
+			renamed++
+			l.Info().Int32("album_id", c.album.ID).Str("from", c.album.Title).Str("to", c.current).
+				Msg("FixAlbumTitles: renamed the album")
+			continue
+		}
+		if merge && c.outcome == outcomeTwin {
+			// the album that is named after its track goes, the real one stays
+			if err := store.MergeAlbums(ctx, c.album.ID, c.twinID, false); err != nil {
+				l.Err(err).Int32("album_id", c.album.ID).Int32("target_id", c.twinID).
+					Msg("FixAlbumTitles: failed to merge")
+				continue
+			}
+			merged++
+			l.Info().Int32("album_id", c.album.ID).Int32("target_id", c.twinID).
+				Msg("FixAlbumTitles: merged the album into the one that already had the name")
+		}
+	}
+
+	fmt.Fprintf(w, "\nRenamed %d, merged %d.\n", renamed, merged)
+	return nil
+}
+
+// renameAlbumTo makes title the name that is shown, and keeps the old one as an
+// alias so a client that still sends it matches this album instead of creating a
+// second one.
+func renameAlbumTo(ctx context.Context, store db.DB, albumID int32, title string) error {
+	if err := store.SaveAlbumAliases(ctx, albumID, []string{title}, "MusicBrainz"); err != nil {
+		return err
+	}
+	return store.SetPrimaryAlbumAlias(ctx, albumID, title)
+}
+
+// writeAlbumTitleReport prints one line per album.
+func writeAlbumTitleReport(w io.Writer, checks []albumTitleCheck) {
+	table := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(table, "ID\tNOW\tMUSICBRAINZ\tARTIST\tLISTENS\tRESULT")
+	summary := map[albumTitleOutcome]int{}
+	for _, c := range checks {
+		summary[c.outcome]++
+		result := string(c.outcome)
+		if c.outcome == outcomeTwin {
+			result += fmt.Sprintf(" (id %d)", c.twinID)
+		}
+		if c.outcome == outcomeSame {
+			result = "not needed"
+		}
+		fmt.Fprintf(table, "%d\t%s\t%s\t%s\t%d\t%s\n",
+			c.album.ID, truncate(c.album.Title, 34), truncate(c.current, 34),
+			truncate(c.album.Artist, 20), c.album.Listens, result)
+	}
+	table.Flush()
+
+	fmt.Fprintf(w, "\n%d checked: %d to rename, %d already correct, %d with an existing target, %d suspicious, %d failed\n",
+		len(checks), summary[outcomeRename], summary[outcomeSame], summary[outcomeTwin],
+		summary[outcomeSuspicious], summary[outcomeFailed])
+	if n := summary[outcomeTwin]; n == 1 {
+		fmt.Fprintln(w, "1 of them has an album of the same artist under the correct name; -merge folds it in.")
+	} else if n > 1 {
+		fmt.Fprintf(w, "%d of them have an album of the same artist under the correct name; -merge folds them in.\n", n)
+	}
+}
+
+// sameTitle compares two titles the way a database does: case and surrounding
+// spaces are not a difference worth renaming for.
+func sameTitle(a, b string) bool {
+	return strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(b))
+}
+
+// titleArtistFits reports whether the release MusicBrainz returned names the same
+// artist as the album. A miss means the MusicBrainz ID on the album probably points
+// at a different release, so renaming would be a guess.
+func titleArtistFits(artist string, release *mbz.MusicBrainzRelease) bool {
+	if len(release.ArtistCredit) == 0 {
+		return true
+	}
+	for _, credit := range release.ArtistCredit {
+		if sameTitle(credit.Name, artist) {
+			return true
+		}
+	}
+	return false
+}
+
+// truncate keeps a column readable in the report.
+func truncate(s string, max int) string {
+	runes := []rune(s)
+	if len(runes) <= max {
+		return s
+	}
+	return string(runes[:max-1]) + "…"
+}
+
+func pluralAlbums(n int) string {
+	if n == 1 {
+		return "1 album"
+	}
+	return fmt.Sprintf("%d albums", n)
+}
+
+func pluralChanges(n int) string {
+	if n == 1 {
+		return "1 album"
+	}
+	return fmt.Sprintf("%d albums", n)
+}

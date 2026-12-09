@@ -138,6 +138,7 @@ commands:
   remove-track-artist   take one artist off a track
 
   set-duration          overwrite the duration of a track
+  fix-album-titles      correct album names that are only their track's name
   set-mbid              set the MusicBrainz ID of an artist, album or track
   set-various-artists   mark an album as a various artists release
 

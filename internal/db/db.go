@@ -49,6 +49,21 @@ type AlbumStore interface {
 	CountNewAlbums(ctx context.Context, timeframe Timeframe) (int64, error)
 	AlbumsWithoutImages(ctx context.Context, from int32) ([]*models.Album, error)
 	AlbumsWithoutReleaseGroupID(ctx context.Context, from int32) ([]AlbumMbzIDs, error)
+	// AlbumsNamedAfterTheirTrack lists albums whose name is only the name of
+	// their single track: an import without a release name produced them, so the
+	// name is not a release name at all. Only albums with a MusicBrainz ID are
+	// listed — for the others there is nothing to compare the name with.
+	AlbumsNamedAfterTheirTrack(ctx context.Context, limit int32) ([]AlbumNamedAfterTrack, error)
+}
+
+// AlbumNamedAfterTrack is one row of that list, with what the report needs.
+type AlbumNamedAfterTrack struct {
+	ID       int32
+	Title    string
+	MbzID    uuid.UUID
+	ArtistID int32
+	Artist   string
+	Listens  int64
 }
 
 type TrackStore interface {
