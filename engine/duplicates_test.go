@@ -3,6 +3,7 @@ package engine
 import (
 	"bytes"
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/rs/zerolog"
@@ -50,6 +51,12 @@ func TestFindDuplicatesData(t *testing.T) {
 	saveAlbumWithTrack(other.ID, "Collision Course", "One")
 	saveAlbumWithTrack(other.ID, "Collision course", "Two")
 
+	// the same track title on an album of the same name, but by another artist:
+	// not a duplicate, and the artist is part of the key
+	third, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Cover Band"})
+	require.NoError(t, err)
+	saveAlbumWithTrack(third.ID, "Heresy", "Heresy")
+
 	var out bytes.Buffer
 	require.ErrorContains(t, findDuplicatesData(logCtx, &l, store, &out, ""), "groups, see above")
 
@@ -58,6 +65,13 @@ func TestFindDuplicatesData(t *testing.T) {
 	assert.Contains(t, report, "StormWarrior")
 	assert.Contains(t, report, "Stormwarrior")
 	assert.Contains(t, report, "Albums, same spelling (1 group)")
+	// "Heresy" by Paradox and "Heresy" by Cover Band share title and album name
+	// but not the artist, so no track group may contain both
+	for _, line := range strings.Split(report, "\n") {
+		if strings.Contains(line, "Heresy") && strings.Contains(line, "Cover Band") {
+			t.Fatalf("tracks of different artists were grouped: %s", line)
+		}
+	}
 	assert.Contains(t, report, "Albums, spelling differs (1 group)")
 	assert.Contains(t, report, "Collision Course")
 	assert.Contains(t, report, "Nothing was changed")

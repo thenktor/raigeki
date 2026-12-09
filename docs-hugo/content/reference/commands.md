@@ -136,14 +136,20 @@ ID    NAME             MBID  LISTENS
 Albums, same spelling (557 groups)
 ...
 
-728 groups in total. Nothing was changed.
+Tracks, same spelling (19 groups)
+ID     NAME              ALBUM              ARTIST           MBID  LISTENS
+21733  Monoten + Minimal Der Sinn des Lebens Welle: Erdball   -         30
+31003  Monoten + Minimal Der Sinn des Lebens Welle: Erdball   -         17
+
+655 groups in total. Nothing was changed.
 ```
 
 Two kinds of group, because they need different confidence: **same spelling** is a
 duplicate for sure, **spelling differs** is a case or space difference that a human
 should look at. Within a group the entry with the most listens comes first — that is
-the one to keep. Albums are compared together with their artist and tracks with their
-album, so the same title on different albums is not reported.
+the one to keep. What distinguishes an entry is part of the comparison: an album by
+its artist, a track by its artist *and* its album. "Heresy" on an album called
+"Heresy" by another band is a cover, not a duplicate.
 
 `-kind artist|album|track` narrows it down; without it all three are reported. The
 command changes nothing and exits `1` when it found a group, like `check`.

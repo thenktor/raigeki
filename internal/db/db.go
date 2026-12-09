@@ -164,11 +164,14 @@ type DuplicateStore interface {
 	DuplicateTracks(ctx context.Context) ([]DuplicateItem, error)
 }
 
-// DuplicateItem is one entry of that report. Group is what the name belongs to: the
-// artist of an album, the album of a track; empty for artists.
+// DuplicateItem is one entry of that report. All three of Artist, Group and Name
+// belong to the key: the same title under another artist, or on another album, is
+// another track. Group is the album for a track and empty otherwise, Artist is empty
+// for an artist.
 type DuplicateItem struct {
 	ID      int32
 	Name    string
+	Artist  string
 	Group   string
 	HasMbz  bool
 	Listens int64

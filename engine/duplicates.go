@@ -100,7 +100,9 @@ func findDuplicatesData(ctx context.Context, l *zerolog.Logger, store db.DB, w i
 func groupDuplicates(items []db.DuplicateItem) [][]db.DuplicateItem {
 	byKey := map[string][]db.DuplicateItem{}
 	for _, item := range items {
-		key := fold(item.Group) + "\x00" + fold(item.Name)
+		// artist, album and title together: the same title under another artist or
+		// on another album is another track, not a duplicate
+		key := fold(item.Artist) + "\x00" + fold(item.Group) + "\x00" + fold(item.Name)
 		byKey[key] = append(byKey[key], item)
 	}
 
@@ -162,13 +164,15 @@ func writeDuplicateGroups(w io.Writer, kind, what string, groups [][]db.Duplicat
 	}
 	fmt.Fprintf(w, "%s (%s)\n", title, pluralGroups(len(groups)))
 
-	// what the name belongs to is worth a column for albums and tracks, not for
-	// artists — there it is empty
-	groupLabel := map[string]string{"album": "Artist", "track": "Album"}[kind]
+	// albums are compared by artist, tracks by artist and album; an artist has
+	// neither
 	table := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprint(table, "ID\tNAME\t")
-	if groupLabel != "" {
-		fmt.Fprintf(table, "%s\t", groupLabel)
+	if kind == "track" {
+		fmt.Fprint(table, "ALBUM\t")
+	}
+	if kind == "track" || kind == "album" {
+		fmt.Fprint(table, "ARTIST\t")
 	}
 	fmt.Fprintln(table, "MBID\tLISTENS")
 	for _, members := range groups {
@@ -178,13 +182,16 @@ func writeDuplicateGroups(w io.Writer, kind, what string, groups [][]db.Duplicat
 				mbz = "yes"
 			}
 			fmt.Fprintf(table, "%d\t%s\t", item.ID, item.Name)
-			if groupLabel != "" {
+			if kind == "track" {
 				fmt.Fprintf(table, "%s\t", item.Group)
+			}
+			if kind == "track" || kind == "album" {
+				fmt.Fprintf(table, "%s\t", item.Artist)
 			}
 			fmt.Fprintf(table, "%s\t%d\n", mbz, item.Listens)
 		}
 		// a blank line between groups, so they stay apart
-		fmt.Fprintln(table, "\t\t\t")
+		fmt.Fprintln(table, "\t\t\t\t")
 	}
 	table.Flush()
 	fmt.Fprintln(w)
