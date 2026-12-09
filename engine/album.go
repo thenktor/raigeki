@@ -129,6 +129,107 @@ func setPrimaryArtistData(ctx context.Context, l *zerolog.Logger, store db.DB, k
 	return nil
 }
 
+// RemoveAlbumArtist takes an artist off an album and off the tracks of it, which
+// is what add-track-artist put there: a link below the album without one above
+// it would be half a credit. The artist stays as long as another track credits
+// them.
+func RemoveAlbumArtist(getenv func(string) string, w io.Writer, confirm io.Reader, version, commit string, albumID, artistID int32, force bool) error {
+	l, ctx, err := initLogger(getenv, version, commit, w)
+	if err != nil {
+		return fmt.Errorf("RemoveAlbumArtist: %w", err)
+	}
+
+	store, err := connectDB(l)
+	if err != nil {
+		return fmt.Errorf("RemoveAlbumArtist: %w", err)
+	}
+	defer store.Close(ctx)
+
+	if err := removeAlbumArtistData(ctx, l, store, w, confirm, albumID, artistID, force); err != nil {
+		return fmt.Errorf("RemoveAlbumArtist: %w", err)
+	}
+	return nil
+}
+
+// removeAlbumArtistData is the part that talks to the database, separated so a
+// test can hand in its own store.
+func removeAlbumArtistData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, confirm io.Reader, albumID, artistID int32, force bool) error {
+	album, err := store.GetAlbum(ctx, db.GetAlbumOpts{ID: albumID})
+	if err != nil || album == nil {
+		return fmt.Errorf("no album with id %d", albumID)
+	}
+	artist, err := store.GetArtist(ctx, db.GetArtistOpts{ID: artistID})
+	if err != nil || artist == nil {
+		return fmt.Errorf("no artist with id %d", artistID)
+	}
+
+	linked, err := store.GetArtistsForAlbum(ctx, albumID)
+	if err != nil {
+		return fmt.Errorf("read the artists of album %d: %w", albumID, err)
+	}
+	var onAlbum *models.Artist
+	for _, a := range linked {
+		if a.ID == artistID {
+			onAlbum = a
+			break
+		}
+	}
+	if onAlbum == nil {
+		return fmt.Errorf("the album %q has no artist %q", album.Title, artist.Name)
+	}
+	// The last link of an album is not a credit to take away: the trigger deletes
+	// the release with it, and the tracks and the listens go with the release.
+	if len(linked) == 1 {
+		return fmt.Errorf("the artist %q is the only one of the album %q; removing it would delete the album with its tracks and listens, use delete-album for that", artist.Name, album.Title)
+	}
+	if onAlbum.IsPrimary {
+		return fmt.Errorf("%q is the primary artist of the album %q, make another one primary first", artist.Name, album.Title)
+	}
+
+	tracks, primaryOn, err := store.ArtistOnAlbum(ctx, albumID, artistID)
+	if err != nil {
+		return fmt.Errorf("read the tracks of album %d: %w", albumID, err)
+	}
+	if len(primaryOn) > 0 {
+		return fmt.Errorf("%q is the primary artist of %s of the album %q, make another one primary first", artist.Name, pluralTracks(len(primaryOn)), album.Title)
+	}
+
+	question := fmt.Sprintf("This removes the artist %q from the album %q%s. If that was the artist's last track, the artist is deleted with it.",
+		artist.Name, album.Title, trackClause(tracks))
+	ok, err := confirmed(w, confirm, force, question, "DELETE")
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errNothingDeleted
+	}
+
+	if err := store.UpdateAlbum(ctx, db.UpdateAlbumOpts{ID: albumID, RemoveArtists: []int32{artistID}}); err != nil {
+		return fmt.Errorf("remove artist %d from album %d: %w", artistID, albumID, err)
+	}
+	l.Info().Msgf("Removed the artist %q (%d) from the album %q (%d)%s", artist.Name, artistID, album.Title, albumID, trackClause(tracks))
+	return nil
+}
+
+// trackClause says how many tracks of an album lost a link, or nothing when the
+// album carried the artist without any of its tracks doing so.
+func trackClause(n int) string {
+	switch n {
+	case 0:
+		return ""
+	case 1:
+		return " and its only track"
+	}
+	return fmt.Sprintf(" and %d of its tracks", n)
+}
+
+func pluralTracks(n int) string {
+	if n == 1 {
+		return "1 track"
+	}
+	return fmt.Sprintf("%d tracks", n)
+}
+
 type primaryArtistSet struct {
 	noun    string
 	label   func(context.Context, db.DB, int32) (string, error)

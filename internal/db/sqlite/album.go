@@ -313,6 +313,36 @@ func (s *Sqlite) UpdateAlbum(ctx context.Context, opts db.UpdateAlbumOpts) error
 			return fmt.Errorf("UpdateAlbum: image: %w", err)
 		}
 	}
+	if len(opts.RemoveArtists) > 0 {
+		for _, aid := range opts.RemoveArtists {
+			// The tracks first: the album must not keep an artist that none of
+			// its tracks names any more.
+			if _, err := tx.ExecContext(ctx, `
+				DELETE FROM artist_tracks
+				WHERE artist_id = ?
+				  AND is_primary = false
+				  AND track_id IN (SELECT id FROM tracks WHERE release_id = ?)`,
+				aid, opts.ID); err != nil {
+				return fmt.Errorf("UpdateAlbum: RemoveArtists: track links: %w", err)
+			}
+			if _, err := tx.ExecContext(ctx, `
+				DELETE FROM artist_releases
+				WHERE artist_id = ? AND release_id = ? AND is_primary = false`,
+				aid, opts.ID); err != nil {
+				return fmt.Errorf("UpdateAlbum: RemoveArtists: album link: %w", err)
+			}
+		}
+		// A track the removal left without any artist is a leftover, unless it
+		// has listens: those are a history somebody wants to keep.
+		if err := cleanReleaseTracks(ctx, tx, opts.ID); err != nil {
+			return fmt.Errorf("UpdateAlbum: %w", err)
+		}
+		for _, aid := range opts.RemoveArtists {
+			if err := cleanArtist(ctx, tx, aid); err != nil {
+				return fmt.Errorf("UpdateAlbum: %w", err)
+			}
+		}
+	}
 	if opts.VariousArtistsUpdate {
 		v := 0
 		if opts.VariousArtistsValue {
@@ -439,6 +469,44 @@ func (s *Sqlite) SetPrimaryAlbumAlias(ctx context.Context, id int32, alias strin
 		}
 	}
 	return tx.Commit()
+}
+
+// ArtistOnAlbum counts the tracks of an album that credit an artist and names the
+// ones that credit them first.
+func (s *Sqlite) ArtistOnAlbum(ctx context.Context, albumID, artistID int32) (int, []string, error) {
+	var tracks int
+	if err := s.db.QueryRowContext(ctx, `
+		SELECT COUNT(*)
+		FROM artist_tracks at2
+		JOIN tracks t ON t.id = at2.track_id
+		WHERE t.release_id = ? AND at2.artist_id = ?`,
+		albumID, artistID).Scan(&tracks); err != nil {
+		return 0, nil, fmt.Errorf("ArtistOnAlbum: count: %w", err)
+	}
+
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT twt.title
+		FROM artist_tracks at2
+		JOIN tracks t ON t.id = at2.track_id
+		JOIN tracks_with_title twt ON twt.id = t.id
+		WHERE t.release_id = ? AND at2.artist_id = ? AND at2.is_primary = 1
+		ORDER BY twt.title`, albumID, artistID)
+	if err != nil {
+		return 0, nil, fmt.Errorf("ArtistOnAlbum: primary: %w", err)
+	}
+	defer rows.Close()
+	var primary []string
+	for rows.Next() {
+		var title string
+		if err := rows.Scan(&title); err != nil {
+			return 0, nil, fmt.Errorf("ArtistOnAlbum: primary: %w", err)
+		}
+		primary = append(primary, title)
+	}
+	if err := rows.Err(); err != nil {
+		return 0, nil, fmt.Errorf("ArtistOnAlbum: primary: %w", err)
+	}
+	return tracks, primary, nil
 }
 
 func (s *Sqlite) AddArtistsToAlbum(ctx context.Context, opts db.AddArtistsToAlbumOpts) error {

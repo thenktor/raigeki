@@ -1174,6 +1174,96 @@ func TestUpdateArtists_Track(t *testing.T) {
 	truncateTestData(t)
 }
 
+func TestUpdateArtists_Album(t *testing.T) {
+	ctx := context.Background()
+	truncateTestData(t)
+
+	// Two artists on one album, both on both of its tracks, with a listen on
+	// each track: the data the scrobbler produces.
+	first, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Album First"})
+	require.NoError(t, err)
+	second, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Album Second"})
+	require.NoError(t, err)
+	album, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "Shared Album", ArtistIDs: []int32{first.ID, second.ID}})
+	require.NoError(t, err)
+	userID, err := store.Count(`SELECT id FROM users LIMIT 1`)
+	require.NoError(t, err)
+	var tracks []int32
+	for i, title := range []string{"One", "Two"} {
+		track, err := store.SaveTrack(ctx, db.SaveTrackOpts{Title: title, AlbumID: album.ID, ArtistIDs: []int32{first.ID, second.ID}})
+		require.NoError(t, err)
+		require.NoError(t, store.SaveListen(ctx, db.SaveListenOpts{
+			TrackID: track.ID,
+			Time:    time.Now().Add(-time.Duration(i+1) * time.Minute),
+			UserID:  int32(userID),
+		}))
+		tracks = append(tracks, track.ID)
+	}
+
+	// the artist credited first on the album stays
+	require.ErrorContains(t, engine.RemoveAlbumArtist(noEnv, io.Discard, strings.NewReader("DELETE\n"), "vTest", "testsha", album.ID, first.ID, false),
+		"is the primary artist of the album")
+
+	// nothing happens without the word
+	require.ErrorContains(t, engine.RemoveAlbumArtist(noEnv, io.Discard, strings.NewReader("ja\n"), "vTest", "testsha", album.ID, second.ID, false),
+		"nothing was deleted")
+
+	// unknown ids and an artist that is not on the album are refused before
+	// anything is written
+	require.ErrorContains(t, engine.RemoveAlbumArtist(noEnv, io.Discard, strings.NewReader("DELETE\n"), "vTest", "testsha", 999999, second.ID, false),
+		"no album with id 999999")
+	require.ErrorContains(t, engine.RemoveAlbumArtist(noEnv, io.Discard, strings.NewReader("DELETE\n"), "vTest", "testsha", album.ID, 999999, false),
+		"no artist with id 999999")
+
+	// happy path: the artist goes from the album and from both of its tracks
+	require.NoError(t, engine.RemoveAlbumArtist(noEnv, io.Discard, strings.NewReader("DELETE\n"), "vTest", "testsha", album.ID, second.ID, false))
+	assertNoOrphans(t, "remove-album-artist")
+
+	count, err := store.Count(`SELECT COUNT(*) FROM artist_releases WHERE release_id = $1 AND artist_id = $2`, album.ID, second.ID)
+	require.NoError(t, err)
+	assert.Zero(t, count, "the album still credits the artist")
+
+	for _, trackID := range tracks {
+		count, err = store.Count(`SELECT COUNT(*) FROM artist_tracks WHERE track_id = $1 AND artist_id = $2`, trackID, second.ID)
+		require.NoError(t, err)
+		assert.Zero(t, count, "track %d still credits the artist", trackID)
+		count, err = store.Count(`SELECT COUNT(*) FROM artist_tracks WHERE track_id = $1 AND artist_id = $2`, trackID, first.ID)
+		require.NoError(t, err)
+		assert.EqualValues(t, 1, count, "track %d lost its other artist", trackID)
+	}
+
+	// the artist had no other track, so the removal takes the artist with it
+	count, err = store.Count(`SELECT COUNT(*) FROM artists WHERE id = $1`, second.ID)
+	require.NoError(t, err)
+	assert.Zero(t, count, "the artist without a track was kept")
+
+	truncateTestData(t)
+}
+
+// The last artist of an album is not a credit to take away: the release and its
+// tracks would go with it, and their listens too.
+func TestRemoveAlbumArtistRefusesTheLastArtist(t *testing.T) {
+	ctx := context.Background()
+	truncateTestData(t)
+
+	only, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Album Only"})
+	require.NoError(t, err)
+	album, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "One Artist Album", ArtistIDs: []int32{only.ID}})
+	require.NoError(t, err)
+	// the flag is what decides: a single artist that is not the primary one gets
+	// past the first check and must still be refused
+	require.NoError(t, store.SetPrimaryAlbumArtist(ctx, album.ID, only.ID, false))
+
+	require.ErrorContains(t, engine.RemoveAlbumArtist(noEnv, io.Discard, strings.NewReader("DELETE\n"), "vTest", "testsha", album.ID, only.ID, false),
+		"is the only one of the album")
+
+	exists, err := store.RowExists(`SELECT EXISTS (SELECT 1 FROM artist_releases WHERE release_id = $1)`, album.ID)
+	require.NoError(t, err)
+	assert.True(t, exists, "the refusal wrote something")
+
+	truncateTestData(t)
+}
+
 func TestManualListen(t *testing.T) {
 	truncateTestData(t)
 	t.Run("Submit Listens", doSubmitListens)

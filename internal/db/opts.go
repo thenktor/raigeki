@@ -123,6 +123,10 @@ type UpdateAlbumOpts struct {
 	ClearImage           bool
 	VariousArtistsUpdate bool
 	VariousArtistsValue  bool
+	// RemoveArtists takes album artists off the release and off every track of
+	// it. Primary links are left alone: the caller refuses those before it gets
+	// here.
+	RemoveArtists []int32
 }
 
 type UpdateUserOpts struct {

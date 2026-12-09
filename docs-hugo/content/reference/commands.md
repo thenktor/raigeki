@@ -34,6 +34,7 @@ commands:
   add-track-artist      link artists to a track, and to its album
   set-primary-artist    credit an artist first on a track or an album
   remove-track-artist   take one artist off a track
+  remove-album-artist   take one artist off an album and its tracks
 
   set-duration          overwrite the duration of a track
   fix-album-titles      correct album names that are only their track's name
@@ -523,6 +524,28 @@ It removes the link from the track only; the album keeps the artist.
 {{< danger >}}
 If that was the artist's last track, the artist itself is deleted with the link —
 the same cleanup that runs after a merge.
+{{< /danger >}}
+
+## Taking an artist off an album
+
+```sh
+sudo -u raigeki raigeki remove-album-artist -album-id 153 -artist-id 224
+```
+
+The same credit, one level up: the artist goes from the album and from every
+track of it, since a track link without an album link would be half a credit. The
+command asks for the word `DELETE`, `-force` skips it.
+
+Two artists are refused. The one credited **first** on the album, or on any of its
+tracks, because the item would be left without a name — make another one primary
+with [Crediting an artist first](#crediting-an-artist-first). And the only artist
+of the album: removing it would delete the album with its tracks and their
+listens, which is what `delete-album` is for and what it says.
+
+{{< danger >}}
+Beneath the two refusals the cleanup is the one after a merge: a track the removal
+leaves without any artist is deleted unless it has listens, and the artist itself
+goes when no track credits them any more.
 {{< /danger >}}
 
 ## Setting a MusicBrainz ID

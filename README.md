@@ -139,6 +139,7 @@ commands:
   add-track-artist      link artists to a track, and to its album
   set-primary-artist    credit an artist first on a track or an album
   remove-track-artist   take one artist off a track
+  remove-album-artist   take one artist off an album and its tracks
 
   set-duration          overwrite the duration of a track
   fix-album-titles      correct album names that are only their track's name

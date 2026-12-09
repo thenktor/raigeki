@@ -41,6 +41,10 @@ type AlbumStore interface {
 	UpdateAlbum(ctx context.Context, opts UpdateAlbumOpts) error
 	SetPrimaryAlbumAlias(ctx context.Context, id int32, alias string) error
 	AddArtistsToAlbum(ctx context.Context, opts AddArtistsToAlbumOpts) error
+	// ArtistOnAlbum counts the tracks of an album that credit an artist and
+	// names the ones that credit them first: an album link cannot go while a
+	// track of that album still points at the artist as its first.
+	ArtistOnAlbum(ctx context.Context, albumID, artistID int32) (tracks int, primary []string, err error)
 	DeleteAlbum(ctx context.Context, id int32) error
 	DeleteAlbumAlias(ctx context.Context, id int32, alias string) error
 	MergeAlbums(ctx context.Context, fromId, toId int32, replaceImage bool) error

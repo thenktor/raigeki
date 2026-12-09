@@ -559,6 +559,18 @@ func commands(version, commit string, out io.Writer) []command {
 			},
 		},
 		{
+			section: "artists",
+			name:    "remove-album-artist",
+			usage:   "take one artist off an album and its tracks",
+			force:   true,
+			id:      "album-id",
+			idHelp:  "the album to take the artist off",
+			artist:  "artist-id",
+			run: func(f flags) error {
+				return engine.RemoveAlbumArtist(readEnvOrFile, out, os.Stdin, version, commit, f.id, f.artist, f.force)
+			},
+		},
+		{
 			section: "metadata",
 			name:    "set-duration",
 			usage:   "overwrite the duration of a track",
