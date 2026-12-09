@@ -48,16 +48,21 @@ func BackfillTrackDurations(
 
 			// The music server first: cheaper, faster, and it covers tracks
 			// MusicBrainz cannot help with.
+			l.Debug().Int32("track_id", track.ID).Str("title", track.Title).
+				Msg("BackfillTrackDurations: asking the music server (Subsonic API)")
 			if seconds, ok := durationFromMusicServer(ctx, store, track); ok {
 				if err := store.UpdateTrack(ctx, db.UpdateTrackOpts{
 					ID:             track.ID,
 					Duration:       seconds,
 					DurationSource: models.DurationSubsonic,
 				}); err != nil {
-					l.Err(err).Str("title", track.Title).Msg("BackfillTrackDurations: failed to store the duration from the music server")
+					l.Err(err).Int32("track_id", track.ID).Str("title", track.Title).
+						Str("source", models.DurationSubsonic).
+						Msg("BackfillTrackDurations: failed to store the duration")
 				} else {
-					l.Debug().Str("title", track.Title).Int32("duration_seconds", seconds).
-						Msg("BackfillTrackDurations: took the duration from the music server")
+					l.Info().Int32("track_id", track.ID).Str("title", track.Title).
+						Str("source", models.DurationSubsonic).Int32("duration_seconds", seconds).
+						Msg("BackfillTrackDurations: duration filled")
 				}
 				continue
 			}
@@ -67,16 +72,19 @@ func BackfillTrackDurations(
 			}
 
 			l.Debug().
+				Int32("track_id", track.ID).
 				Str("title", track.Title).
 				Str("mbz_id", track.MbzID.String()).
-				Msg("BackfillTrackDurations: Backfilling duration from MusicBrainz")
+				Msg("BackfillTrackDurations: asking MusicBrainz")
 
 			mbzTrack, err := mbzCaller.GetTrack(ctx, *track.MbzID)
 			if err != nil {
 				consecutiveErrs++
 				l.Err(err).
+					Int32("track_id", track.ID).
 					Str("title", track.Title).
-					Msg("BackfillTrackDurations: Failed to fetch track from MusicBrainz")
+					Str("mbz_id", track.MbzID.String()).
+					Msg("BackfillTrackDurations: failed to ask MusicBrainz")
 				if consecutiveErrs >= backfillMaxErrors {
 					l.Warn().Msg("BackfillTrackDurations: MusicBrainz keeps failing, stopping; the remaining tracks are retried on the next start")
 					return nil
@@ -87,8 +95,9 @@ func BackfillTrackDurations(
 
 			if mbzTrack.LengthMs <= 0 {
 				l.Debug().
+					Int32("track_id", track.ID).
 					Str("title", track.Title).
-					Msg("BackfillTrackDurations: MusicBrainz track has no duration")
+					Msg("BackfillTrackDurations: MusicBrainz knows no duration")
 				continue
 			}
 
@@ -101,13 +110,17 @@ func BackfillTrackDurations(
 			})
 			if err != nil {
 				l.Err(err).
+					Int32("track_id", track.ID).
 					Str("title", track.Title).
-					Msg("BackfillTrackDurations: Failed to update track duration")
+					Str("source", models.DurationMusicBrainz).
+					Msg("BackfillTrackDurations: failed to store the duration")
 			} else {
 				l.Info().
+					Int32("track_id", track.ID).
 					Str("title", track.Title).
+					Str("source", models.DurationMusicBrainz).
 					Int32("duration_seconds", durationSeconds).
-					Msg("BackfillTrackDurations: Track duration backfilled successfully")
+					Msg("BackfillTrackDurations: duration filled")
 			}
 		}
 	}

@@ -51,7 +51,7 @@ func SearchSongs(ctx context.Context, query string) ([]Song, error) {
 		return nil, fmt.Errorf("SearchSongs: %w", err)
 	}
 	l.Debug().Str("query", query).Int("songs", len(resp.SubsonicResponse.SearchResult3.Song)).
-		Msg("SearchSongs: got songs from the music server")
+		Msg("SearchSongs: got songs from the music server (Subsonic API)")
 	return resp.SubsonicResponse.SearchResult3.Song, nil
 }
 

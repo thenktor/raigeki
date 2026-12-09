@@ -472,8 +472,9 @@ takes `-force`. It also says where the old value came from, because the database
 records that: `scrobble`, `musicbrainz`, `subsonic`, `import`, `manual` — or
 `unknown` for everything that was there before Raigeki recorded it.
 
-When a duration is missing, Raigeki asks the configured music server first and
-MusicBrainz afterwards, see [RAIGEKI_SUBSONIC_URL](/reference/configuration#raigeki_subsonic_url).
+When a duration is missing, Raigeki asks the configured music server first — the
+Subsonic API of your Navidrome, Gonic or Airsonic — and MusicBrainz afterwards, see
+[RAIGEKI_SUBSONIC_URL](/reference/configuration#raigeki_subsonic_url).
 
 ## Adding a listen
 
