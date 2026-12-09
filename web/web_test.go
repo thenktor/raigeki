@@ -140,6 +140,9 @@ func get(t *testing.T, h http.Handler, path string, headers map[string]string) *
 	return rec
 }
 
+// Every top list numbers its entries left of the artwork.
+const itemRank = `<span class="item-rank">1</span>`
+
 // Track, listen and album rows link the artist to its page.
 const artistSub = `<span class="item-sub"><a href="/artist/1">Test Artist</a></span>`
 
@@ -155,11 +158,11 @@ func TestPagesRender(t *testing.T) {
 		want []string
 	}{
 		// track and listen rows link the artist, album rows keep the plain name
-		{"/", []string{"Your listening", "Test Artist", "Test Track", "Top artists", `class="ph artist"`, `class="ph disc"`, artistSub}},
+		{"/", []string{"Your listening", "Test Artist", "Test Track", "Top artists", `class="ph artist"`, `class="ph disc"`, artistSub, itemRank}},
 		{"/listens", []string{"Listens", "Test Track", artistSub}},
-		{"/chart/top/artists", []string{"Top artists", "Test Artist", `class="ph artist"`}},
-		{"/chart/top/albums", []string{"Top albums", "Test Album", artistSub}},
-		{"/chart/top/tracks", []string{"Top tracks", "Test Track", artistSub}},
+		{"/chart/top/artists", []string{"Top artists", "Test Artist", `class="ph artist"`, itemRank}},
+		{"/chart/top/albums", []string{"Top albums", "Test Album", artistSub, itemRank}},
+		{"/chart/top/tracks", []string{"Top tracks", "Test Track", artistSub, itemRank}},
 		{"/rewind", []string{"Rewind"}},
 		{"/artist/1", []string{"Test Artist", "listens", `class="ph xl artist"`, `href="https://musicbrainz.org/artist/11111111-1111-1111-1111-111111111111"`}},
 		// albums and tracks without artwork fall back to the disc, artists to the silhouette

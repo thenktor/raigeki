@@ -10,6 +10,7 @@
 
 {{define "itemRow"}}
 <li class="item">
+  {{if .Rank}}<span class="item-rank">{{.Rank}}</span>{{end}}
   <a class="art" href="{{.URL}}">
     <span class="ph{{if .Placeholder}} {{.Placeholder}}{{end}}" aria-hidden="true">{{if not .Placeholder}}{{initial .Title}}{{end}}</span>
     {{if .Image}}<img src="{{.Image}}" alt="" loading="lazy" width="56" height="56">{{end}}

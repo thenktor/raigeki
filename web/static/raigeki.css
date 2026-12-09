@@ -228,6 +228,18 @@ code {
 }
 .item:hover { background: var(--bg-3); }
 
+/* The placement, left of the artwork. A fixed width keeps the covers in one
+   column while the numbers stay right-aligned against it, and the monospace
+   face keeps "1" from sliding next to the cover. */
+.item-rank {
+  flex: none;
+  min-width: 3.2ch;
+  text-align: right;
+  color: var(--fg);
+  font-family: var(--mono);
+  font-weight: 700;
+}
+
 .art { flex: none; display: grid; }
 /* The placeholder is always rendered and the artwork is stacked on top of it,
    so an image that fails to load (cache entry gone, source offline) degrades to
