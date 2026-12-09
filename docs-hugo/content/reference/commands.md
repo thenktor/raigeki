@@ -203,9 +203,6 @@ and names how many merges it is about to do. Groups without a clear winner are l
 alone and counted in the summary; the command then exits `1`, because there is
 something left to decide by hand.
 
-For a group where every member has an ID, the music server is the tie-breaker: it
-knows which of those recordings it actually holds. That method is not built yet.
-
 Resolving a group is a merge, which is not undoable — for artists:
 
 ```sh

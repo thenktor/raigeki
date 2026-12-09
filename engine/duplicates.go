@@ -19,9 +19,7 @@ import (
 // duplicateKinds are the kinds -kind accepts, in report order.
 var duplicateKinds = []string{"artist", "album", "track"}
 
-// fixMethods are the ways -fix can decide a merge on its own. A method that needs a
-// source Raigeki does not have yet — the music server, to tell which MusicBrainz ID
-// the library actually holds — is not one of them.
+// fixMethods are the ways -fix-by can decide a merge on its own.
 var fixMethods = []string{"mbid", "listens"}
 
 // mergePlan is one merge the report decided on.
