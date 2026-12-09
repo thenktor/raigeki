@@ -17,6 +17,7 @@ commands:
   version               print the version and the commit it was built from
   check                 report rows the cleanup missed and check the listen counters
   backup                write a copy of the database into a directory
+  find-duplicates       report entries that differ only in spelling
 
   reset-password        generate a new admin password and invalidate the sessions
   rename-user           rename the admin user
@@ -115,6 +116,46 @@ row is orphaned or the counters disagree. A track without a listen is not an
 error: it is waiting for one, or a merge has yet to pick it up. The other three
 counts should stay at `0` — an artist without a track or a release without an
 artist is a leftover, and nothing removes it on its own.
+
+## Finding duplicates
+
+Two spellings of one band are two artists in the database, because a listen matches
+an artist by its name: "StormWarrior" and "Stormwarrior" are separate rows, and their
+albums and listens are separate too. `find-duplicates` reports the groups:
+
+```sh
+sudo -u raigeki raigeki find-duplicates
+Artists, spelling differs (14 groups)
+ID    NAME             MBID  LISTENS
+2558  VAST             yes       459
+1179  Vast             -           1
+
+282   StormWarrior     yes       418
+283   Stormwarrior     -          16
+
+Albums, same spelling (557 groups)
+...
+
+728 groups in total. Nothing was changed.
+```
+
+Two kinds of group, because they need different confidence: **same spelling** is a
+duplicate for sure, **spelling differs** is a case or space difference that a human
+should look at. Within a group the entry with the most listens comes first — that is
+the one to keep. Albums are compared together with their artist and tracks with their
+album, so the same title on different albums is not reported.
+
+`-kind artist|album|track` narrows it down; without it all three are reported. The
+command changes nothing and exits `1` when it found a group, like `check`.
+
+Resolving a group is a merge, which is not undoable — for artists:
+
+```sh
+sudo -u raigeki raigeki merge-artist -into-id 282 -from-id 283
+```
+
+The merged-in name stays as an alias, so a client that sends the other spelling keeps
+matching the same artist.
 
 ## Backing up the database
 

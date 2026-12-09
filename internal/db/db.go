@@ -156,6 +156,24 @@ type ExportStore interface {
 	GetExportPage(ctx context.Context, opts GetExportPageOpts) ([]*ExportItem, error)
 }
 
+// DuplicateStore answers the names the duplicate report compares: entries that are
+// spelled differently and may still be the same thing.
+type DuplicateStore interface {
+	DuplicateArtists(ctx context.Context) ([]DuplicateItem, error)
+	DuplicateAlbums(ctx context.Context) ([]DuplicateItem, error)
+	DuplicateTracks(ctx context.Context) ([]DuplicateItem, error)
+}
+
+// DuplicateItem is one entry of that report. Group is what the name belongs to: the
+// artist of an album, the album of a track; empty for artists.
+type DuplicateItem struct {
+	ID      int32
+	Name    string
+	Group   string
+	HasMbz  bool
+	Listens int64
+}
+
 // OrphanStore reports the rows the cleanup after a merge or a delete is meant to
 // remove. Nothing prunes them on its own, so they accumulate silently.
 type OrphanStore interface {
@@ -192,6 +210,7 @@ type DB interface {
 	ImageStore
 	ExportStore
 	OrphanStore
+	DuplicateStore
 	Ping(ctx context.Context) error
 	Close(ctx context.Context)
 	PurgeAllData(ctx context.Context) error

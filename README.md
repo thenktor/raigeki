@@ -120,6 +120,7 @@ commands:
   version               print the version and the commit it was built from
   check                 report rows the cleanup missed and check the listen counters
   backup                write a copy of the database into a directory
+  find-duplicates       report entries that differ only in spelling
 
   reset-password        generate a new admin password and invalidate the sessions
   rename-user           rename the admin user

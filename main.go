@@ -142,6 +142,8 @@ type command struct {
 	seconds bool
 	// markPrimary registers -primary with a default of false, for add-alias.
 	markPrimary bool
+	// kindOptional makes -kind a filter instead of a requirement.
+	kindOptional bool
 	// dir registers -dir, fileFlag names the -file flag ("file" or empty),
 	// pidFile registers -pidfile.
 	dir        bool
@@ -330,7 +332,7 @@ func run(args []string, out io.Writer, version, commit string) error {
 		if cmd.from != "" && f.id == f.from {
 			return usageError{fmt.Sprintf("-%s and -%s must be different items", cmd.id, cmd.from)}
 		}
-		if cmd.kind && f.kind == "" {
+		if cmd.kind && !cmd.kindOptional && f.kind == "" {
 			return usageError{fmt.Sprintf("%s needs -kind, run %q for an overview", cmd.name, "raigeki help")}
 		}
 		if cmd.mbid && f.mbid == "" {
@@ -399,6 +401,17 @@ func commands(version, commit string, out io.Writer) []command {
 				return engine.Backup(readEnvOrFile, out, version, commit, f.dir)
 			},
 			dir: true,
+		},
+		{
+			section:      "info",
+			name:         "find-duplicates",
+			usage:        "report entries that differ only in spelling",
+			kind:         true,
+			kindOptional: true,
+			kinds:        "artist, album, track",
+			run: func(f flags) error {
+				return engine.FindDuplicates(readEnvOrFile, out, version, commit, f.kind)
+			},
 		},
 		{
 			section: "account",
