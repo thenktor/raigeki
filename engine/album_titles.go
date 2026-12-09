@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog"
@@ -100,6 +101,51 @@ func FixAlbumTitlesData(ctx context.Context, l *zerolog.Logger, store db.DB, w i
 	return fixAlbumTitlesData(ctx, l, store, w, confirm, mbzc, fixIt, merge, false, false, 0)
 }
 
+// writeAlbumTitleConfig prints what the run uses before it starts. The credentials
+// of the music server are masked: the line ends up in logs and tickets, and the
+// parameters are the instance's key.
+func writeAlbumTitleConfig(w io.Writer, useSubsonic bool) {
+	table := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	if useSubsonic {
+		fmt.Fprintf(table, "Source\tmusic server (Subsonic API)\n")
+		fmt.Fprintf(table, "%s\t%s\n", cfg.SUBSONIC_URL_ENV, cfg.SubsonicUrl())
+		fmt.Fprintf(table, "%s\t%s\n", cfg.SUBSONIC_PARAMS_ENV, maskParams(cfg.SubsonicParams()))
+		fmt.Fprintf(table, "%s\t%g/s\n", cfg.SUBSONIC_RATE_LIMIT_ENV, cfg.SubsonicRateLimit())
+	} else {
+		fmt.Fprintf(table, "Source\tMusicBrainz\n")
+		fmt.Fprintf(table, "%s\t%g/s\n", cfg.MUSICBRAINZ_RATE_LIMIT_ENV, cfg.MusicBrainzRateLimit())
+	}
+	table.Flush()
+	fmt.Fprintln(w)
+}
+
+// maskParams keeps the names of the authentication parameters and hides their
+// values: "apiKey=nds_…" instead of the key.
+func maskParams(params string) string {
+	if strings.TrimSpace(params) == "" {
+		return "(not set)"
+	}
+	parts := strings.Split(params, "&")
+	for i, part := range parts {
+		key, value, found := strings.Cut(part, "=")
+		if !found {
+			parts[i] = key + "=…"
+			continue
+		}
+		parts[i] = key + "=" + firstRunes(value, 4) + "…"
+	}
+	return strings.Join(parts, "&")
+}
+
+// firstRunes returns at most n runes, for a masked value.
+func firstRunes(s string, n int) string {
+	runes := []rune(s)
+	if len(runes) <= n {
+		return s
+	}
+	return string(runes[:n])
+}
+
 // fixAlbumTitlesData is the part that decides and writes, separated so a test can
 // hand in its own store and caller.
 func fixAlbumTitlesData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, confirm io.Reader, mbzc mbz.MusicBrainzCaller, fixIt, merge, useSubsonic, force bool, limit int32) error {
@@ -112,9 +158,18 @@ func fixAlbumTitlesData(ctx context.Context, l *zerolog.Logger, store db.DB, w i
 		return nil
 	}
 
+	writeAlbumTitleConfig(w, useSubsonic)
+
 	checks := make([]albumTitleCheck, 0, len(albums))
 	consecutiveErrs := 0
-	for _, album := range albums {
+	started, lastLog := time.Now(), time.Now()
+	for i, album := range albums {
+		// A run over a thousand albums takes a minute; say where it is instead of
+		// leaving the terminal empty.
+		if time.Since(lastLog) >= 5*time.Second {
+			l.Info().Msgf("FixAlbumTitles: %d of %d checked (%s)", i, len(albums), time.Since(started).Round(time.Second))
+			lastLog = time.Now()
+		}
 		if consecutiveErrs >= albumTitleMaxErrors {
 			l.Warn().Msg("FixAlbumTitles: MusicBrainz keeps failing, stopping; run it again later")
 			break
@@ -290,32 +345,62 @@ func renameAlbumTo(ctx context.Context, store db.DB, albumID int32, title string
 
 // writeAlbumTitleReport prints one line per album.
 func writeAlbumTitleReport(w io.Writer, checks []albumTitleCheck) {
-	table := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(table, "ID\tNOW\tFOUND\tSOURCE\tARTIST\tLISTENS\tRESULT")
+	var rename, merge, skipped []albumTitleCheck
 	summary := map[albumTitleOutcome]int{}
 	for _, c := range checks {
 		summary[c.outcome]++
-		result := string(c.outcome)
-		if c.outcome == outcomeTwin {
-			result += fmt.Sprintf(" (id %d)", c.twinID)
+		switch c.outcome {
+		case outcomeRename:
+			rename = append(rename, c)
+		case outcomeTwin:
+			merge = append(merge, c)
+		default:
+			skipped = append(skipped, c)
 		}
-		if c.outcome == outcomeSame {
-			result = "not needed"
-		}
-		fmt.Fprintf(table, "%d\t%s\t%s\t%s\t%s\t%d\t%s\n",
-			c.album.ID, truncate(c.album.Title, 34), truncate(c.found, 34),
-			string(c.source), truncate(c.album.Artist, 20), c.album.Listens, result)
 	}
-	table.Flush()
+
+	writeCheckTable(w, "Rename", rename)
+	writeCheckTable(w, "Merge (needs -merge)", merge)
+	writeCheckTable(w, "Skipped", skipped)
 
 	fmt.Fprintf(w, "\n%d checked: %d to rename, %d already correct, %d with an existing target, %d suspicious, %d without an album name, %d not found, %d failed\n",
 		len(checks), summary[outcomeRename], summary[outcomeSame], summary[outcomeTwin],
 		summary[outcomeSuspicious], summary[outcomeNoAlbumTag], summary[outcomeNotFound], summary[outcomeFailed])
-	if n := summary[outcomeTwin]; n == 1 {
-		fmt.Fprintln(w, "1 of them has an album of the same artist under the correct name; -merge folds it in.")
-	} else if n > 1 {
-		fmt.Fprintf(w, "%d of them have an album of the same artist under the correct name; -merge folds them in.\n", n)
+}
+
+// writeCheckTable prints one group of the report, so the three outcomes do not have
+// to be picked apart from a single list.
+func writeCheckTable(w io.Writer, title string, checks []albumTitleCheck) {
+	fmt.Fprintf(w, "%s (%d)\n", title, len(checks))
+	if len(checks) == 0 {
+		fmt.Fprintln(w, "  none")
+		fmt.Fprintln(w)
+		return
 	}
+	table := tabwriter.NewWriter(w, 2, 0, 2, ' ', 0)
+	fmt.Fprintln(table, "\tID\tNOW\tFOUND\tARTIST\tLISTENS\tNOTE")
+	for _, c := range checks {
+		note := ""
+		switch c.outcome {
+		case outcomeTwin:
+			note = fmt.Sprintf("into id %d", c.twinID)
+		case outcomeSame:
+			note = "single, nothing to do"
+		case outcomeNoAlbumTag:
+			note = "the source has no album for the track"
+		case outcomeSuspicious:
+			note = "another artist, not renamed"
+		case outcomeFailed:
+			note = "lookup failed"
+		case outcomeNotFound:
+			note = "the source does not know the track"
+		}
+		fmt.Fprintf(table, "\t%d\t%s\t%s\t%s\t%d\t%s\n",
+			c.album.ID, truncate(c.album.Title, 34), truncate(c.found, 30),
+			truncate(c.album.Artist, 20), c.album.Listens, note)
+	}
+	table.Flush()
+	fmt.Fprintln(w)
 }
 
 // sameTitle compares two titles the way a database does: case and surrounding

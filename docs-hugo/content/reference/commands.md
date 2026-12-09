@@ -458,40 +458,50 @@ clear it again, only to overwrite it with the right one.
 
 An import that carries no release name gives the album the name of its track — that
 is what Raigeki does, because otherwise the listen would lose its album. The result
-is an "album" called like one song, and MusicBrainz usually knows better:
+is an "album" called like one song, and both MusicBrainz and the music server usually
+know better:
 
 ```sh
 sudo -u raigeki raigeki fix-album-titles
-ID     NOW                                MUSICBRAINZ          ARTIST          LISTENS  RESULT
-5678   Here I Am                          Keep in Touch        Dominoe              35  rename
-8190   Hotel California                   Hotel California     Gipsy Kings          26  not needed
-8166   Creep                              Pablo Honey          Radiohead            21  rename
-7452   Lightning Rod Avenger              Exodus to Hell       Helvetets Port       19  target exists (id 7451)
+Source                          MusicBrainz
+RAIGEKI_MUSICBRAINZ_RATE_LIMIT  0.5/s
 
-12 checked: 2 to rename, 1 already correct, 1 with an existing target, 0 suspicious, 0 failed
+Rename (2)
+  ID     NOW                   FOUND         ARTIST         LISTENS  NOTE
+  5678   Here I Am             Keep in Touch Dominoe             35
+  8166   Creep                 Pablo Honey   Radiohead           21
+
+Merge (needs -merge) (1)
+  ID     NOW                   FOUND         ARTIST         LISTENS  NOTE
+  7452   Lightning Rod Avenger Exodus to Hell Helvetets Port      19  into id 7451
+
+Skipped (9)
+  8190   Hotel California      Hotel California Gipsy Kings      26  single, nothing to do
+
+12 checked: 2 to rename, 7 already correct, 1 with an existing target, 0 suspicious, 0 without an album name, 0 not found, 0 failed
 ```
 
-The command looks up every album that has a MusicBrainz ID and is named after its
-only track — most listened first — and asks MusicBrainz for the release title. Only
-albums that pass are touched:
+Before it starts, the command prints what it will use — the source and its rate
+limit. With `-subsonic` that is `RAIGEKI_SUBSONIC_URL`, `RAIGEKI_SUBSONIC_PARAMS` and
+`RAIGEKI_SUBSONIC_RATE_LIMIT`; the credentials are masked, only the name of the
+authentication parameter survives. During a run it says every five seconds how far it
+is, because a thousand albums take a minute.
 
-- `not needed`: MusicBrainz agrees. These are singles, which are legitimately named
+The report has a table per outcome: what can be renamed, what would be a merge, and
+what is skipped — with the reason in the last column.
+
+### Albums with a MusicBrainz ID
+
+The default source. Every album that has a release ID and is named after its only
+track is looked up, most listened to first, and only these outcomes leave it alone:
+
+- `single, nothing to do`: MusicBrainz agrees. These are singles, legitimately named
   after their track, and the majority.
-- `rename`: the release has another title.
-- `target exists`: an album of the same artist already carries the correct title.
-  Renaming would create a duplicate, so `-merge` folds the two together instead.
-- `artist does not match`: the release names other artists, so the MusicBrainz ID on
-  the album is probably wrong. Nothing is renamed on that.
-
-Without `-fix-it` the command only reports and exits `1` when something is to do. With
-it, it asks for the word `FIX` and applies; `-limit N` looks at the first N albums
-only, which is handy for trying it out. The lookups run at the MusicBrainz rate
-limit, half a second per album by default.
-
-Renaming goes through the alias path: the corrected title becomes the display name
-with the source `MusicBrainz`, and the old one stays an alias — a client that still
-sends the track title as album name keeps matching this album instead of creating a
-third one.
+- `another artist, not renamed`: the release names other artists, so the ID on the
+  album is probably wrong. Nothing is renamed on that.
+- `with an existing target` (the merge table): an album of the same artist already
+  carries the correct title. Renaming would create a duplicate, so `-merge` folds the
+  two together instead.
 
 ### Albums without a MusicBrainz ID
 
@@ -501,22 +511,33 @@ files belongs to:
 
 ```sh
 sudo -u raigeki raigeki fix-album-titles -subsonic
-ID     NOW                        FOUND          SOURCE    ARTIST          LISTENS  RESULT
-6083   Love to blame (DJ Lee …)   Cambodia       subsonic  Apoptygma Ber…       28  rename
-5044   Bierstein                                 subsonic  Katzenpisse          99  no album tag
-6184   StarLight                                 subsonic  4tune8               27  not in the library
+ID     NOW                        FOUND          ARTIST          LISTENS  RESULT
+6083   Love to blame (DJ Lee …)   Cambodia       Apoptygma Ber…       28  rename
+5044   Bierstein                                 Katzenpisse          99  the source has no album for the track
+6184   StarLight                                4tune8               27  the source does not know the track
 ```
 
-`-subsonic` switches the source and the selection: albums *without* a MusicBrainz ID.
-The track is looked up by its recording ID when it has one, otherwise by title and
-artist with the album as tie-breaker — the same rules as for durations — and the
-album name of the hit is what counts. `no album tag` means the file itself carries no
-album, so there is nothing to rename to.
+`-subsonic` switches source and selection: albums *without* a MusicBrainz ID. The
+track is looked up by its recording ID when it has one, otherwise by title and artist
+with the album as tie-breaker — the same rules as for durations — and the album name
+of the hit is what counts. `the source has no album for the track` means the file
+behind that track carries no album tag, so there is nothing to rename to.
 
-The numbers from a production library: of 1 000 albums, 150 have a different album in
-the music server, 271 have a name an album of the same artist already carries (a
-merge, `-merge`), 68 have no album tag and 506 are not in the library at all. A run
-takes under a minute — the server answers 25 requests per second.
+The numbers from a production library: of 1 324 albums, 160 have a different album in
+the music server, 329 have a name an album of the same artist already carries (a
+merge), 85 carry no album tag and 745 are not in the library at all. A run takes about
+a minute at 25 requests per second.
+
+### Applying
+
+Without `-fix-it` the command only reports and exits `1` when something is to do. With
+it, it asks for the word `FIX` and applies; `-limit N` looks at the first N albums
+only, which is handy for trying it out.
+
+Renaming goes through the alias path: the corrected title becomes the display name
+with the source `MusicBrainz` or `subsonic`, and the old one stays an alias — a client
+that still sends the track title as album name keeps matching this album instead of
+creating a third one.
 
 ## Setting the duration of a track
 

@@ -67,9 +67,15 @@ func TestFixAlbumTitlesReportAndFix(t *testing.T) {
 
 	report := out.String()
 	assert.Contains(t, report, "Pablo Honey")
-	assert.Contains(t, report, "rename")
-	assert.Contains(t, report, "not needed")
-	assert.Contains(t, report, "1 checked"[:0]+"2 checked: 1 to rename, 1 already correct, 0 with an existing target")
+	// the three outcomes have their own table
+	assert.Contains(t, report, "Rename (1)")
+	assert.Contains(t, report, "Merge (needs -merge) (0)")
+	assert.Contains(t, report, "Skipped (1)")
+	assert.Contains(t, report, "single, nothing to do")
+	assert.Contains(t, report, "2 checked: 1 to rename, 1 already correct, 0 with an existing target")
+	// what the run uses is printed before it starts, the credentials masked
+	assert.Contains(t, report, "Source")
+	assert.Contains(t, report, "RAIGEKI_MUSICBRAINZ_RATE_LIMIT")
 
 	// nothing changed without -fix-it
 	album, err := store.GetAlbum(ctx, db.GetAlbumOpts{ID: wrong})
@@ -127,8 +133,8 @@ func TestFixAlbumTitlesTargetExists(t *testing.T) {
 	// the report says why.
 	var out bytes.Buffer
 	require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, nil, mbzc, false, false, false, false, 0))
-	assert.Contains(t, out.String(), "target exists")
-	assert.Contains(t, out.String(), "-merge folds it in")
+	assert.Contains(t, out.String(), "Merge (needs -merge) (1)")
+	assert.Contains(t, out.String(), "into id 2")
 
 	// without -merge the pseudo album keeps its name
 	album, err := store.GetAlbum(ctx, db.GetAlbumOpts{ID: pseudo})
@@ -159,7 +165,7 @@ func TestFixAlbumTitlesArtistMismatch(t *testing.T) {
 
 	var out bytes.Buffer
 	require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, strings.NewReader("FIX\n"), mbzc, true, false, false, true, 0))
-	assert.Contains(t, out.String(), "artist does not match")
+	assert.Contains(t, out.String(), "another artist, not renamed")
 
 	album, err := store.GetAlbum(ctx, db.GetAlbumOpts{ID: albumID})
 	require.NoError(t, err)
