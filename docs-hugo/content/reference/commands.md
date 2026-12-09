@@ -16,6 +16,7 @@ to the server and its database. `raigeki help` prints the list:
 commands:
   version               print the version and the commit it was built from
   check                 report rows the cleanup missed and check the listen counters
+  backup                write a copy of the database into a directory
 
   reset-password        generate a new admin password and invalidate the sessions
   rename-user           rename the admin user
@@ -49,6 +50,7 @@ commands:
   merge-album           merge the album -from-id into -into-id and delete the former
   merge-track           merge the track -from-id into -into-id and delete the former
 
+  restore               replace the database with a backup, needs -file
   purge-artist-images   forget the stored artist pictures
   purge-album-images    forget the stored album covers
   purge-database        delete all listening data, keep users and keys
@@ -112,6 +114,78 @@ row is orphaned or the counters disagree. A track without a listen is not an
 error: it is waiting for one, or a merge has yet to pick it up. The other three
 counts should stay at `0` — an artist without a track or a release without an
 artist is a leftover, and nothing removes it on its own.
+
+## Backing up the database
+
+`backup` writes a copy of the database — the whole library, the users, the keys and
+the image ids — and nothing else:
+
+```sh
+sudo -u raigeki raigeki backup -dir /var/backups
+Wrote /var/backups/raigeki-2026-12-09-085901.db
+      4.9 MiB, schema 6, 18888 listens
+
+Restore: stop Raigeki, then
+  raigeki restore -file /var/backups/raigeki-2026-12-09-085901.db
+```
+
+`-dir` is the directory to write into, the current one by default; it has to exist,
+so a typo does not scatter backups somewhere unexpected. The name carries the date
+and time, and an existing name is refused instead of overwritten.
+
+The copy is made with SQLite's `VACUUM INTO`, not with `cp`: it reads through the
+database engine, so a copy taken while Raigeki runs contains what the write-ahead
+log holds. A plain file copy would miss the last transactions. The file is compacted
+and verified (`PRAGMA integrity_check`) before the command reports it.
+
+Not included, on purpose: `image_cache` (226 MB in the test data, everything in it
+can be fetched again) and `import`/`import_complete` (the files you imported, already
+read and recorded as listens).
+
+## Restoring a backup
+
+```sh
+sudo -u raigeki raigeki restore -file /var/backups/raigeki-2026-12-09-085901.db
+Raigeki must be stopped. This destroys the current database in /var/db/raigeki and
+replaces it with /var/backups/raigeki-2026-12-09-085901.db (18888 listens, schema 6).
+Type DESTROY_AND_RESTORE to continue:
+```
+
+The command asks for that whole word, not for a `y`, and `-force` skips it. It
+checks the file first: a truncated file, a file that is not a database and a
+database without the Raigeki tables are refused before anything is touched.
+
+The command also checks whether the server really is gone instead of believing you.
+`-pidfile` defaults to `/var/run/raigeki.pid`, the file the shipped service files
+write — and it is only consulted when that file exists:
+
+```sh
+sudo -u raigeki raigeki restore -file /var/backups/raigeki-2026-12-09-085901.db
+Restore: Raigeki is still running (pid 94131 from /var/run/raigeki.pid); stop it
+first, or pass -force if that file is out of date
+```
+
+A missing file counts as "not running", so a system without one needs no flag; a
+file without a number in it is an error; and `-force` overrides a process that is
+still alive (it then warns instead of refusing). Under systemd the unit is
+`Type=simple` and keeps the pid in memory, so there is no file to point at — add
+`PIDFile=` where your unit writes one, or pass `-pidfile` yourself.
+
+Three things happen, in this order: the file is copied next to the target and only
+renamed over it when the copy is complete, so an interrupted restore leaves the old
+database in place; the old `raigeki.db-wal` and `raigeki.db-shm` are removed; and the
+file mode of the old database is taken over. The old files have to go — SQLite
+answers `database disk image is malformed` when it finds a write-ahead log from a
+different database next to the file.
+
+**Raigeki has to be stopped.** The command trusts you to do that; if the server is
+still running it keeps its own handles on the file it just lost, and the next writes
+go nowhere. A backup with an older schema is migrated on the next start.
+
+{{< danger >}}
+There is no undo. Everything that was written after the backup was taken is gone,
+including listens, accounts and API keys created since.
+{{< /danger >}}
 
 ## Resetting the password
 

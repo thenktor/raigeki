@@ -119,6 +119,7 @@ lists them:
 commands:
   version               print the version and the commit it was built from
   check                 report rows the cleanup missed and check the listen counters
+  backup                write a copy of the database into a directory
 
   reset-password        generate a new admin password and invalidate the sessions
   rename-user           rename the admin user
@@ -152,6 +153,7 @@ commands:
   merge-album           merge the album -from-id into -into-id and delete the former
   merge-track           merge the track -from-id into -into-id and delete the former
 
+  restore               replace the database with a backup, needs -file
   purge-artist-images   forget the stored artist pictures
   purge-album-images    forget the stored album covers
   purge-database        delete all listening data, keep users and keys

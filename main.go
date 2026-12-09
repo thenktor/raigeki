@@ -98,6 +98,9 @@ type flags struct {
 	primary      bool
 	timestamp    int64
 	seconds      int
+	dir          string
+	file         string
+	pidFile      string
 	after        time.Time
 	before       time.Time
 }
@@ -135,9 +138,14 @@ type command struct {
 	seconds bool
 	// markPrimary registers -primary with a default of false, for add-alias.
 	markPrimary bool
-	kinds       string
-	various     bool
-	primary     bool
+	// dir registers -dir, fileFlag names the -file flag ("file" or empty),
+	// pidFile registers -pidfile.
+	dir      bool
+	fileFlag string
+	pidFile  bool
+	kinds    string
+	various  bool
+	primary  bool
 	// track and artist name the flags that take an id of that kind.
 	track  string
 	artist string
@@ -239,6 +247,16 @@ func run(args []string, out io.Writer, version, commit string) error {
 		}
 		if cmd.rename {
 			fs.StringVar(&f.name, "name", "", "the new name")
+		}
+		if cmd.dir {
+			fs.StringVar(&f.dir, "dir", ".", "the directory to write the backup into")
+		}
+		if cmd.fileFlag != "" {
+			fs.StringVar(&f.file, cmd.fileFlag, "", "the backup file to restore")
+		}
+		if cmd.pidFile {
+			fs.StringVar(&f.pidFile, "pidfile", engine.DefaultPidFile,
+				"a pid file to check whether the server is still running; only used when it exists")
 		}
 		if cmd.seconds {
 			fs.IntVar(&f.seconds, "seconds", 0, "the length of the track in seconds")
@@ -350,6 +368,15 @@ func commands(version, commit string, out io.Writer) []command {
 			run: func(flags) error {
 				return engine.Check(readEnvOrFile, out, version, commit)
 			},
+		},
+		{
+			section: "info",
+			name:    "backup",
+			usage:   "write a copy of the database into a directory",
+			run: func(f flags) error {
+				return engine.Backup(readEnvOrFile, out, version, commit, f.dir)
+			},
+			dir: true,
 		},
 		{
 			section: "account",
@@ -619,6 +646,17 @@ func commands(version, commit string, out io.Writer) []command {
 			idHelp:  "the id of the item that survives (see the URL in the web interface)",
 			run: func(f flags) error {
 				return engine.MergeTrack(readEnvOrFile, out, os.Stdin, version, commit, f.id, f.from, f.force)
+			},
+		},
+		{
+			section:  "purge",
+			name:     "restore",
+			usage:    "replace the database with a backup, needs -file",
+			force:    true,
+			fileFlag: "file",
+			pidFile:  true,
+			run: func(f flags) error {
+				return engine.Restore(readEnvOrFile, out, os.Stdin, version, commit, f.file, f.pidFile, f.force)
 			},
 		},
 		{
