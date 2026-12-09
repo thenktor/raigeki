@@ -1,6 +1,6 @@
 <div align="center">
 
-_Raigeki (雷撃) is Japanese for a lightning strike. It is also the name of a song by [Unto Others](https://musicbrainz.org/release-group/de2514f0-44e2-4f50-92e9-67b409e9409c)._
+_Raigeki (雷撃) is Japanese for a lightning strike. It takes its name from a song by [Unto Others](https://musicbrainz.org/release-group/de2514f0-44e2-4f50-92e9-67b409e9409c)._
 
 </div>
 
