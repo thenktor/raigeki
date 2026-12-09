@@ -7,10 +7,12 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/google/uuid"
 	"github.com/rs/zerolog"
 
 	"github.com/thenktor/raigeki/internal/cfg"
 	"github.com/thenktor/raigeki/internal/db"
+	"github.com/thenktor/raigeki/internal/images"
 	"github.com/thenktor/raigeki/internal/mbz"
 )
 
@@ -33,14 +35,28 @@ const (
 	// outcomeTwin: an album of the same artist already has the correct title;
 	// renaming would create two albums with one name.
 	outcomeTwin albumTitleOutcome = "target exists"
-	// outcomeFailed: MusicBrainz did not answer.
+	// outcomeFailed: the source did not answer.
 	outcomeFailed albumTitleOutcome = "lookup failed"
+	// outcomeNotFound: the music server does not know the track.
+	outcomeNotFound albumTitleOutcome = "not in the library"
+	// outcomeNoAlbumTag: the server knows the track, but its file carries no album
+	// name — there is nothing to rename to.
+	outcomeNoAlbumTag albumTitleOutcome = "no album tag"
+)
+
+// albumTitleSource names where the corrected name came from.
+type albumTitleSource string
+
+const (
+	sourceMusicBrainz albumTitleSource = "musicbrainz"
+	sourceSubsonic    albumTitleSource = "subsonic"
 )
 
 // albumTitleCheck is one row of the report.
 type albumTitleCheck struct {
 	album   db.AlbumNamedAfterTrack
-	current string
+	found   string
+	source  albumTitleSource
 	outcome albumTitleOutcome
 	twinID  int32
 	err     error
@@ -48,20 +64,31 @@ type albumTitleCheck struct {
 
 // FixAlbumTitles looks up the albums that an import named after their only track
 // and corrects the name from MusicBrainz. Without fixIt it only reports.
-func FixAlbumTitles(getenv func(string) string, w io.Writer, confirm io.Reader, version, commit string, fixIt, merge, force bool, limit int32) error {
+func FixAlbumTitles(getenv func(string) string, w io.Writer, confirm io.Reader, version, commit string, fixIt, merge, useSubsonic, force bool, limit int32) error {
 	l, ctx, err := initLogger(getenv, version, commit, w)
 	if err != nil {
 		return fmt.Errorf("FixAlbumTitles: %w", err)
 	}
 
-	if cfg.MusicBrainzDisabled() {
+	if useSubsonic {
+		// The server initialises the image sources at startup; a command has to do
+		// it itself before it can ask the music server anything.
+		images.Initialize(images.ImageSourceOpts{
+			UserAgent:      cfg.UserAgent(),
+			EnableSubsonic: cfg.SubsonicEnabled(),
+		})
+		if !images.SubsonicConfigured() {
+			return fmt.Errorf("FixAlbumTitles: no music server is configured, %s and %s are needed", cfg.SUBSONIC_URL_ENV, cfg.SUBSONIC_PARAMS_ENV)
+		}
+	}
+	if !useSubsonic && cfg.MusicBrainzDisabled() {
 		return fmt.Errorf("FixAlbumTitles: MusicBrainz is disabled with %s", cfg.DISABLE_MUSICBRAINZ_ENV)
 	}
 
 	store := connectDB(l)
 	defer store.Close(ctx)
 
-	if err := fixAlbumTitlesData(ctx, l, store, w, confirm, mbz.NewMusicBrainzClient(), fixIt, merge, force, limit); err != nil {
+	if err := fixAlbumTitlesData(ctx, l, store, w, confirm, mbz.NewMusicBrainzClient(), fixIt, merge, useSubsonic, force, limit); err != nil {
 		return fmt.Errorf("FixAlbumTitles: %w", err)
 	}
 	return nil
@@ -69,14 +96,14 @@ func FixAlbumTitles(getenv func(string) string, w io.Writer, confirm io.Reader, 
 
 // FixAlbumTitlesData exposes the deciding part for tests that need the file
 // database, where MergeAlbums can do its work.
-func FixAlbumTitlesData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, confirm io.Reader, mbzc mbz.MusicBrainzCaller, fixIt, merge, force bool) error {
-	return fixAlbumTitlesData(ctx, l, store, w, confirm, mbzc, fixIt, merge, force, 0)
+func FixAlbumTitlesData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, confirm io.Reader, mbzc mbz.MusicBrainzCaller, fixIt, merge bool) error {
+	return fixAlbumTitlesData(ctx, l, store, w, confirm, mbzc, fixIt, merge, false, false, 0)
 }
 
 // fixAlbumTitlesData is the part that decides and writes, separated so a test can
 // hand in its own store and caller.
-func fixAlbumTitlesData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, confirm io.Reader, mbzc mbz.MusicBrainzCaller, fixIt, merge, force bool, limit int32) error {
-	albums, err := store.AlbumsNamedAfterTheirTrack(ctx, limit)
+func fixAlbumTitlesData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, confirm io.Reader, mbzc mbz.MusicBrainzCaller, fixIt, merge, useSubsonic, force bool, limit int32) error {
+	albums, err := store.AlbumsNamedAfterTheirTrack(ctx, limit, !useSubsonic)
 	if err != nil {
 		return err
 	}
@@ -93,7 +120,23 @@ func fixAlbumTitlesData(ctx context.Context, l *zerolog.Logger, store db.DB, w i
 			break
 		}
 
-		check := albumTitleCheck{album: album, current: album.Title}
+		if useSubsonic {
+			check := musicServerAlbumCheck(ctx, l, store, album)
+			if check.outcome == outcomeFailed {
+				consecutiveErrs++
+				if consecutiveErrs >= albumTitleMaxErrors {
+					checks = append(checks, check)
+					l.Warn().Msg("FixAlbumTitles: the music server keeps failing, stopping; run it again later")
+					break
+				}
+			} else {
+				consecutiveErrs = 0
+			}
+			checks = append(checks, check)
+			continue
+		}
+
+		check := albumTitleCheck{album: album}
 		release, err := mbzc.GetRelease(ctx, album.MbzID)
 		switch {
 		case err != nil:
@@ -103,20 +146,9 @@ func fixAlbumTitlesData(ctx context.Context, l *zerolog.Logger, store db.DB, w i
 			check.outcome, check.err = outcomeFailed, err
 		default:
 			consecutiveErrs = 0
-			check.current = release.Title
-			switch {
-			case sameTitle(album.Title, release.Title):
-				check.outcome = outcomeSame
-			case !titleArtistFits(album.Artist, release):
-				check.outcome = outcomeSuspicious
-			default:
-				twin, err := store.GetAlbum(ctx, db.GetAlbumOpts{Title: release.Title, ArtistID: album.ArtistID})
-				if err == nil && twin != nil && twin.ID != album.ID {
-					check.outcome, check.twinID = outcomeTwin, twin.ID
-				} else {
-					check.outcome = outcomeRename
-				}
-			}
+			check.found, check.source = release.Title, sourceMusicBrainz
+			check.outcome = classifyFoundAlbum(ctx, store, album, release.Title, titleArtistFits(album.Artist, release))
+			check.twinID = twinIDOf(ctx, store, album, check.outcome, release.Title)
 		}
 		checks = append(checks, check)
 	}
@@ -152,12 +184,12 @@ func fixAlbumTitlesData(ctx context.Context, l *zerolog.Logger, store db.DB, w i
 	var renamed, merged int
 	for _, c := range checks {
 		if c.outcome == outcomeRename {
-			if err := renameAlbumTo(ctx, store, c.album.ID, c.current); err != nil {
+			if err := renameAlbumTo(ctx, store, c.album.ID, c.found); err != nil {
 				l.Err(err).Int32("album_id", c.album.ID).Msg("FixAlbumTitles: failed to rename")
 				continue
 			}
 			renamed++
-			l.Info().Int32("album_id", c.album.ID).Str("from", c.album.Title).Str("to", c.current).
+			l.Info().Int32("album_id", c.album.ID).Str("from", c.album.Title).Str("to", c.found).
 				Msg("FixAlbumTitles: renamed the album")
 			continue
 		}
@@ -178,6 +210,74 @@ func fixAlbumTitlesData(ctx context.Context, l *zerolog.Logger, store db.DB, w i
 	return nil
 }
 
+// musicServerAlbumCheck asks the configured music server which album the album's
+// single track is on. The recording ID is the strongest key and is matched exactly;
+// without one the track is looked up by title and artist, and only a single
+// unambiguous hit is taken.
+func musicServerAlbumCheck(ctx context.Context, l *zerolog.Logger, store db.DB, album db.AlbumNamedAfterTrack) albumTitleCheck {
+	check := albumTitleCheck{album: album, source: sourceSubsonic}
+
+	var song images.Song
+	var ok bool
+	var err error
+	if album.TrackMbzID != nil && *album.TrackMbzID != uuid.Nil {
+		song, ok, err = images.SongByMBID(ctx, *album.TrackMbzID)
+	} else {
+		song, ok, err = images.SongByTitle(ctx, album.TrackTitle, album.Artist, album.Title)
+	}
+	switch {
+	case err != nil:
+		l.Err(err).Int32("album_id", album.ID).Str("title", album.Title).
+			Msg("FixAlbumTitles: the music server did not answer")
+		check.outcome, check.err = outcomeFailed, err
+		return check
+	case !ok:
+		check.outcome = outcomeNotFound
+		return check
+	}
+
+	check.found = strings.TrimSpace(song.Album)
+	check.outcome = classifyFoundAlbum(ctx, store, album, check.found, true)
+	if check.outcome == outcomeNoAlbumTag {
+		check.found = ""
+	}
+	check.twinID = twinIDOf(ctx, store, album, check.outcome, check.found)
+	return check
+}
+
+// classifyFoundAlbum decides what to do with a name another source reports. The
+// artistFits flag is false when the source described a different artist, which
+// means the ID on the album is probably wrong.
+func classifyFoundAlbum(ctx context.Context, store db.DB, album db.AlbumNamedAfterTrack, found string, artistFits bool) albumTitleOutcome {
+	// Some servers name the album of an untagged file "[Unknown Album]".
+	if found == "" || strings.EqualFold(found, "[unknown album]") {
+		return outcomeNoAlbumTag
+	}
+	if sameTitle(album.Title, found) {
+		return outcomeSame
+	}
+	if !artistFits {
+		return outcomeSuspicious
+	}
+	twin, err := store.GetAlbum(ctx, db.GetAlbumOpts{Title: found, ArtistID: album.ArtistID})
+	if err == nil && twin != nil && twin.ID != album.ID {
+		return outcomeTwin
+	}
+	return outcomeRename
+}
+
+// twinIDOf resolves the album that already carries the name, for the report.
+func twinIDOf(ctx context.Context, store db.DB, album db.AlbumNamedAfterTrack, outcome albumTitleOutcome, found string) int32 {
+	if outcome != outcomeTwin {
+		return 0
+	}
+	twin, err := store.GetAlbum(ctx, db.GetAlbumOpts{Title: found, ArtistID: album.ArtistID})
+	if err != nil || twin == nil {
+		return 0
+	}
+	return twin.ID
+}
+
 // renameAlbumTo makes title the name that is shown, and keeps the old one as an
 // alias so a client that still sends it matches this album instead of creating a
 // second one.
@@ -191,7 +291,7 @@ func renameAlbumTo(ctx context.Context, store db.DB, albumID int32, title string
 // writeAlbumTitleReport prints one line per album.
 func writeAlbumTitleReport(w io.Writer, checks []albumTitleCheck) {
 	table := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(table, "ID\tNOW\tMUSICBRAINZ\tARTIST\tLISTENS\tRESULT")
+	fmt.Fprintln(table, "ID\tNOW\tFOUND\tSOURCE\tARTIST\tLISTENS\tRESULT")
 	summary := map[albumTitleOutcome]int{}
 	for _, c := range checks {
 		summary[c.outcome]++
@@ -202,15 +302,15 @@ func writeAlbumTitleReport(w io.Writer, checks []albumTitleCheck) {
 		if c.outcome == outcomeSame {
 			result = "not needed"
 		}
-		fmt.Fprintf(table, "%d\t%s\t%s\t%s\t%d\t%s\n",
-			c.album.ID, truncate(c.album.Title, 34), truncate(c.current, 34),
-			truncate(c.album.Artist, 20), c.album.Listens, result)
+		fmt.Fprintf(table, "%d\t%s\t%s\t%s\t%s\t%d\t%s\n",
+			c.album.ID, truncate(c.album.Title, 34), truncate(c.found, 34),
+			string(c.source), truncate(c.album.Artist, 20), c.album.Listens, result)
 	}
 	table.Flush()
 
-	fmt.Fprintf(w, "\n%d checked: %d to rename, %d already correct, %d with an existing target, %d suspicious, %d failed\n",
+	fmt.Fprintf(w, "\n%d checked: %d to rename, %d already correct, %d with an existing target, %d suspicious, %d without an album name, %d not found, %d failed\n",
 		len(checks), summary[outcomeRename], summary[outcomeSame], summary[outcomeTwin],
-		summary[outcomeSuspicious], summary[outcomeFailed])
+		summary[outcomeSuspicious], summary[outcomeNoAlbumTag], summary[outcomeNotFound], summary[outcomeFailed])
 	if n := summary[outcomeTwin]; n == 1 {
 		fmt.Fprintln(w, "1 of them has an album of the same artist under the correct name; -merge folds it in.")
 	} else if n > 1 {

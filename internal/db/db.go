@@ -51,9 +51,10 @@ type AlbumStore interface {
 	AlbumsWithoutReleaseGroupID(ctx context.Context, from int32) ([]AlbumMbzIDs, error)
 	// AlbumsNamedAfterTheirTrack lists albums whose name is only the name of
 	// their single track: an import without a release name produced them, so the
-	// name is not a release name at all. Only albums with a MusicBrainz ID are
-	// listed — for the others there is nothing to compare the name with.
-	AlbumsNamedAfterTheirTrack(ctx context.Context, limit int32) ([]AlbumNamedAfterTrack, error)
+	// name is not a release name at all. requireMbz picks the ones MusicBrainz can
+	// compare (they have a release ID) or the ones only a music server can help
+	// with.
+	AlbumsNamedAfterTheirTrack(ctx context.Context, limit int32, requireMbz bool) ([]AlbumNamedAfterTrack, error)
 }
 
 // AlbumNamedAfterTrack is one row of that list, with what the report needs.
@@ -64,6 +65,10 @@ type AlbumNamedAfterTrack struct {
 	ArtistID int32
 	Artist   string
 	Listens  int64
+	// TrackTitle and TrackMbzID are the single track the album is named after;
+	// the music server is asked for that recording.
+	TrackTitle string
+	TrackMbzID *uuid.UUID
 }
 
 type TrackStore interface {

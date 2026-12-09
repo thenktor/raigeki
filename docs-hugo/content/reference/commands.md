@@ -493,6 +493,31 @@ with the source `MusicBrainz`, and the old one stays an alias — a client that 
 sends the track title as album name keeps matching this album instead of creating a
 third one.
 
+### Albums without a MusicBrainz ID
+
+Most of these albums never got an ID, because the import carried none — MusicBrainz
+cannot help there, but the music server can, since it knows which album each of its
+files belongs to:
+
+```sh
+sudo -u raigeki raigeki fix-album-titles -subsonic
+ID     NOW                        FOUND          SOURCE    ARTIST          LISTENS  RESULT
+6083   Love to blame (DJ Lee …)   Cambodia       subsonic  Apoptygma Ber…       28  rename
+5044   Bierstein                                 subsonic  Katzenpisse          99  no album tag
+6184   StarLight                                 subsonic  4tune8               27  not in the library
+```
+
+`-subsonic` switches the source and the selection: albums *without* a MusicBrainz ID.
+The track is looked up by its recording ID when it has one, otherwise by title and
+artist with the album as tie-breaker — the same rules as for durations — and the
+album name of the hit is what counts. `no album tag` means the file itself carries no
+album, so there is nothing to rename to.
+
+The numbers from a production library: of 1 000 albums, 150 have a different album in
+the music server, 271 have a name an album of the same artist already carries (a
+merge, `-merge`), 68 have no album tag and 506 are not in the library at all. A run
+takes under a minute — the server answers 25 requests per second.
+
 ## Setting the duration of a track
 
 A duration is only ever filled in, never replaced: the first source that knows one

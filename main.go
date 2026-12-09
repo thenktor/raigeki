@@ -104,6 +104,7 @@ type flags struct {
 	limit        int32
 	fixIt        bool
 	albumMerge   bool
+	useSubsonic  bool
 	after        time.Time
 	before       time.Time
 }
@@ -148,10 +149,12 @@ type command struct {
 	pidFile    bool
 	fixIt      bool
 	albumMerge bool
-	limit      bool
-	kinds      string
-	various    bool
-	primary    bool
+	// useSubsonic registers -subsonic.
+	useSubsonic bool
+	limit       bool
+	kinds       string
+	various     bool
+	primary     bool
 	// track and artist name the flags that take an id of that kind.
 	track  string
 	artist string
@@ -265,6 +268,9 @@ func run(args []string, out io.Writer, version, commit string) error {
 		}
 		if cmd.albumMerge {
 			fs.BoolVar(&f.albumMerge, "merge", false, "merge albums whose corrected name already exists (not undoable)")
+		}
+		if cmd.useSubsonic {
+			fs.BoolVar(&f.useSubsonic, "subsonic", false, "take the name from the music server for albums without a MusicBrainz ID")
 		}
 		if cmd.limit {
 			fs.IntVar(&limit, "limit", 0, "look at this many albums at most, 0 means all")
@@ -536,15 +542,16 @@ func commands(version, commit string, out io.Writer) []command {
 			},
 		},
 		{
-			section:    "metadata",
-			name:       "fix-album-titles",
-			usage:      "correct album names that are only their track's name",
-			force:      true,
-			fixIt:      true,
-			albumMerge: true,
-			limit:      true,
+			section:     "metadata",
+			name:        "fix-album-titles",
+			usage:       "correct album names that are only their track's name",
+			force:       true,
+			fixIt:       true,
+			albumMerge:  true,
+			useSubsonic: true,
+			limit:       true,
 			run: func(f flags) error {
-				return engine.FixAlbumTitles(readEnvOrFile, out, os.Stdin, version, commit, f.fixIt, f.albumMerge, f.force, f.limit)
+				return engine.FixAlbumTitles(readEnvOrFile, out, os.Stdin, version, commit, f.fixIt, f.albumMerge, f.useSubsonic, f.force, f.limit)
 			},
 		},
 		{

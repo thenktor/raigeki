@@ -55,23 +55,32 @@ func SearchSongs(ctx context.Context, query string) ([]Song, error) {
 	return resp.SubsonicResponse.SearchResult3.Song, nil
 }
 
-// SongDurationByMBID asks the server for the recording ID. The ID is matched
-// exactly — a query with a wrong digit returns nothing — so a hit can be trusted
-// without comparing titles.
-func SongDurationByMBID(ctx context.Context, mbid uuid.UUID) (int32, bool, error) {
+// SongByMBID asks the server for the recording ID. The ID is matched exactly — a
+// query with a wrong digit returns nothing — so a hit can be trusted without
+// comparing titles.
+func SongByMBID(ctx context.Context, mbid uuid.UUID) (Song, bool, error) {
 	if mbid == uuid.Nil {
-		return 0, false, nil
+		return Song{}, false, nil
 	}
 	songs, err := SearchSongs(ctx, mbid.String())
 	if err != nil {
-		return 0, false, err
+		return Song{}, false, err
 	}
 	for _, s := range songs {
-		if strings.EqualFold(strings.TrimSpace(s.MBID), mbid.String()) && s.Duration > 0 {
-			return s.Duration, true, nil
+		if strings.EqualFold(strings.TrimSpace(s.MBID), mbid.String()) {
+			return s, true, nil
 		}
 	}
-	return 0, false, nil
+	return Song{}, false, nil
+}
+
+// SongDurationByMBID is the same lookup for the length only.
+func SongDurationByMBID(ctx context.Context, mbid uuid.UUID) (int32, bool, error) {
+	song, ok, err := SongByMBID(ctx, mbid)
+	if err != nil || !ok || song.Duration <= 0 {
+		return 0, false, err
+	}
+	return song.Duration, true, nil
 }
 
 // SongDurationByTitle looks the track up by title and artist, with the album as
@@ -83,18 +92,29 @@ func SongDurationByMBID(ctx context.Context, mbid uuid.UUID) (int32, bool, error
 //   - several remain: the album decides,
 //   - still several: none of them, rather than a guess.
 func SongDurationByTitle(ctx context.Context, title, artist, album string) (int32, bool, error) {
+	song, ok, err := SongByTitle(ctx, title, artist, album)
+	if err != nil || !ok || song.Duration <= 0 {
+		return 0, false, err
+	}
+	return song.Duration, true, nil
+}
+
+// SongByTitle is the lookup by title and artist, with the album as tie-breaker. It
+// answers with the whole song, so the caller can take the name of its album as
+// well as its length.
+func SongByTitle(ctx context.Context, title, artist, album string) (Song, bool, error) {
 	songs, err := SearchSongs(ctx, title)
 	if err != nil {
-		return 0, false, err
+		return Song{}, false, err
 	}
 	var candidates []Song
 	for _, s := range songs {
-		if sameName(s.Title, title) && sameName(s.Artist, artist) && s.Duration > 0 {
+		if sameName(s.Title, title) && sameName(s.Artist, artist) {
 			candidates = append(candidates, s)
 		}
 	}
 	if len(candidates) == 0 {
-		return 0, false, nil
+		return Song{}, false, nil
 	}
 	if len(candidates) > 1 && album != "" {
 		var byAlbum []Song
@@ -113,8 +133,8 @@ func SongDurationByTitle(ctx context.Context, title, artist, album string) (int3
 		l := logger.FromContext(ctx)
 		l.Debug().Str("title", title).Str("artist", artist).Str("album", album).
 			Int("candidates", len(candidates)).
-			Msg("SongDurationByTitle: more than one song matches, skipping")
-		return 0, false, nil
+			Msg("SongByTitle: more than one song matches, skipping")
+		return Song{}, false, nil
 	}
-	return candidates[0].Duration, true, nil
+	return candidates[0], true, nil
 }

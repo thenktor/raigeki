@@ -62,7 +62,7 @@ func TestFixAlbumTitlesReportAndFix(t *testing.T) {
 	}}
 
 	var out bytes.Buffer
-	err = fixAlbumTitlesData(logCtx, &l, store, &out, nil, mbzc, false, false, false, 0)
+	err = fixAlbumTitlesData(logCtx, &l, store, &out, nil, mbzc, false, false, false, false, 0)
 	require.ErrorContains(t, err, "1 album to fix", "the report alone has to say that something is to do")
 
 	report := out.String()
@@ -78,7 +78,7 @@ func TestFixAlbumTitlesReportAndFix(t *testing.T) {
 
 	// with -fix-it and the word
 	out.Reset()
-	require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, strings.NewReader("FIX\n"), mbzc, true, false, false, 0))
+	require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, strings.NewReader("FIX\n"), mbzc, true, false, false, false, 0))
 
 	album, err = store.GetAlbum(ctx, db.GetAlbumOpts{ID: wrong})
 	require.NoError(t, err)
@@ -126,7 +126,7 @@ func TestFixAlbumTitlesTargetExists(t *testing.T) {
 	// Without -merge there is nothing to do: the album is simply not renamed, and
 	// the report says why.
 	var out bytes.Buffer
-	require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, nil, mbzc, false, false, false, 0))
+	require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, nil, mbzc, false, false, false, false, 0))
 	assert.Contains(t, out.String(), "target exists")
 	assert.Contains(t, out.String(), "-merge folds it in")
 
@@ -158,7 +158,7 @@ func TestFixAlbumTitlesArtistMismatch(t *testing.T) {
 	}}
 
 	var out bytes.Buffer
-	require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, strings.NewReader("FIX\n"), mbzc, true, false, true, 0))
+	require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, strings.NewReader("FIX\n"), mbzc, true, false, false, true, 0))
 	assert.Contains(t, out.String(), "artist does not match")
 
 	album, err := store.GetAlbum(ctx, db.GetAlbumOpts{ID: albumID})
@@ -179,7 +179,7 @@ func TestFixAlbumTitlesStopsOnRepeatedErrors(t *testing.T) {
 
 	var out bytes.Buffer
 	counted := &countingErrorCaller{}
-	require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, nil, counted, false, false, true, 0))
+	require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, nil, counted, false, false, false, true, 0))
 	assert.LessOrEqual(t, counted.calls, albumTitleMaxErrors, "the run has to stop after repeated failures")
 	assert.Contains(t, out.String(), "lookup failed")
 }
@@ -211,3 +211,26 @@ func (c *countingErrorCaller) GetArtistPrimaryAliases(ctx context.Context, id uu
 }
 
 func (c *countingErrorCaller) Shutdown() {}
+
+// What a source reports is classified here; the source itself is not part of it.
+func TestClassifyFoundAlbum(t *testing.T) {
+	ctx := context.Background()
+	store, err := sqlite.NewInMemory()
+	require.NoError(t, err)
+	artist, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Radiohead"})
+	require.NoError(t, err)
+	album, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "Creep", ArtistIDs: []int32{artist.ID}})
+	require.NoError(t, err)
+	other, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "Pablo Honey", ArtistIDs: []int32{artist.ID}, MusicBrainzID: uuid.New()})
+	require.NoError(t, err)
+	_ = other
+
+	item := db.AlbumNamedAfterTrack{ID: album.ID, Title: "Creep", ArtistID: artist.ID, Artist: "Radiohead"}
+
+	assert.Equal(t, outcomeSame, classifyFoundAlbum(ctx, store, item, "Creep", true), "same name: a single")
+	assert.Equal(t, outcomeNoAlbumTag, classifyFoundAlbum(ctx, store, item, "[Unknown Album]", true))
+	assert.Equal(t, outcomeNoAlbumTag, classifyFoundAlbum(ctx, store, item, "", true))
+	assert.Equal(t, outcomeSuspicious, classifyFoundAlbum(ctx, store, item, "Pablo Honey", false), "another artist: ID probably wrong")
+	assert.Equal(t, outcomeTwin, classifyFoundAlbum(ctx, store, item, "Pablo Honey", true), "an album with that name exists")
+	assert.Equal(t, outcomeRename, classifyFoundAlbum(ctx, store, item, "A New Name", true))
+}

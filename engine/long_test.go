@@ -1280,7 +1280,7 @@ func TestFixAlbumTitlesMerges(t *testing.T) {
 
 	l := zerolog.Nop()
 	var out bytes.Buffer
-	require.NoError(t, engine.FixAlbumTitlesData(logger.NewContext(&l), &l, store, &out, strings.NewReader("FIX\n"), mbzc, true, true, false))
+	require.NoError(t, engine.FixAlbumTitlesData(logger.NewContext(&l), &l, store, &out, strings.NewReader("FIX\n"), mbzc, true, true))
 
 	// the album named after its track is gone, its track hangs on the real album
 	_, err = store.GetAlbum(ctx, db.GetAlbumOpts{ID: pseudo.ID})

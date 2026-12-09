@@ -111,3 +111,29 @@ func TestSongDurationByMBID(t *testing.T) {
 		}
 	})
 }
+
+// The album name comes from the same lookup as the duration: the server knows which
+// album its file belongs to, which is what saves an album that an import named after
+// its track.
+func TestSongByTitleReturnsTheAlbum(t *testing.T) {
+	withSongs(t, []Song{{Artist: "Radiohead", Title: "Creep", Album: "Pablo Honey", Duration: 238}})
+	song, ok, err := SongByTitle(context.Background(), "Creep", "Radiohead", "Creep")
+	if err != nil || !ok {
+		t.Fatalf("got %v, %v", ok, err)
+	}
+	if song.Album != "Pablo Honey" {
+		t.Fatalf("album = %q, want Pablo Honey", song.Album)
+	}
+}
+
+func TestSongByMBIDReturnsTheSong(t *testing.T) {
+	mbid := uuid.MustParse("11111111-2222-3333-4444-555555555555")
+	withSongs(t, []Song{{Artist: "A", Title: "B", Album: "C", Duration: 100, MBID: mbid.String()}})
+	song, ok, err := SongByMBID(context.Background(), mbid)
+	if err != nil || !ok {
+		t.Fatalf("got %v, %v", ok, err)
+	}
+	if song.Album != "C" || song.Duration != 100 {
+		t.Fatalf("song = %+v", song)
+	}
+}

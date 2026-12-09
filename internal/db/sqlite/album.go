@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 
@@ -574,9 +575,13 @@ func (s *Sqlite) GetTopAlbumsPaginated(ctx context.Context, opts db.GetItemsOpts
 // one keep it.
 // AlbumsNamedAfterTheirTrack lists albums that were named after their only track,
 // most listened to first: those are the ones worth looking at.
-func (s *Sqlite) AlbumsNamedAfterTheirTrack(ctx context.Context, limit int32) ([]db.AlbumNamedAfterTrack, error) {
+func (s *Sqlite) AlbumsNamedAfterTheirTrack(ctx context.Context, limit int32, requireMbz bool) ([]db.AlbumNamedAfterTrack, error) {
 	if limit <= 0 {
-		limit = 1000
+		limit = math.MaxInt32 // "all of them"
+	}
+	mbzFilter := "r.musicbrainz_id IS NULL"
+	if requireMbz {
+		mbzFilter = "r.musicbrainz_id IS NOT NULL"
 	}
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT r.id, r.title, r.musicbrainz_id,
@@ -586,9 +591,14 @@ func (s *Sqlite) AlbumsNamedAfterTheirTrack(ctx context.Context, limit int32) ([
 		                  JOIN artists_with_name awn ON awn.id = ar.artist_id
 		                 WHERE ar.release_id = r.id AND ar.is_primary = 1 LIMIT 1), ''),
 		       (SELECT COUNT(*) FROM listens l JOIN tracks t ON l.track_id = t.id
-		         WHERE t.release_id = r.id)
+		         WHERE t.release_id = r.id),
+		       COALESCE((SELECT twt.title FROM tracks t
+		                  JOIN tracks_with_title twt ON twt.id = t.id
+		                 WHERE t.release_id = r.id LIMIT 1), ''),
+		       (SELECT t.musicbrainz_id FROM tracks t
+		         WHERE t.release_id = r.id AND t.musicbrainz_id IS NOT NULL LIMIT 1)
 		FROM releases_with_title r
-		WHERE r.musicbrainz_id IS NOT NULL
+		WHERE `+mbzFilter+`
 		  AND (SELECT COUNT(*) FROM tracks t WHERE t.release_id = r.id) = 1
 		  AND EXISTS (SELECT 1 FROM tracks t JOIN tracks_with_title twt ON twt.id = t.id
 		               WHERE t.release_id = r.id AND twt.title = r.title)
@@ -601,15 +611,17 @@ func (s *Sqlite) AlbumsNamedAfterTheirTrack(ctx context.Context, limit int32) ([
 	var out []db.AlbumNamedAfterTrack
 	for rows.Next() {
 		var item db.AlbumNamedAfterTrack
-		var mbzID sql.NullString
-		if err := rows.Scan(&item.ID, &item.Title, &mbzID, &item.ArtistID, &item.Artist, &item.Listens); err != nil {
+		var mbzID, trackMbzID sql.NullString
+		if err := rows.Scan(&item.ID, &item.Title, &mbzID, &item.ArtistID, &item.Artist, &item.Listens,
+			&item.TrackTitle, &trackMbzID); err != nil {
 			return nil, fmt.Errorf("AlbumsNamedAfterTheirTrack: scan: %w", err)
 		}
-		parsed, err := uuid.Parse(mbzID.String)
-		if err != nil {
-			continue
+		if parsed, err := uuid.Parse(mbzID.String); err == nil {
+			item.MbzID = parsed
 		}
-		item.MbzID = parsed
+		if parsed, err := uuid.Parse(trackMbzID.String); err == nil {
+			item.TrackMbzID = &parsed
+		}
 		out = append(out, item)
 	}
 	return out, rows.Err()
