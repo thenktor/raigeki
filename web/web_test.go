@@ -609,7 +609,7 @@ func TestRewindOffersAllListenYears(t *testing.T) {
 	if !strings.Contains(old, "Rewind 2005") {
 		t.Error("rewind for 2005 did not render")
 	}
-	if !strings.Contains(old, "45 plays") {
+	if !strings.Contains(old, `<span class="mono">45</span> plays`) {
 		t.Error("rewind for 2005 does not mention the listens")
 	}
 }
@@ -926,7 +926,7 @@ func TestRewindMonthFilter(t *testing.T) {
 	if !strings.Contains(june, "<h1>Rewind June 2005</h1>") {
 		t.Error("the month is missing from the title")
 	}
-	if !strings.Contains(june, "45 plays") {
+	if !strings.Contains(june, `<span class="mono">45</span> plays`) {
 		t.Error("the June listens are missing")
 	}
 	if !strings.Contains(june, `<a class="chip small active" href="/rewind?year=2005&amp;month=6">Jun</a>`) {

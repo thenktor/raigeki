@@ -30,7 +30,7 @@
       <dl class="meta">
         {{range .Meta}}
         <dt>{{.Label}}</dt>
-        <dd>{{if .URL}}<a class="external" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Value}}</a>{{else}}{{.Value}}{{end}}</dd>
+        <dd{{if .Mono}} class="mono"{{end}}>{{if .URL}}<a class="external" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Value}}</a>{{else}}{{.Value}}{{end}}</dd>
         {{end}}
       </dl>
       {{end}}

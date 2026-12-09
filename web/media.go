@@ -13,6 +13,8 @@ type metaPair struct {
 	Value string
 	// URL turns the value into a link (e.g. the MusicBrainz entity page).
 	URL string
+	// Mono shows the value in the monospace face: an ID, a duration, a count.
+	Mono bool
 }
 
 type mediaPage struct {
@@ -88,6 +90,7 @@ func (s *Server) artistPage(w http.ResponseWriter, r *http.Request) {
 		page.Meta = append(page.Meta, metaPair{
 			Label: "MusicBrainz",
 			Value: artist.MbzID.String(),
+			Mono:  true,
 			URL:   "https://musicbrainz.org/artist/" + artist.MbzID.String(),
 		})
 	}
@@ -152,6 +155,7 @@ func (s *Server) albumPage(w http.ResponseWriter, r *http.Request) {
 		page.Meta = append(page.Meta, metaPair{
 			Label: "MusicBrainz release",
 			Value: album.MbzID.String(),
+			Mono:  true,
 			URL:   "https://musicbrainz.org/release/" + album.MbzID.String(),
 		})
 	}
@@ -159,6 +163,7 @@ func (s *Server) albumPage(w http.ResponseWriter, r *http.Request) {
 		page.Meta = append(page.Meta, metaPair{
 			Label: "MusicBrainz release group",
 			Value: album.ReleaseGroupMbzID.String(),
+			Mono:  true,
 			URL:   "https://musicbrainz.org/release-group/" + album.ReleaseGroupMbzID.String(),
 		})
 	}
@@ -220,11 +225,12 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request) {
 		page.Meta = append(page.Meta, metaPair{
 			Label: "MusicBrainz",
 			Value: track.MbzID.String(),
+			Mono:  true,
 			URL:   "https://musicbrainz.org/recording/" + track.MbzID.String(),
 		})
 	}
 	if track.Duration > 0 {
-		page.Meta = append(page.Meta, metaPair{Label: "Duration", Value: fmtTrackLength(int64(track.Duration))})
+		page.Meta = append(page.Meta, metaPair{Label: "Duration", Value: fmtTrackLength(int64(track.Duration)), Mono: true})
 	}
 	if al, err := s.store.GetAllTrackAliases(ctx, id); err == nil {
 		page.Aliases = al

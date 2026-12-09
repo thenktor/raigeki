@@ -5,7 +5,7 @@
   <header class="page-head">
     <div>
       <h1>Rewind {{.Period}}</h1>
-      <p class="muted">{{.Summary.Plays}} plays · {{mins .Summary.MinutesListened}} listened</p>
+      <p class="muted"><span class="mono">{{.Summary.Plays}}</span> plays · <span class="mono">{{mins .Summary.MinutesListened}}</span> listened</p>
     </div>
     <nav class="periods">
       {{range .Years}}
