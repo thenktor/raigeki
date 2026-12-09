@@ -48,10 +48,26 @@ type SubsonicArtistResponse struct {
 	} `json:"subsonic-response"`
 }
 
+// SubsonicArtistListResponse is the answer to a search that asks for artist names
+// only, which is what KnowsArtist needs.
+type SubsonicArtistListResponse struct {
+	SubsonicResponse struct {
+		Status        string `json:"status"`
+		SearchResult3 struct {
+			Artist []struct {
+				Name string `json:"name"`
+			} `json:"artist"`
+		} `json:"searchResult3"`
+	} `json:"subsonic-response"`
+}
+
 const (
 	subsonicAlbumSearchFmtStr  = "/rest/search3?%s&f=json&query=%s&v=1.13.0&c=raigeki&artistCount=0&songCount=0&albumCount=10"
 	subsonicArtistSearchFmtStr = "/rest/search3?%s&f=json&query=%s&v=1.13.0&c=raigeki&artistCount=1&songCount=0&albumCount=0"
-	subsonicCoverArtFmtStr     = "/rest/getCoverArt?%s&id=%s&v=1.13.0&c=raigeki"
+	// A name search asks for more than one artist: the server matches loosely, so
+	// the answer has to be compared, not trusted.
+	subsonicArtistListFmtStr = "/rest/search3?%s&f=json&query=%s&v=1.13.0&c=raigeki&artistCount=20&songCount=0&albumCount=0"
+	subsonicCoverArtFmtStr   = "/rest/getCoverArt?%s&id=%s&v=1.13.0&c=raigeki"
 )
 
 // Shutdown stops the client's request queue. It is safe to call on a client
@@ -74,6 +90,27 @@ func NewSubsonicClient() *SubsonicClient {
 	rps := cfg.SubsonicRateLimit()
 	ret.requestQueue = queue.NewRequestQueue(rps, int(math.Ceil(rps)))
 	return ret
+}
+
+// KnowsArtist asks the music server whether it has an artist under exactly that
+// name. The search matches loosely — a query for "Nirvana" also finds "Nirvana
+// UK" — so the names in the answer are compared before the artist counts as
+// known: a wrong hit must not keep an artist alive.
+func (c *SubsonicClient) KnowsArtist(ctx context.Context, name string) (bool, error) {
+	resp := new(SubsonicArtistListResponse)
+	if err := c.getEntity(ctx, fmt.Sprintf(subsonicArtistListFmtStr, c.authParams, url.QueryEscape(name)), resp); err != nil {
+		return false, err
+	}
+	if resp.SubsonicResponse.Status != "ok" {
+		return false, fmt.Errorf("KnowsArtist: the music server answered %q", resp.SubsonicResponse.Status)
+	}
+	want := strings.TrimSpace(name)
+	for _, a := range resp.SubsonicResponse.SearchResult3.Artist {
+		if strings.EqualFold(strings.TrimSpace(a.Name), want) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (c *SubsonicClient) queue(ctx context.Context, req *http.Request) ([]byte, error) {

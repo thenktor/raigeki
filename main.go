@@ -102,6 +102,7 @@ type flags struct {
 	file         string
 	pidFile      string
 	limit        int32
+	maxListens   int64
 	loose        int
 	fixBy        string
 	fixIt        bool
@@ -144,6 +145,9 @@ type command struct {
 	seconds bool
 	// markPrimary registers -primary with a default of false, for add-alias.
 	markPrimary bool
+	// maxListens registers -max-listens, the listen count a cleanup uses as its
+	// threshold.
+	maxListens bool
 	// loose registers -loose, how much of a spelling is ignored; fixBy registers
 	// -fix-by, which method resolves a group on its own.
 	loose bool
@@ -282,6 +286,9 @@ func run(args []string, out io.Writer, version, commit string) error {
 		}
 		if cmd.limit {
 			fs.IntVar(&limit, "limit", 0, "look at this many albums at most, 0 means all")
+		}
+		if cmd.maxListens {
+			fs.Int64Var(&f.maxListens, "max-listens", 1, "look at the artists with at most this many listens")
 		}
 		if cmd.pidFile {
 			fs.StringVar(&f.pidFile, "pidfile", engine.DefaultPidFile,
@@ -750,6 +757,16 @@ func commands(version, commit string, out io.Writer) []command {
 			force:   true,
 			run: func(f flags) error {
 				return engine.PurgeAlbumImages(readEnvOrFile, out, os.Stdin, version, commit, f.force)
+			},
+		},
+		{
+			section:    "purge",
+			name:       "cleanup-artists",
+			usage:      "delete artists without listens that the music server does not know",
+			force:      true,
+			maxListens: true,
+			run: func(f flags) error {
+				return engine.CleanupArtists(readEnvOrFile, out, os.Stdin, version, commit, f.maxListens, f.force)
 			},
 		},
 		{

@@ -131,3 +131,50 @@ func TestSubsonicAlbumImageFallsBackToReleaseGroup(t *testing.T) {
 		t.Fatalf("cover art = %q, want the cover of the release group hit", got)
 	}
 }
+
+// newSubsonicArtistStub answers every search with the given artist list.
+func newSubsonicArtistStub(t *testing.T, payload string) *SubsonicClient {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","searchResult3":{"artist":`+payload+`}}}`)
+	}))
+	t.Cleanup(srv.Close)
+
+	c := &SubsonicClient{
+		url:          srv.URL,
+		authParams:   "u=test&p=test",
+		requestQueue: queue.NewRequestQueue(5, 5),
+	}
+	t.Cleanup(c.Shutdown)
+	return c
+}
+
+// The search matches loosely — a query for "Nirvana" also finds "Nirvana UK" — so
+// the answer is compared instead of trusted: a neighbouring band must not keep an
+// artist alive that the server does not have.
+func TestSubsonicKnowsArtistComparesNames(t *testing.T) {
+	tests := []struct {
+		name    string
+		payload string
+		want    bool
+	}{
+		{"exact", `[{"name":"Nirvana"}]`, true},
+		{"other case", `[{"name":"NIRVANA"}]`, true},
+		{"surrounding space", `[{"name":" Nirvana "}]`, true},
+		{"another band", `[{"name":"Nirvana UK"}]`, false},
+		{"only a prefix", `[{"name":"Nirvan"}]`, false},
+		{"nothing", `[]`, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newSubsonicArtistStub(t, tc.payload)
+			got, err := c.KnowsArtist(context.Background(), "Nirvana")
+			if err != nil {
+				t.Fatalf("KnowsArtist: %v", err)
+			}
+			if got != tc.want {
+				t.Fatalf("KnowsArtist = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

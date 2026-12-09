@@ -29,6 +29,17 @@ type ArtistStore interface {
 	CountArtists(ctx context.Context, timeframe Timeframe) (int64, error)
 	CountNewArtists(ctx context.Context, timeframe Timeframe) (int64, error)
 	ArtistsWithoutImages(ctx context.Context, from int32) ([]*models.Artist, error)
+	// ArtistsWithAtMostListens lists the artists the library credits with no more
+	// than max listens, fewest first: the ones a cleanup can look at without
+	// losing much.
+	ArtistsWithAtMostListens(ctx context.Context, max int64) ([]ArtistListens, error)
+}
+
+// ArtistListens is one artist of that list, with the number that decides.
+type ArtistListens struct {
+	ID      int32
+	Name    string
+	Listens int64
 }
 
 type AlbumStore interface {

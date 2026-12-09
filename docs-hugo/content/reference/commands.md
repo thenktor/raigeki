@@ -56,6 +56,7 @@ commands:
   restore               replace the database with a backup, needs -file
   purge-artist-images   forget the stored artist pictures
   purge-album-images    forget the stored album covers
+  cleanup-artists       delete artists without listens that the music server does not know
   purge-database        delete all listening data, keep users and keys
 ```
 
@@ -825,6 +826,43 @@ the empty library right away; it picks the data up again on the next start.
 Everything you have ever scrobbled is gone, and so is the library that was derived
 from it. There is no undo; the only copy left is a backup or an export
 (see [Importing Data](/guides/importing#raigeki)).
+{{< /danger >}}
+
+## Deleting artists the music server does not know
+
+A wrong scrobble, a client that sends a mangled name, an import of a listening
+history that never had a library behind it: the result is artists with a listen or
+two that no file exists for. The music server is the instance's own library, so it
+can say which of those names are real:
+
+```sh
+sudo -u raigeki raigeki cleanup-artists
+```
+
+The default threshold is one listen. `-max-listens` changes it, `0` restricts the
+run to artists that have no listen at all:
+
+```sh
+sudo -u raigeki raigeki cleanup-artists -max-listens 3
+```
+
+Every artist under the threshold is looked up by name on the music server. The
+answer is a search, so the names are compared rather than taken as a hit: a server
+that knows "Nirvana UK" must not keep "Nirvana" alive. What is left is printed with
+its listen count and then deleted, together with its albums, tracks and those
+listens — the same cascade `delete-artist` uses.
+
+The command asks for `DELETE`, and above ten listens for `DELETE_MORE_THAN_10`:
+the threshold is also the measure of what a mistake would cost. `-force` skips the
+question. A run of failed requests stops the whole thing before anything is
+deleted, so a server that is down cannot turn the library into candidates.
+
+{{< danger >}}
+The check is a name comparison, not a guarantee. An artist released under two
+spellings, or a server that lists the same band differently, can end up on the
+list — look at it before you confirm. The listens of the deleted artists go with
+them; run [check](#checking-the-library) afterwards if you want to know whether
+something was left behind.
 {{< /danger >}}
 
 ## Deleting the stored pictures
