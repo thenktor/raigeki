@@ -79,3 +79,50 @@ func TestDefaultMusicBrainzRateLimit(t *testing.T) {
 		t.Fatalf("defaultMusicBrainzRateLimit = %v, want 0.5", defaultMusicBrainzRateLimit)
 	}
 }
+
+// The music server limit is the instance owner's own infrastructure, so it is
+// higher than MusicBrainz's — but a value that is not a number or below one
+// request per second is still a typo, not a preference.
+func TestSubsonicRateLimit(t *testing.T) {
+	tests := []struct {
+		value   string
+		want    float64
+		wantErr string
+	}{
+		{"", defaultSubsonicRateLimit, ""},
+		{"25", 25, ""},
+		{"100", 100, ""},
+		{"1", 1, ""},
+		{"2.5", 2.5, ""},
+		{"0.5", 0, "at least 1"},
+		{"0", 0, "at least 1"},
+		{"-5", 0, "at least 1"},
+		{"fast", 0, "at least 1"},
+	}
+
+	for _, tc := range tests {
+		t.Run("value="+tc.value, func(t *testing.T) {
+			got, err := loadConfig(func(key string) string {
+				if key == SUBSONIC_RATE_LIMIT_ENV {
+					return tc.value
+				}
+				return ""
+			}, "test")
+			if tc.wantErr != "" {
+				if err == nil {
+					t.Fatalf("loadConfig: expected an error, got rate %v", got.subsonicRateLimit)
+				}
+				if !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("error = %q, want it to mention %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("loadConfig: %v", err)
+			}
+			if got.subsonicRateLimit != tc.want {
+				t.Fatalf("rate = %v, want %v", got.subsonicRateLimit, tc.want)
+			}
+		})
+	}
+}

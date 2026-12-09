@@ -20,7 +20,13 @@ const (
 	defaultMusicBrainzRateLimit = 0.5
 	// minMusicBrainzRateLimit is the slowest rate that is still accepted.
 	minMusicBrainzRateLimit = 0.1
-	defaultLbzRelayUrl      = "https://api.listenbrainz.org/1"
+	// defaultSubsonicRateLimit is what a music server is asked for without a
+	// configured value: it is the instance owner's own machine, not a public
+	// service, and the queue is shared by artwork and durations.
+	defaultSubsonicRateLimit = 25
+	// minSubsonicRateLimit is the slowest rate that is still accepted.
+	minSubsonicRateLimit = 1.0
+	defaultLbzRelayUrl   = "https://api.listenbrainz.org/1"
 )
 
 const (
@@ -42,6 +48,7 @@ const (
 	DISABLE_MUSICBRAINZ_ENV        = "RAIGEKI_DISABLE_MUSICBRAINZ"
 	SUBSONIC_URL_ENV               = "RAIGEKI_SUBSONIC_URL"
 	SUBSONIC_PARAMS_ENV            = "RAIGEKI_SUBSONIC_PARAMS"
+	SUBSONIC_RATE_LIMIT_ENV        = "RAIGEKI_SUBSONIC_RATE_LIMIT"
 	LASTFM_API_KEY_ENV             = "RAIGEKI_LASTFM_API_KEY"
 	SKIP_IMPORT_ENV                = "RAIGEKI_SKIP_IMPORT"
 	CORS_ORIGINS_ENV               = "RAIGEKI_CORS_ALLOWED_ORIGINS"
@@ -77,6 +84,7 @@ type config struct {
 	subsonicParams         string
 	lastfmApiKey           string
 	subsonicEnabled        bool
+	subsonicRateLimit      float64
 	skipImport             bool
 	fetchImageDuringImport bool
 	allowedOrigins         []string
@@ -174,6 +182,20 @@ func loadConfig(getenv func(string) string, version string) (*config, error) {
 	if cfg.subsonicEnabled && (cfg.subsonicUrl == "" || cfg.subsonicParams == "") {
 		return nil, fmt.Errorf("loadConfig: invalid configuration: both %s and %s must be set in order to use subsonic image fetching", SUBSONIC_URL_ENV, SUBSONIC_PARAMS_ENV)
 	}
+	// A music server is the instance owner's own infrastructure, so the limit is
+	// higher than MusicBrainz's and floors at one request per second: anything
+	// below that is indistinguishable from a typo and would stall the image and
+	// duration backfills that share this queue.
+	if raw := getenv(SUBSONIC_RATE_LIMIT_ENV); raw != "" {
+		v, err := strconv.ParseFloat(raw, 64)
+		if err != nil || v < minSubsonicRateLimit {
+			return nil, fmt.Errorf("loadConfig: invalid configuration: %s must be a number of at least %g requests per second, got %q", SUBSONIC_RATE_LIMIT_ENV, minSubsonicRateLimit, raw)
+		}
+		cfg.subsonicRateLimit = v
+	} else {
+		cfg.subsonicRateLimit = defaultSubsonicRateLimit
+	}
+
 	cfg.lastfmApiKey = getenv(LASTFM_API_KEY_ENV)
 	cfg.skipImport = parseBool(getenv(SKIP_IMPORT_ENV))
 

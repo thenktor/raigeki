@@ -141,6 +141,12 @@ If the environment variable is defined without **and** with the suffix at the sa
   Raigeki sends a `ping` request with these parameters on startup and refuses to start if the server rejects them. If you notice your container isn't running after changing these parameters, check the logs!
   {{< /caution >}}
 
+### RAIGEKI_SUBSONIC_RATE_LIMIT
+
+- Required: `no`
+- Default: `25`
+- Description: The number of requests per second sent to the Subsonic server, fractions allowed. Only unset falls back to the default; anything below `1` or a value that is not a number makes Raigeki refuse to start, because a limit that low looks like a typo and would stall the backfills. The limit is shared: the artwork lookups and the duration lookups use the same queue, so lowering it slows both down. Unlike MusicBrainz there is no upper bound — the server is yours, and a Navidrome answered 60 requests in 1.6 seconds without an error.
+
 ### RAIGEKI_LASTFM_API_KEY
 
 - Required: `no`

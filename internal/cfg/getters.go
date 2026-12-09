@@ -114,6 +114,14 @@ func SubsonicUrl() string {
 	return globalConfig.subsonicUrl
 }
 
+// SubsonicRateLimit is the number of requests per second sent to the music
+// server, shared by artwork and duration lookups.
+func SubsonicRateLimit() float64 {
+	lock.RLock()
+	defer lock.RUnlock()
+	return globalConfig.subsonicRateLimit
+}
+
 func SubsonicParams() string {
 	lock.RLock()
 	defer lock.RUnlock()
