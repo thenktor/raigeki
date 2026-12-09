@@ -115,3 +115,16 @@ func TestFindDuplicatesKind(t *testing.T) {
 	assert.Contains(t, out.String(), "Artists, spelling differs (1 group)")
 	assert.NotContains(t, out.String(), "Albums")
 }
+
+// The two groups are told apart by the whole name, not only by the title: an album
+// whose artist is spelled differently is a variant group, not a certain duplicate.
+func TestSplitByCertainty(t *testing.T) {
+	same := []db.DuplicateItem{{ID: 1, Name: "Heresy", Artist: "Paradox"}, {ID: 2, Name: "Heresy", Artist: "Paradox"}}
+	artistDiffers := []db.DuplicateItem{{ID: 3, Name: "Heresy", Artist: "Paradox"}, {ID: 4, Name: "Heresy", Artist: "PARADOX"}}
+	titleDiffers := []db.DuplicateItem{{ID: 5, Name: "Heresy", Artist: "A"}, {ID: 6, Name: "heresy", Artist: "A"}}
+
+	exact, variant := splitByCertainty([][]db.DuplicateItem{same, artistDiffers, titleDiffers})
+	assert.Len(t, exact, 1, "only the byte-identical group is a certain duplicate")
+	assert.Equal(t, int32(1), exact[0][0].ID)
+	assert.Len(t, variant, 2)
+}

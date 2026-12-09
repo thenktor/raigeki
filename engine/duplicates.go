@@ -134,9 +134,11 @@ func groupDuplicates(items []db.DuplicateItem) [][]db.DuplicateItem {
 // the second one needs an eye.
 func splitByCertainty(groups [][]db.DuplicateItem) (exact, variant [][]db.DuplicateItem) {
 	for _, members := range groups {
+		// the whole name has to be identical, not only the title: two albums whose
+		// artist is spelled differently are a variant group as well
 		same := true
 		for _, item := range members[1:] {
-			if item.Name != members[0].Name {
+			if item.Name != members[0].Name || item.Artist != members[0].Artist || item.Group != members[0].Group {
 				same = false
 				break
 			}

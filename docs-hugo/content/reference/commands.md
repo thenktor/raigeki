@@ -151,6 +151,21 @@ the one to keep. What distinguishes an entry is part of the comparison: an album
 its artist, a track by its artist *and* its album. "Heresy" on an album called
 "Heresy" by another band is a cover, not a duplicate.
 
+Two names belong together when they differ in **case or in leading and trailing
+spaces** — nothing else:
+
+| pair | grouped |
+|---|---|
+| `StormWarrior` / `Stormwarrior` | yes |
+| `Testband` / ` TESTBAND ` | yes |
+| `Test band` | no — the space inside counts |
+| `Tëstband`, `Testbaß`, `Testband!` | no — umlauts, ß and punctuation count |
+| `Motörhead` / `Motorhead` | no — an ö is not an o |
+
+So the report finds the case variants and the exact duplicates, not the spelling
+mistakes. A merge that folds umlauts, `ß` and punctuation away would catch more and
+would also merge bands that only look alike; that is a decision for a second mode.
+
 `-kind artist|album|track` narrows it down; without it all three are reported. The
 command changes nothing and exits `1` when it found a group, like `check`.
 
