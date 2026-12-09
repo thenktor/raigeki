@@ -1466,7 +1466,7 @@ func TestCheckData(t *testing.T) {
 		l := zerolog.Nop()
 
 		var out bytes.Buffer
-		require.NoError(t, checkData(ctx, &l, store, &out))
+		require.NoError(t, checkData(ctx, &l, store, &out, false))
 		assert.Contains(t, out.String(), "Nothing to report.")
 	})
 
@@ -1480,10 +1480,35 @@ func TestCheckData(t *testing.T) {
 		require.NoError(t, err)
 
 		var out bytes.Buffer
-		err = checkData(ctx, &l, store, &out)
+		err = checkData(ctx, &l, store, &out, false)
 		require.ErrorContains(t, err, "1 orphaned rows")
 		assert.Contains(t, out.String(), "artists without a track")
 		assert.Contains(t, out.String(), "nothing removes them on its own")
+	})
+
+	t.Run("verbose", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+
+		// a track that lost its only artist: the case the list exists for
+		track, err := store.SaveTrack(ctx, db.SaveTrackOpts{Title: "Lost Track", AlbumID: 1, ArtistIDs: []int32{1}})
+		require.NoError(t, err)
+		require.NoError(t, store.Exec(`DELETE FROM artist_tracks WHERE track_id = ?`, track.ID))
+
+		var out bytes.Buffer
+		err = checkData(ctx, &l, store, &out, true)
+		require.ErrorContains(t, err, "1 orphaned rows")
+		assert.Contains(t, out.String(), "TRACKS WITHOUT AN ARTIST")
+		assert.Contains(t, out.String(), "Lost Track")
+		assert.Contains(t, out.String(), "Sanketsu Girl")
+		// an empty kind is not printed: the list is there to act on
+		assert.NotContains(t, out.String(), "RELEASES WITHOUT AN ARTIST")
+
+		var quiet bytes.Buffer
+		err = checkData(ctx, &l, store, &quiet, false)
+		require.ErrorContains(t, err, "1 orphaned rows")
+		assert.NotContains(t, quiet.String(), "Lost Track")
 	})
 
 	t.Run("counters off", func(t *testing.T) {
@@ -1494,7 +1519,7 @@ func TestCheckData(t *testing.T) {
 		require.NoError(t, store.Exec(`UPDATE tracks SET listen_count = 5 WHERE id = 1`))
 
 		var out bytes.Buffer
-		err := checkData(ctx, &l, store, &out)
+		err := checkData(ctx, &l, store, &out, false)
 		require.ErrorContains(t, err, "5 listens counted against 0 stored")
 		assert.Contains(t, out.String(), "off by 5")
 	})

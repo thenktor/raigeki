@@ -198,6 +198,28 @@ type OrphanStore interface {
 	// OrphanCounts returns tracks without any artist, releases without any
 	// artist link, artists without any track and tracks without a listen.
 	OrphanCounts(ctx context.Context) (Orphans, error)
+	// OrphanRows lists the same rows with the little a reader needs to decide
+	// what to do with them; check prints them with -verbose.
+	OrphanRows(ctx context.Context) (OrphanRows, error)
+}
+
+// OrphanRows is that list, grouped the way the report counts.
+type OrphanRows struct {
+	TracksWithoutArtists   []OrphanRow
+	ReleasesWithoutArtists []OrphanRow
+	ArtistsWithoutTracks   []OrphanRow
+	TracksWithoutListens   []OrphanRow
+}
+
+// OrphanRow is one row behind a count: what it is called, where it belongs and the
+// number that says what hangs on it.
+type OrphanRow struct {
+	ID   int32
+	Name string
+	// Group is the album of a track, empty for the other kinds.
+	Group string
+	// Count is the listens of a track, the tracks of a release, 0 for an artist.
+	Count int64
 }
 
 // Orphans is what a check counts. The names are the ones the report prints.

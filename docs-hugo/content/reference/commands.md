@@ -113,6 +113,23 @@ listens in the table        18888
 Nothing to report.
 ```
 
+With `-verbose` the report also lists the rows behind those numbers, with the
+little that decides what to do with one — the album a track belongs to, the listens
+that hang on it:
+
+```sh
+sudo -u raigeki raigeki check -verbose
+…
+TRACKS WITHOUT AN ARTIST
+LISTENS  ID   TRACK                        ALBUM
+272      510  Alles was Dein Herz begehrt  Etwas kommt in deine Welt
+250      511  Schatten                     Etwas kommt in deine Welt
+```
+
+A kind without rows is left out of the lists. What to do with a listed row: credit
+an artist again with [Linking an artist to a track](#linking-an-artist-to-a-track),
+or delete the track with `delete-track -id` — which takes its listens with it.
+
 The command changes nothing and exits `0` when everything is in order, `1` when a
 row is orphaned or the counters disagree. A track without a listen is not an
 error: it is waiting for one, or a merge has yet to pick it up. The other three

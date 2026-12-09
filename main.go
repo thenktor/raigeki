@@ -82,6 +82,7 @@ func vcsInfo() (revision, mainVersion string) {
 // flags are the values the dispatcher parsed for a command.
 type flags struct {
 	force        bool
+	verbose      bool
 	id           int32
 	from         int32
 	replaceImage bool
@@ -146,8 +147,9 @@ type command struct {
 	// markPrimary registers -primary with a default of false, for add-alias.
 	markPrimary bool
 	// maxListens registers -max-listens, the listen count a cleanup uses as its
-	// threshold.
+	// threshold; verbose registers -verbose, which lists what a report counted.
 	maxListens bool
+	verbose    bool
 	// loose registers -loose, how much of a spelling is ignored; fixBy registers
 	// -fix-by, which method resolves a group on its own.
 	loose bool
@@ -290,6 +292,9 @@ func run(args []string, out io.Writer, version, commit string) error {
 		if cmd.maxListens {
 			fs.Int64Var(&f.maxListens, "max-listens", 1, "look at the artists with at most this many listens")
 		}
+		if cmd.verbose {
+			fs.BoolVar(&f.verbose, "verbose", false, "list the rows the report counted")
+		}
 		if cmd.pidFile {
 			fs.StringVar(&f.pidFile, "pidfile", engine.DefaultPidFile,
 				"a pid file to check whether the server is still running; only used when it exists")
@@ -408,8 +413,9 @@ func commands(version, commit string, out io.Writer) []command {
 			section: "info",
 			name:    "check",
 			usage:   "report rows the cleanup missed and check the listen counters",
-			run: func(flags) error {
-				return engine.Check(readEnvOrFile, out, version, commit)
+			verbose: true,
+			run: func(f flags) error {
+				return engine.Check(readEnvOrFile, out, version, commit, f.verbose)
 			},
 		},
 		{
