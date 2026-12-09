@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog"
@@ -48,6 +49,13 @@ type AlbumImageOpts struct {
 // caaBaseUrl is a variable so a test can point it at a host that does not answer.
 var caaBaseUrl = "https://coverartarchive.org"
 
+// caaClient is used for the HEAD requests to CoverArtArchive. It used to be
+// http.DefaultClient, which has no timeout at all: a host that accepted the
+// connection and then went quiet blocked the image backfill for as long as it
+// liked — a 4 s stall showed up in a measurement. One client keeps the connection
+// pool, which matters because the first request pays for DNS and TLS.
+var caaClient = &http.Client{Timeout: 5 * time.Second}
+
 // caaHasFront asks CoverArtArchive whether a release or a release group has a
 // front cover. A failed request has no response to read: the release-group branch
 // used to dereference it anyway, which panicked the import as soon as
@@ -58,7 +66,7 @@ func caaHasFront(ctx context.Context, l *zerolog.Logger, url string) bool {
 		l.Debug().Err(err).Msg("GetAlbumImage: Could not build the CoverArtArchive request")
 		return false
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := caaClient.Do(req)
 	if err != nil {
 		l.Debug().Err(err).Msg("GetAlbumImage: Could not reach CoverArtArchive")
 		return false

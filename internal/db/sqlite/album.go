@@ -562,11 +562,29 @@ func (s *Sqlite) GetTopAlbumsPaginated(ctx context.Context, opts db.GetItemsOpts
 	}, nil
 }
 
+// AlbumsWithoutImages lists albums the image backfill still has to look at.
+//
+// Albums whose name is only the name of their single track are left out when they
+// have no MusicBrainz ID: that name was not a release name at all, the import had
+// none and Raigeki used the track title instead. There is no cover for such an
+// album, and the providers can only return the artwork of some other release with
+// that name — Deezer matches the album title exactly, so what it finds is a single
+// that happens to be called like the track. Skipping them takes two thirds of the
+// work away and stops it from inventing wrong covers; the albums that already got
+// one keep it.
 func (s *Sqlite) AlbumsWithoutImages(ctx context.Context, from int32) ([]*models.Album, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, musicbrainz_id, release_group_mbid, image, image_source, various_artists, title
-		FROM releases_with_title
+		FROM releases_with_title r
 		WHERE image IS NULL AND id > ?
+		  AND NOT (
+			r.musicbrainz_id IS NULL
+			AND (SELECT COUNT(*) FROM tracks t WHERE t.release_id = r.id) = 1
+			AND EXISTS (
+				SELECT 1 FROM tracks t
+				JOIN tracks_with_title twt ON twt.id = t.id
+				WHERE t.release_id = r.id AND twt.title = r.title)
+		  )
 		ORDER BY id ASC LIMIT 20`,
 		from)
 	if err != nil {

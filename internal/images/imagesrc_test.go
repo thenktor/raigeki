@@ -2,9 +2,12 @@ package images
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/thenktor/raigeki/internal/cfg"
@@ -91,5 +94,44 @@ func TestGetAlbumImageWhenCoverArtArchiveFailsDoesNotPanic(t *testing.T) {
 	}
 	if url != "" {
 		t.Fatalf("url = %q, want empty", url)
+	}
+}
+
+// A CoverArtArchive request that never answers used to be able to block the image
+// backfill forever: the client was http.DefaultClient, which has no timeout.
+func TestGetAlbumImageGivesUpOnASlowCoverArtArchive(t *testing.T) {
+	initProviders(t)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// return as soon as the client gives up, so closing the server does not
+		// wait for the sleep below and inflate the measurement
+		select {
+		case <-r.Context().Done():
+		case <-time.After(2 * time.Second):
+		}
+	}))
+	defer srv.Close()
+
+	imgsrc.caaEnabled = true
+	backupUrl, backupTimeout := caaBaseUrl, caaClient.Timeout
+	caaBaseUrl, caaClient.Timeout = srv.URL, 100*time.Millisecond
+	defer func() { caaBaseUrl, caaClient.Timeout = backupUrl, backupTimeout }()
+
+	mbid := uuid.MustParse("20d0530f-2176-447f-abf4-a9307f7d1c3f")
+	start := time.Now()
+	url, err := GetAlbumImage(context.Background(), AlbumImageOpts{
+		Artists:           []string{"OurR"},
+		Album:             "Desert",
+		ReleaseMbzID:      &mbid,
+		ReleaseGroupMbzID: &mbid,
+	})
+	if err != nil {
+		t.Fatalf("GetAlbumImage: %v", err)
+	}
+	if url != "" {
+		t.Fatalf("url = %q, want empty", url)
+	}
+	if took := time.Since(start); took > time.Second {
+		t.Fatalf("took %v, the timeout did not apply", took)
 	}
 }
