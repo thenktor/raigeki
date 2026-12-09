@@ -2,6 +2,10 @@ NAME := raigeki
 # Sources that end up in the binary. The SQL migrations are embedded with
 # go:embed, so editing one of them has to trigger a rebuild as well.
 SRCS := $(shell find . -type f \( -name '*.go' -o -name '*.sql' \) ! -name '*_test.go' | sort)
+# The web assets are embedded too (templates/*.html and static/ in web/server.go).
+# They are not Go code, so they need their own line; the Go files below web/ are
+# already in SRCS.
+FILES_WEB := $(shell find web -type f ! -name '*.go' | sort)
 
 BUILDINFO := codeberg.org/unixery/buildinfo
 GOVERSIONINFO := $(shell command -v goversioninfo 2>/dev/null)
@@ -113,22 +117,22 @@ check: vet test
 #
 # BUILDING
 #
-bin/freebsd-amd64/${NAME}: $(SRCS) ${GIT_STATE}
+bin/freebsd-amd64/${NAME}: $(SRCS) $(FILES_WEB) ${GIT_STATE}
 	@mkdir -p bin/freebsd-amd64/
 	@echo "Building freebsd-amd64..."
 	env GOOS=freebsd GOARCH=amd64 go build -trimpath -ldflags "-X '${BUILDINFO}.GitSha=${GIT_SHA}' -X '${BUILDINFO}.GitTag=${GIT_TAG}' -s -w" -o bin/freebsd-amd64/${NAME}
 
-bin/linux-amd64/${NAME}: $(SRCS) ${GIT_STATE}
+bin/linux-amd64/${NAME}: $(SRCS) $(FILES_WEB) ${GIT_STATE}
 	@mkdir -p bin/linux-amd64/
 	@echo "Building linux-amd64..."
 	env GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-X '${BUILDINFO}.GitSha=${GIT_SHA}' -X '${BUILDINFO}.GitTag=${GIT_TAG}' -s -w" -o bin/linux-amd64/${NAME}
 
-bin/darwin-arm64/${NAME}: $(SRCS) ${GIT_STATE}
+bin/darwin-arm64/${NAME}: $(SRCS) $(FILES_WEB) ${GIT_STATE}
 	@mkdir -p bin/darwin-arm64/
 	@echo "Building darwin/arm64..."
 	env GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "-X '${BUILDINFO}.GitSha=${GIT_SHA}' -X '${BUILDINFO}.GitTag=${GIT_TAG}' -s -w" -o bin/darwin-arm64/${NAME}
 
-bin/windows-amd64/${NAME}.exe: $(SRCS) ${GIT_STATE} rsrc_windows_amd64.syso
+bin/windows-amd64/${NAME}.exe: $(SRCS) $(FILES_WEB) ${GIT_STATE} rsrc_windows_amd64.syso
 	@mkdir -p bin/windows-amd64/
 	@echo "Building windows/amd64..."
 	env GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-X '${BUILDINFO}.GitSha=${GIT_SHA}' -X '${BUILDINFO}.GitTag=${GIT_TAG}' -s -w" -o bin/windows-amd64/${NAME}.exe
