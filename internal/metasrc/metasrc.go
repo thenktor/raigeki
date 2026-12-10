@@ -16,7 +16,7 @@ import (
 	"github.com/thenktor/raigeki/internal/logger"
 )
 
-type ImageSource struct {
+type source struct {
 	deezerEnabled   bool
 	deezerC         *DeezerClient
 	subsonicEnabled bool
@@ -25,7 +25,7 @@ type ImageSource struct {
 	lastfmC         *LastFMClient
 	caaEnabled      bool
 }
-type ImageSourceOpts struct {
+type Options struct {
 	UserAgent      string
 	EnableCAA      bool
 	EnableDeezer   bool
@@ -34,7 +34,7 @@ type ImageSourceOpts struct {
 }
 
 var once sync.Once
-var src ImageSource
+var src source
 
 type ArtistImageOpts struct {
 	Aliases []string
@@ -82,7 +82,7 @@ func caaHasFront(ctx context.Context, l *zerolog.Logger, url string) bool {
 }
 
 // all functions are no-op if no providers are enabled
-func Initialize(opts ImageSourceOpts) {
+func Initialize(opts Options) {
 	once.Do(func() {
 		if opts.EnableCAA {
 			src.caaEnabled = true

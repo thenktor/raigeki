@@ -39,7 +39,7 @@ func initProviders(t *testing.T) {
 		}, "test"); err != nil {
 			t.Fatalf("cfg.Load: %v", err)
 		}
-		Initialize(ImageSourceOpts{EnableSubsonic: true})
+		Initialize(Options{EnableSubsonic: true})
 	})
 }
 

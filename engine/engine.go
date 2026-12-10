@@ -244,7 +244,7 @@ func run(
 	}
 
 	l.Debug().Msg("Engine: Initializing image sources")
-	metasrc.Initialize(metasrc.ImageSourceOpts{
+	metasrc.Initialize(metasrc.Options{
 		UserAgent:      cfg.UserAgent(),
 		EnableCAA:      !cfg.CoverArtArchiveDisabled(),
 		EnableDeezer:   !cfg.DeezerDisabled(),

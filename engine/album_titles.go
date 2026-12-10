@@ -118,7 +118,7 @@ func FixAlbumTitles(getenv func(string) string, w io.Writer, confirm io.Reader, 
 	if useSubsonic {
 		// The server initialises the image sources at startup; a command has to do
 		// it itself before it can ask the music server anything.
-		metasrc.Initialize(metasrc.ImageSourceOpts{
+		metasrc.Initialize(metasrc.Options{
 			UserAgent:      cfg.UserAgent(),
 			EnableSubsonic: cfg.SubsonicEnabled(),
 		})
