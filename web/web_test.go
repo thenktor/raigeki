@@ -158,7 +158,7 @@ func TestPagesRender(t *testing.T) {
 		want []string
 	}{
 		// track and listen rows link the artist, album rows keep the plain name
-		{"/", []string{"Your listening", "Test Artist", "Test Track", "Top artists", `class="ph artist"`, `class="ph disc"`, artistSub, itemRank}},
+		{"/", []string{"Your Listening", "Test Artist", "Test Track", "Top Artists", `class="ph artist"`, `class="ph disc"`, artistSub, itemRank}},
 		{"/listens", []string{"Listens", "Test Track", artistSub}},
 		{"/chart/top/artists", []string{"Top artists", "Test Artist", `class="ph artist"`, itemRank}},
 		{"/chart/top/albums", []string{"Top albums", "Test Album", artistSub, itemRank}},
