@@ -1406,9 +1406,27 @@ func TestAddTrackArtistData(t *testing.T) {
 		return store
 	}
 
-	// The write itself is covered by TestUpdateArtists_Track against the file
-	// database: UpdateTrack reads the track through a second connection while its
-	// transaction is open, which the single-connection in-memory store cannot do.
+	// The write reads the release through the transaction that writes both links,
+	// so the path runs against the in-memory store like everything else here.
+	t.Run("track and album get the artist", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		l := zerolog.Nop()
+
+		require.NoError(t, addTrackArtistData(ctx, &l, store, 1, []int32{2}))
+
+		trackArtists, err := store.GetArtistsForTrack(ctx, 1)
+		require.NoError(t, err)
+		require.Len(t, trackArtists, 2)
+
+		albumID, err := store.Count(`SELECT release_id FROM tracks WHERE id = 1`)
+		require.NoError(t, err)
+		linked, err := store.RowExists(
+			`SELECT EXISTS (SELECT 1 FROM artist_releases WHERE release_id = ? AND artist_id = 2 AND is_primary = false)`,
+			albumID)
+		require.NoError(t, err)
+		assert.True(t, linked, "the album got the artist too, not as the primary one")
+	})
 
 	t.Run("already linked", func(t *testing.T) {
 		ctx := context.Background()
