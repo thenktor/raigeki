@@ -45,7 +45,7 @@ func TestBackfillTrackDurationsStopsOnRepeatedErrors(t *testing.T) {
 	store := newTestDB()
 	setupTestDataWithMbzIDs(store, t) // track 1 without duration
 
-	const trackCount = 12
+	const trackCount = 32 // more than backfillMaxErrors, so the give-up is reached
 	for i := 2; i <= trackCount; i++ {
 		require.NoError(t, store.Exec(
 			`INSERT INTO tracks (release_id, musicbrainz_id) VALUES (1, ?)`,
@@ -66,7 +66,7 @@ func TestBackfillTrackDurationsStopsOnRepeatedErrors(t *testing.T) {
 	}
 
 	require.NoError(t, catalog.BackfillTrackDurations(context.Background(), store, mbzc))
-	require.Equal(t, 10, mbzc.TrackCalls, "the backfill should give up after 10 failures")
+	require.Equal(t, 30, mbzc.TrackCalls, "the backfill should give up after 30 failures")
 
 	count, err := store.Count(`SELECT COUNT(*) FROM tracks WHERE duration > 0`)
 	require.NoError(t, err)

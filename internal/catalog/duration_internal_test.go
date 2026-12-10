@@ -87,7 +87,7 @@ func (s *durationStoreStub) GetAlbum(ctx context.Context, opts db.GetAlbumOpts) 
 // an error now, like a failing MusicBrainz call, and a run of them stops that lookup
 // so MusicBrainz can fill what it knows.
 func TestBackfillTrackDurationsSurvivesTheMusicServer(t *testing.T) {
-	const tracks = 12
+	const tracks = backfillMaxErrors + 2
 	store := newDurationStoreStub(tracks)
 	known := map[uuid.UUID]*mbz.MusicBrainzTrack{}
 	for _, track := range store.tracks {
@@ -107,7 +107,7 @@ func TestBackfillTrackDurationsSurvivesTheMusicServer(t *testing.T) {
 	require.NoError(t, BackfillTrackDurations(logger.NewContext(&l), store, &mbz.MbzMockCaller{Tracks: known}))
 
 	out := logs.String()
-	assert.Equal(t, backfillMaxErrors, asked, "the server was asked about every track")
+	assert.Equal(t, backfillMaxErrors, asked, "the server was asked until the limit was reached")
 	assert.Equal(t, backfillMaxErrors, strings.Count(out, "failed to ask the music server"),
 		"the failures are not logged per request")
 	assert.Equal(t, 1, strings.Count(out, "the music server keeps failing"),
@@ -157,7 +157,7 @@ func TestBackfillTrackDurationsSummarisesWhatItLeft(t *testing.T) {
 // it answers more tracks than MusicBrainz ever will. MusicBrainz is dropped after ten
 // failures in a row and the pass finishes.
 func TestBackfillTrackDurationsDropsMusicBrainzAndKeepsTheMusicServer(t *testing.T) {
-	const tracks = 12
+	const tracks = backfillMaxErrors + 2
 	store := newDurationStoreStub(tracks)
 	mbzc := &mbz.MbzMockCaller{Tracks: map[uuid.UUID]*mbz.MusicBrainzTrack{}}
 
@@ -173,7 +173,7 @@ func TestBackfillTrackDurationsDropsMusicBrainzAndKeepsTheMusicServer(t *testing
 	l := zerolog.New(&logs)
 	require.NoError(t, BackfillTrackDurations(logger.NewContext(&l), store, mbzc))
 
-	assert.Equal(t, backfillMaxErrors, mbzc.TrackCalls, "MusicBrainz was asked again after ten failures")
+	assert.Equal(t, backfillMaxErrors, mbzc.TrackCalls, "MusicBrainz was asked again after the failures reached the limit")
 	assert.Equal(t, tracks, asked, "the music server was dropped along with MusicBrainz")
 	assert.Contains(t, logs.String(), "MusicBrainz keeps failing, not asking it again")
 	assert.Contains(t, logs.String(), fmt.Sprintf(
@@ -185,7 +185,7 @@ func TestBackfillTrackDurationsDropsMusicBrainzAndKeepsTheMusicServer(t *testing
 // When neither source answers any more, the rest of the walk is rows nothing can fill:
 // the run says so and stops instead of walking the library.
 func TestBackfillTrackDurationsStopsWhenBothSourcesFail(t *testing.T) {
-	const tracks = 12
+	const tracks = backfillMaxErrors + 2
 	store := newDurationStoreStub(tracks)
 	mbzc := &mbz.MbzMockCaller{Tracks: map[uuid.UUID]*mbz.MusicBrainzTrack{}}
 

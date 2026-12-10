@@ -13,9 +13,11 @@ import (
 const (
 	// releaseGroupBackfillBatch is the number of releases fetched per round.
 	releaseGroupBackfillBatch = 100
-	// backfillMaxErrors stops a MusicBrainz backfill that keeps failing instead
-	// of asking once per entity and flooding the log with 503s.
-	backfillMaxErrors = 10
+	// backfillMaxErrors stops a backfill whose source keeps failing instead of
+	// asking once per entity and flooding the log with errors. Thirty, not ten:
+	// a short outage of the music server or of MusicBrainz must not end the pass,
+	// the tracks are retried on the next start anyway.
+	backfillMaxErrors = 30
 )
 
 // BackfillReleaseGroupIDs resolves the MusicBrainz release group of every
