@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -135,5 +136,38 @@ func TestSongByMBIDReturnsTheSong(t *testing.T) {
 	}
 	if song.Album != "C" || song.Duration != 100 {
 		t.Fatalf("song = %+v", song)
+	}
+}
+
+// A server that answers with a failed status is an error, not an empty result: its
+// search can be switched off or its key rejected, and "no hit" for every track of the
+// library is the wrong reading of that.
+func TestSearchSongsReportsAFailedStatus(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{
+			"subsonic-response": map[string]any{
+				"status": "failed",
+				"error":  map[string]any{"code": 40, "message": "wrong username or password"},
+			},
+		})
+	}))
+	t.Cleanup(srv.Close)
+
+	oldEnabled, oldC := imgsrc.subsonicEnabled, imgsrc.subsonicC
+	imgsrc.subsonicEnabled = true
+	imgsrc.subsonicC = &SubsonicClient{url: srv.URL, authParams: "u=test", requestQueue: queue.NewRequestQueue(5, 5)}
+	t.Cleanup(func() {
+		imgsrc.subsonicEnabled, imgsrc.subsonicC = oldEnabled, oldC
+	})
+
+	_, err := SearchSongs(context.Background(), "Creep")
+	if err == nil {
+		t.Fatal("a failed response was read as an answer without songs")
+	}
+	for _, want := range []string{`"failed"`, "40", "wrong username or password"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not contain %q", err, want)
+		}
 	}
 }

@@ -21,7 +21,11 @@ type Song struct {
 
 type subsonicSongResponse struct {
 	SubsonicResponse struct {
-		Status        string `json:"status"`
+		Status string `json:"status"`
+		Error  struct {
+			Code    int    `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
 		SearchResult3 struct {
 			Song []Song `json:"song"`
 		} `json:"searchResult3"`
@@ -49,6 +53,14 @@ func SearchSongs(ctx context.Context, query string) ([]Song, error) {
 	endpoint := fmt.Sprintf(subsonicSongSearchFmtStr, imgsrc.subsonicC.authParams, url.QueryEscape(query))
 	if err := imgsrc.subsonicC.getEntity(ctx, endpoint, resp); err != nil {
 		return nil, fmt.Errorf("SearchSongs: %w", err)
+	}
+	// A failed status is an answer without songs, and it used to look like one: a
+	// server whose search is switched off, or one that rejects the key, returned "no
+	// hit" for every track of the library. A response without a status passes, which
+	// is what a server that says nothing sends.
+	if status := resp.SubsonicResponse.Status; status != "" && status != "ok" {
+		return nil, fmt.Errorf("SearchSongs: the server answered %q (%d: %s)",
+			status, resp.SubsonicResponse.Error.Code, resp.SubsonicResponse.Error.Message)
 	}
 	l.Debug().Str("query", query).Int("songs", len(resp.SubsonicResponse.SearchResult3.Song)).
 		Msg("SearchSongs: got songs from the music server (Subsonic API)")
