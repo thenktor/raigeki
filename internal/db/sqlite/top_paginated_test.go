@@ -142,11 +142,9 @@ func TestTopArtistsPaginatedAllTimeMatchesPeriodPath(t *testing.T) {
 	}, rowsAll)
 	assert.EqualValues(t, 2, totalAll)
 
-	rows, total := rowsAll, totalAll
-
 	res, err = f.store.GetTopArtistsPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: 10, Timeframe: f.weekTF()})
 	require.NoError(t, err)
-	rows, total = artistRows(t, res)
+	rows, total := artistRows(t, res)
 	// week: only t1's two listens count, and t1 is linked to both artists — a tie
 	assert.Equal(t, []topRow{
 		{f.alpha.ID, 2, 400, 1},
@@ -189,6 +187,13 @@ func TestTopAlbumsPaginatedAllTimeMatchesPeriodPath(t *testing.T) {
 	rowsA, totalA := albumRows(t, res)
 	assert.Equal(t, []topRow{{f.rel1.ID, 6, 900, 1}}, rowsA)
 	assert.EqualValues(t, 1, totalA)
+
+	// same variant at week: t1's two listens, args in the reordered form
+	res, err = f.store.GetTopAlbumsPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: 10, Timeframe: f.weekTF(), ArtistID: int(f.alpha.ID)})
+	require.NoError(t, err)
+	rowsAW, totalAW := albumRows(t, res)
+	assert.Equal(t, []topRow{{f.rel1.ID, 2, 400, 1}}, rowsAW)
+	assert.EqualValues(t, 1, totalAW)
 
 	res, err = f.store.GetTopAlbumsPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: 10, Timeframe: f.wholeSpanTF()})
 	require.NoError(t, err)
@@ -244,12 +249,26 @@ func TestTopTracksPaginatedAllTimeMatchesPeriodPath(t *testing.T) {
 	assert.Equal(t, []topRow{{f.t1.ID, 3, 600, 1}, {f.t2.ID, 3, 300, 1}}, rowsA)
 	assert.EqualValues(t, 2, totalA)
 
+	// same variant at week: only t1 has listens in range
+	res, err = f.store.GetTopTracksPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: 10, Timeframe: f.weekTF(), AlbumID: int(f.rel1.ID)})
+	require.NoError(t, err)
+	rowsAW, totalAW := trackRows(t, res)
+	assert.Equal(t, []topRow{{f.t1.ID, 2, 400, 1}}, rowsAW)
+	assert.EqualValues(t, 1, totalAW)
+
 	// per artist: beta is only linked to t1; t3 has no artist link at all
 	res, err = f.store.GetTopTracksPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: 10, Timeframe: f.allTimeTF(), ArtistID: int(f.beta.ID)})
 	require.NoError(t, err)
 	rowsB, totalB := trackRows(t, res)
 	assert.Equal(t, []topRow{{f.t1.ID, 3, 600, 1}}, rowsB)
 	assert.EqualValues(t, 1, totalB)
+
+	// same variant at week
+	res, err = f.store.GetTopTracksPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: 10, Timeframe: f.weekTF(), ArtistID: int(f.beta.ID)})
+	require.NoError(t, err)
+	rowsBW, totalBW := trackRows(t, res)
+	assert.Equal(t, []topRow{{f.t1.ID, 2, 400, 1}}, rowsBW)
+	assert.EqualValues(t, 1, totalBW)
 
 	// the period path over the whole span must equal the counter path
 	res, err = f.store.GetTopTracksPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: 10, Timeframe: f.wholeSpanTF()})
