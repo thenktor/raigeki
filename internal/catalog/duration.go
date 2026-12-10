@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/thenktor/raigeki/internal/db"
@@ -11,10 +12,25 @@ import (
 	"github.com/thenktor/raigeki/internal/models"
 )
 
+// backfillProgressEvery is how often a long backfill says where it is. Thirty seconds,
+// not the five the commands use: those run in a terminal the reader is watching, this
+// one writes to a log nobody sits in front of.
+const backfillProgressEvery = 30 * time.Second
+
+// backfillDurations is the music server lookup of the backfill. It is a variable so
+// a test can hand in a server that does not answer: the real one is a package
+// function over a client that is initialised once per process.
+var backfillDurations = durationFromMusicServer
+
 // BackfillTrackDurations fills in missing track durations. A configured music
 // server is asked first: it knows the file the scrobbler plays, it answers in
 // milliseconds where MusicBrainz needs half a second, and it also has tracks that
 // never got a MusicBrainz ID. MusicBrainz answers what is left.
+//
+// The run is one pass per call, started with the server and once more after an
+// import; it does not run on a timer. A track that stays without a duration is a
+// candidate again on the next start, which is why the closing line counts what it
+// left instead of only what it filled.
 func BackfillTrackDurations(
 	ctx context.Context,
 	store durationStore,
@@ -23,8 +39,25 @@ func BackfillTrackDurations(
 	l := logger.FromContext(ctx)
 	l.Info().Msg("BackfillTrackDurations: Starting backfill of track durations")
 
-	var from int32 = 0
-	var consecutiveErrs int
+	var from int32
+	var checked, fromServer, fromMB int
+	// the two servers fail separately: a music server that does not answer must not
+	// cost the tracks MusicBrainz could still fill
+	var serverErrs, mbErrs int
+	serverDown, mbDown := false, false
+	started, lastLog := time.Now(), time.Now()
+
+	// summary is the closing line: what the run did and what it left for the next
+	// one. Without it a fruitless or stopped run looks like one that is still going.
+	summary := func(outcome string) {
+		filled := fromServer + fromMB
+		l.Info().Msgf("BackfillTrackDurations: %s: %d checked, %d filled from the music server, %d from MusicBrainz, %d still without a duration (%s)",
+			outcome, checked, fromServer, fromMB, checked-filled, time.Since(started).Round(time.Second))
+	}
+	// Both lookups fail on their own, and either one alone still leaves something to
+	// fill. Only when both are gone does the walk become rows that nothing can answer
+	// for, and that is where the run ends early.
+	nothingLeft := func() bool { return mbDown && serverDown }
 
 	for {
 		l.Debug().Int32("ID", from).Msg("Fetching tracks to backfill from ID")
@@ -35,39 +68,71 @@ func BackfillTrackDurations(
 
 		// nil, nil means no more results
 		if len(tracks) == 0 {
-			if from == 0 {
+			if checked == 0 {
 				l.Info().Msg("BackfillTrackDurations: No tracks need updating. Skipping backfill...")
 			} else {
-				l.Info().Msg("BackfillTrackDurations: Backfill complete")
+				summary("Backfill complete")
 			}
 			return nil
 		}
 
 		for _, track := range tracks {
 			from = track.ID
+			checked++
+
+			// A run over thousands of tracks takes minutes; say where it is instead
+			// of leaving the log at "starting" until the end.
+			if time.Since(lastLog) >= backfillProgressEvery {
+				l.Info().Msgf("BackfillTrackDurations: %d checked, %d filled (%s)",
+					checked, fromServer+fromMB, time.Since(started).Round(time.Second))
+				lastLog = time.Now()
+			}
 
 			// The music server first: cheaper, faster, and it covers tracks
 			// MusicBrainz cannot help with.
-			l.Debug().Int32("track_id", track.ID).Str("title", track.Title).
-				Msg("BackfillTrackDurations: asking the music server (Subsonic API)")
-			if seconds, ok := durationFromMusicServer(ctx, store, track); ok {
-				if err := store.UpdateTrack(ctx, db.UpdateTrackOpts{
-					ID:             track.ID,
-					Duration:       seconds,
-					DurationSource: models.DurationSubsonic,
-				}); err != nil {
+			if !serverDown {
+				l.Debug().Int32("track_id", track.ID).Str("title", track.Title).
+					Msg("BackfillTrackDurations: asking the music server (Subsonic API)")
+				seconds, ok, err := backfillDurations(ctx, store, track)
+				switch {
+				case err != nil:
+					// Same level as a failing MusicBrainz call, and the same end: a
+					// server that keeps failing stops its own lookups, not the run.
+					serverErrs++
 					l.Err(err).Int32("track_id", track.ID).Str("title", track.Title).
-						Str("source", models.DurationSubsonic).
-						Msg("BackfillTrackDurations: failed to store the duration")
-				} else {
-					l.Info().Int32("track_id", track.ID).Str("title", track.Title).
-						Str("source", models.DurationSubsonic).Int32("duration_seconds", seconds).
-						Msg("BackfillTrackDurations: duration filled")
+						Msg("BackfillTrackDurations: failed to ask the music server")
+					if serverErrs >= backfillMaxErrors {
+						l.Warn().Msg("BackfillTrackDurations: the music server keeps failing, not asking it again; MusicBrainz answers the rest, the remaining tracks are retried on the next start")
+						serverDown = true
+						if nothingLeft() {
+							l.Warn().Msg("BackfillTrackDurations: no source is left that could answer, stopping")
+							summary("stopped, no source left")
+							return nil
+						}
+					}
+				case ok:
+					serverErrs = 0
+					if err := store.UpdateTrack(ctx, db.UpdateTrackOpts{
+						ID:             track.ID,
+						Duration:       seconds,
+						DurationSource: models.DurationSubsonic,
+					}); err != nil {
+						l.Err(err).Int32("track_id", track.ID).Str("title", track.Title).
+							Str("source", models.DurationSubsonic).
+							Msg("BackfillTrackDurations: failed to store the duration")
+					} else {
+						fromServer++
+						l.Info().Int32("track_id", track.ID).Str("title", track.Title).
+							Str("source", models.DurationSubsonic).Int32("duration_seconds", seconds).
+							Msg("BackfillTrackDurations: duration filled")
+					}
+					continue
+				default:
+					serverErrs = 0
 				}
-				continue
 			}
 
-			if track.MbzID == nil || *track.MbzID == uuid.Nil {
+			if mbDown || track.MbzID == nil || *track.MbzID == uuid.Nil {
 				continue
 			}
 
@@ -79,19 +144,24 @@ func BackfillTrackDurations(
 
 			mbzTrack, err := mbzCaller.GetTrack(ctx, *track.MbzID)
 			if err != nil {
-				consecutiveErrs++
+				mbErrs++
 				l.Err(err).
 					Int32("track_id", track.ID).
 					Str("title", track.Title).
 					Str("mbz_id", track.MbzID.String()).
 					Msg("BackfillTrackDurations: failed to ask MusicBrainz")
-				if consecutiveErrs >= backfillMaxErrors {
-					l.Warn().Msg("BackfillTrackDurations: MusicBrainz keeps failing, stopping; the remaining tracks are retried on the next start")
-					return nil
+				if mbErrs >= backfillMaxErrors {
+					l.Warn().Msg("BackfillTrackDurations: MusicBrainz keeps failing, not asking it again; the music server answers the rest, the remaining tracks are retried on the next start")
+					mbDown = true
+					if nothingLeft() {
+						l.Warn().Msg("BackfillTrackDurations: no source is left that could answer, stopping")
+						summary("stopped, no source left")
+						return nil
+					}
 				}
 				continue
 			}
-			consecutiveErrs = 0
+			mbErrs = 0
 
 			if mbzTrack.LengthMs <= 0 {
 				l.Debug().
@@ -115,6 +185,7 @@ func BackfillTrackDurations(
 					Str("source", models.DurationMusicBrainz).
 					Msg("BackfillTrackDurations: failed to store the duration")
 			} else {
+				fromMB++
 				l.Info().
 					Int32("track_id", track.ID).
 					Str("title", track.Title).

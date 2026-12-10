@@ -6,7 +6,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/thenktor/raigeki/internal/db"
 	"github.com/thenktor/raigeki/internal/images"
-	"github.com/thenktor/raigeki/internal/logger"
 	"github.com/thenktor/raigeki/internal/models"
 )
 
@@ -19,35 +18,35 @@ type durationStore interface {
 }
 
 // durationFromMusicServer asks the configured Subsonic server for the length of a
-// track. It reports false when no server is configured, when nothing matched, or
-// when more than one song did — in which case MusicBrainz may still answer.
-func durationFromMusicServer(ctx context.Context, store durationStore, track *models.Track) (int32, bool) {
+// track. It reports false when no server is configured or nothing matched — in which
+// case MusicBrainz may still answer — and an error when the server itself failed, so
+// the backfill can tell a missing track from a server that does not answer.
+func durationFromMusicServer(ctx context.Context, store durationStore, track *models.Track) (int32, bool, error) {
 	if !images.SubsonicConfigured() {
-		return 0, false
+		return 0, false, nil
 	}
-	l := logger.FromContext(ctx)
 
 	// The recording ID is the strongest key there is: the server matches it
 	// exactly, so a hit does not need to be compared with anything.
 	if track.MbzID != nil && *track.MbzID != uuid.Nil {
 		seconds, ok, err := images.SongDurationByMBID(ctx, *track.MbzID)
 		if err != nil {
-			l.Debug().Err(err).Str("title", track.Title).Msg("durationFromMusicServer: MBID lookup failed")
-		} else if ok {
-			return seconds, true
+			return 0, false, err
+		}
+		if ok {
+			return seconds, true, nil
 		}
 	}
 
 	artist, album := trackArtistAndAlbum(ctx, store, track)
 	if artist == "" {
-		return 0, false
+		return 0, false, nil
 	}
 	seconds, ok, err := images.SongDurationByTitle(ctx, track.Title, artist, album)
 	if err != nil {
-		l.Debug().Err(err).Str("title", track.Title).Msg("durationFromMusicServer: title lookup failed")
-		return 0, false
+		return 0, false, err
 	}
-	return seconds, ok
+	return seconds, ok, nil
 }
 
 // trackArtistAndAlbum returns the primary artist and the album title of a track,

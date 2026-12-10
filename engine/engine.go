@@ -288,7 +288,11 @@ func Run(
 	})
 	l.Info().Msg("Engine: Running duration backfill task")
 	safeGo(l, "backfill-track-durations", func() {
-		catalog.BackfillTrackDurations(ctx, store, mbzC)
+		// the sibling backfills report their error; a failed pass must not be the one
+		// that returns it into nothing
+		if err := catalog.BackfillTrackDurations(ctx, store, mbzC); err != nil {
+			l.Err(err).Msg("Engine: Duration backfill failed")
+		}
 	})
 	if !cfg.MusicBrainzDisabled() {
 		l.Info().Msg("Engine: Resolving missing release groups")
