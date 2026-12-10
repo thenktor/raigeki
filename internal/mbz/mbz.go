@@ -82,22 +82,24 @@ func (c *MusicBrainzClient) coolDown(d time.Duration) {
 	}
 }
 
-// statusError is returned for non-2xx responses so callers can decide whether
-// a request is worth retrying.
-type statusError struct {
-	code       int
-	status     string
-	retryAfter time.Duration
+// StatusError is returned for non-2xx responses so callers can decide whether
+// a request is worth retrying, and — exported — so they can tell a server-state
+// answer apart from a per-entity miss.
+type StatusError struct {
+	Code       int
+	Status     string
+	RetryAfter time.Duration
 }
 
-func (e *statusError) Error() string {
-	return fmt.Sprintf("received non-ok status from MusicBrainz: %s", e.status)
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("received non-ok status from MusicBrainz: %s", e.Status)
 }
 
-// retryable reports whether MusicBrainz asked us to come back later (it
-// answers 503 with a Retry-After when it is under load).
-func (e *statusError) retryable() bool {
-	switch e.code {
+// Busy reports whether MusicBrainz asked us to come back later (it answers 503
+// with a Retry-After when it is under load): the server is declining requests
+// from this IP right now, not just this one entity.
+func (e *StatusError) Busy() bool {
+	switch e.Code {
 	case http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
 		return true
 	default:
@@ -117,15 +119,15 @@ const (
 	retryMargin = 50 * time.Millisecond
 )
 
-// retryDelay returns how long to wait before the next attempt: the server's
-// Retry-After when it sent one, an increasing delay otherwise, plus the margin
-// and capped at retryMaxDelay.
+// retryDelay returns how long to wait before the next attempt. A Retry-After
+// the server sent is followed as-is (plus the margin), even beyond
+// retryMaxDelay — the server measured it on its side. The cap only applies to
+// our own backoff when no header was sent.
 func retryDelay(attempt int, retryAfter time.Duration) time.Duration {
-	delay := retryAfter
-	if delay <= 0 {
-		delay = retryBaseDelay * time.Duration(attempt)
+	if retryAfter > 0 {
+		return retryAfter + retryMargin
 	}
-	return min(delay+retryMargin, retryMaxDelay)
+	return min(retryBaseDelay*time.Duration(attempt)+retryMargin, retryMaxDelay)
 }
 
 func (c *MusicBrainzClient) getEntity(ctx context.Context, fmtStr string, id uuid.UUID, result any) error {
@@ -152,19 +154,19 @@ func (c *MusicBrainzClient) getEntity(ctx context.Context, fmtStr string, id uui
 		if err == nil {
 			break
 		}
-		var statusErr *statusError
-		if !errors.As(err, &statusErr) || !statusErr.retryable() || attempt >= maxAttempts {
+		var statusErr *StatusError
+		if !errors.As(err, &statusErr) || !statusErr.Busy() || attempt >= maxAttempts {
 			l.Err(err).Msg("MusicBrainz request failed")
 			return fmt.Errorf("getEntity: %w", err)
 		}
 
-		delay := retryDelay(attempt, statusErr.retryAfter)
+		delay := retryDelay(attempt, statusErr.RetryAfter)
 		// A 503 is not about this one request: MusicBrainz declines everything
 		// from the IP until the average drops, so the whole client has to wait.
-		if statusErr.code == http.StatusServiceUnavailable || statusErr.code == http.StatusTooManyRequests {
+		if statusErr.Code == http.StatusServiceUnavailable || statusErr.Code == http.StatusTooManyRequests {
 			c.coolDown(delay)
 		}
-		l.Warn().Str("status", statusErr.status).Int("attempt", attempt).
+		l.Warn().Str("status", statusErr.Status).Int("attempt", attempt).
 			Dur("retry_in", delay).Msg("MusicBrainz is busy, retrying")
 
 		select {
@@ -198,10 +200,10 @@ func (c *MusicBrainzClient) queue(ctx context.Context, req *http.Request) ([]byt
 		defer resp.Body.Close()
 
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			done <- queue.RequestResult{Err: &statusError{
-				code:       resp.StatusCode,
-				status:     resp.Status,
-				retryAfter: parseRetryAfter(resp.Header.Get("Retry-After")),
+			done <- queue.RequestResult{Err: &StatusError{
+				Code:       resp.StatusCode,
+				Status:     resp.Status,
+				RetryAfter: parseRetryAfter(resp.Header.Get("Retry-After")),
 			}}
 			return
 		}

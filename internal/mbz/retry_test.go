@@ -107,9 +107,10 @@ func TestRetryDelay(t *testing.T) {
 		{1, time.Second, 1050 * time.Millisecond},
 		{2, time.Second, 1050 * time.Millisecond},
 		{1, 3 * time.Second, 3050 * time.Millisecond},
-		{1, 0, 550 * time.Millisecond},         // no header: increasing base delay
-		{2, 0, 1050 * time.Millisecond},        //
-		{1, 30 * time.Second, 5 * time.Second}, // capped, margin included
+		{1, 0, 550 * time.Millisecond},                              // no header: increasing base delay
+		{2, 0, 1050 * time.Millisecond},                             //
+		{1, 30 * time.Second, 30*time.Second + 50*time.Millisecond}, // server's Retry-After is followed, even beyond the cap
+		{1, 10 * time.Second, 10*time.Second + 50*time.Millisecond}, // ditto
 	}
 	for _, tc := range tests {
 		if got := retryDelay(tc.attempt, tc.retryAfter); got != tc.want {

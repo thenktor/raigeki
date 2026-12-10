@@ -3,7 +3,9 @@ package mbz
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"slices"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -19,6 +21,12 @@ type MbzMockCaller struct {
 	// TrackCalls counts GetTrack invocations so tests can assert that lookups
 	// are skipped.
 	TrackCalls int
+	// ReleaseCalls counts GetRelease invocations, same purpose.
+	ReleaseCalls int
+
+	// Busy makes every lookup fail with a 503 StatusError, deterministically, so
+	// tests can drive the backfill's immediate-source-down path.
+	Busy bool
 }
 
 func (m *MbzMockCaller) GetReleaseGroup(ctx context.Context, id uuid.UUID) (*MusicBrainzReleaseGroup, error) {
@@ -30,6 +38,10 @@ func (m *MbzMockCaller) GetReleaseGroup(ctx context.Context, id uuid.UUID) (*Mus
 }
 
 func (m *MbzMockCaller) GetRelease(ctx context.Context, id uuid.UUID) (*MusicBrainzRelease, error) {
+	m.ReleaseCalls++
+	if m.Busy {
+		return nil, &StatusError{Code: http.StatusServiceUnavailable, Status: "503 Service Unavailable", RetryAfter: time.Second}
+	}
 	release, exists := m.Releases[id]
 	if !exists {
 		return nil, fmt.Errorf("release group with ID %s not found", id)
@@ -54,6 +66,9 @@ func (m *MbzMockCaller) GetReleaseTitles(ctx context.Context, RGID uuid.UUID) ([
 
 func (m *MbzMockCaller) GetTrack(ctx context.Context, id uuid.UUID) (*MusicBrainzTrack, error) {
 	m.TrackCalls++
+	if m.Busy {
+		return nil, &StatusError{Code: http.StatusServiceUnavailable, Status: "503 Service Unavailable", RetryAfter: time.Second}
+	}
 	track, exists := m.Tracks[id]
 	if !exists {
 		return nil, fmt.Errorf("track with ID %s not found", id)
