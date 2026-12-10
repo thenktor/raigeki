@@ -173,6 +173,15 @@ func findDuplicatesData(ctx context.Context, l *zerolog.Logger, store db.DB, w i
 
 	question := fmt.Sprintf("This applies %s by %s; groups without a clear winner stay untouched (%d).",
 		pluralMerges(len(planned)), fix, skipped)
+	// listens decides by a number that says nothing about the name: a group that only
+	// shares the spelling loses its listens to the other entry. Say that before the
+	// question, and louder when -loose made the comparison weaker still.
+	if fix == "listens" {
+		fmt.Fprintln(w, "ATTENTION: Fixing by listens is dangerous!")
+		if loose > looseNone {
+			fmt.Fprintln(w, "WARNING: Fixing by listens with -loose > 0 is very dangerous!")
+		}
+	}
 	ok, err := confirmed(w, confirm, force, question, "MERGE")
 	if err != nil {
 		return err

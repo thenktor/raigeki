@@ -236,6 +236,18 @@ This applies 1 merge by listens; groups without a clear winner stay untouched (1
 The command exits `1` when something is left, because there is a decision to make by
 hand.
 
+`listens` is the method that decides by a number instead of by a name: a group that
+only shares the spelling loses its listens to the entry that has more. The command
+says so in front of the question, and adds a second line when `-loose` widened what
+counts as the same spelling:
+
+```
+ATTENTION: Fixing by listens is dangerous!
+WARNING: Fixing by listens with -loose > 0 is very dangerous!
+This applies 1 merge by listens; groups without a clear winner stay untouched (17).
+Type MERGE to continue:
+```
+
 Resolving a group is a merge, which is not undoable — for artists:
 
 ```sh

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog"
@@ -292,4 +293,60 @@ func TestFindDuplicatesShowsMergedGroups(t *testing.T) {
 			assert.Contains(t, out.String(), "Merged 1 merge.")
 		})
 	}
+}
+
+// Merging by listens decides by a number, not by the name, and -loose widens what
+// counts as the same name: both get a warning in front of the question, and only for
+// that method.
+func TestFindDuplicatesWarnsAboutFixingByListens(t *testing.T) {
+	seed := func(t *testing.T) *sqlite.Sqlite {
+		t.Helper()
+		ctx := context.Background()
+		store, err := sqlite.NewInMemory()
+		require.NoError(t, err)
+		require.NoError(t, store.Exec(`INSERT INTO users (username, password) VALUES ('tester', 'x')`))
+
+		// two spellings of one band, the first with more listens and a MusicBrainz ID
+		for i, opts := range []db.SaveArtistOpts{
+			{Name: "Mercyless", MusicBrainzID: uuid.New()},
+			{Name: "MercyLess"},
+		} {
+			artist, err := store.SaveArtist(ctx, opts)
+			require.NoError(t, err)
+			album, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "Coloured Funeral", ArtistIDs: []int32{artist.ID}})
+			require.NoError(t, err)
+			track, err := store.SaveTrack(ctx, db.SaveTrackOpts{Title: "Coloured Funeral", AlbumID: album.ID, ArtistIDs: []int32{artist.ID}})
+			require.NoError(t, err)
+			for n := range 2 - i {
+				require.NoError(t, store.SaveListen(ctx, db.SaveListenOpts{
+					TrackID: track.ID,
+					Time:    time.Unix(int64(1700000000+i*100+n), 0),
+					UserID:  1,
+				}))
+			}
+		}
+		return store
+	}
+
+	run := func(t *testing.T, fix string, loose int) string {
+		t.Helper()
+		l := zerolog.Nop()
+		var out bytes.Buffer
+		err := findDuplicatesData(logger.NewContext(&l), &l, seed(t), &out, strings.NewReader(""), "artist", loose, fix, false, false)
+		require.ErrorIs(t, err, errNothingChanged, "an empty answer means no")
+		return out.String()
+	}
+
+	listens := run(t, "listens", looseNone)
+	assert.Contains(t, listens, "ATTENTION: Fixing by listens is dangerous!")
+	assert.NotContains(t, listens, "WARNING:", "nothing was loosened")
+	assert.Contains(t, listens, "Type MERGE to continue:")
+
+	loose := run(t, "listens", loosePunctuation)
+	assert.Contains(t, loose, "ATTENTION: Fixing by listens is dangerous!")
+	assert.Contains(t, loose, "WARNING: Fixing by listens with -loose > 0 is very dangerous!")
+
+	mbid := run(t, "mbid", loosePunctuation)
+	assert.Contains(t, mbid, "Type MERGE to continue:")
+	assert.NotContains(t, mbid, "ATTENTION:", "the warning belongs to the listens method")
 }
