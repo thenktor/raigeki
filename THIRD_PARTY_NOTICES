@@ -12,7 +12,7 @@ Go modules
 
 The binary is statically linked against these modules:
 
-  codeberg.org/unixery/buildinfo v0.3.0
+  codeberg.org/unixery/buildinfo v0.3.1
   github.com/disintegration/imaging v1.6.2
   github.com/dustin/go-humanize v1.0.1
   github.com/go-chi/chi/v5 v5.2.1
@@ -46,7 +46,7 @@ The license texts follow below, each preceded by the module and the file it
 was taken from.
 
 --------------------------------------------------------------------------------
-codeberg.org/unixery/buildinfo v0.3.0 (LICENSE)
+codeberg.org/unixery/buildinfo v0.3.1 (LICENSE)
 --------------------------------------------------------------------------------
 MIT License
 
