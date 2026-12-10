@@ -115,6 +115,10 @@ ships the old assets without a word.
 * Change what the task asks for, in the place it belongs. Do not reformat untouched
   code, and do not touch the `Makefile`, the packaging or the CI unless the task is
   about them.
-* Commit only when asked to.
+* Commit only when asked to — never on my own initiative, not even when a task
+  looks finished or `make check` is green. Implementing a change and committing it
+  are two separate steps: after the work is done and tested, stop and wait for an
+  explicit "commit". The same goes for `git push` and for rewriting already pushed
+  history (`amend`, `rebase`, `--force`): only on an explicit request.
 * When something does not work, find the cause in the code and fix that; do not
   remove the test or the check that noticed it.
