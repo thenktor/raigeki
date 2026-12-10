@@ -365,3 +365,29 @@ func TestTrackArtistAndAlbumLogsStoreErrors(t *testing.T) {
 	assert.Contains(t, logs.String(), "failed to read the artists of the track")
 	assert.Contains(t, logs.String(), "failed to read the album of the track")
 }
+
+// On shutdown the engine cancels the context the background tasks run with. The
+// backfill then ends with its summary instead of walking on or returning an error
+// that Run would log as a failure.
+func TestBackfillTrackDurationsStopsWhenTheContextIsCancelled(t *testing.T) {
+	const tracks = 3
+	store := newDurationStoreStub(tracks)
+	mbzc := &mbz.MbzMockCaller{Tracks: map[uuid.UUID]*mbz.MusicBrainzTrack{}}
+
+	old := backfillDurations
+	t.Cleanup(func() { backfillDurations = old })
+
+	var logs bytes.Buffer
+	l := zerolog.New(&logs)
+	ctx, cancel := context.WithCancel(logger.NewContext(&l))
+	backfillDurations = func(ctx context.Context, store durationStore, track *models.Track) (int32, bool, error) {
+		cancel() // the shutdown lands while the first page is being walked
+		return 0, false, nil
+	}
+
+	require.NoError(t, BackfillTrackDurations(ctx, store, mbzc))
+	out := logs.String()
+	assert.Contains(t, out, "stopped, shutting down")
+	assert.NotContains(t, out, "Backfill complete: ")
+	assert.NotContains(t, out, "failed to fetch tracks")
+}

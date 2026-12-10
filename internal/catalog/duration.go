@@ -78,6 +78,15 @@ func BackfillTrackDurations(
 	nothingLeft := func() bool { return mbDown && serverDown }
 
 	for {
+		// The same check the release group backfill has: on shutdown the context
+		// is canceled and the run ends with its summary instead of an error.
+		select {
+		case <-ctx.Done():
+			summary("stopped, shutting down")
+			return nil
+		default:
+		}
+
 		l.Debug().Int32("ID", from).Msg("Fetching tracks to backfill from ID")
 		tracks, err := store.GetTracksWithNoDuration(ctx, from)
 		if err != nil {
@@ -95,6 +104,13 @@ func BackfillTrackDurations(
 		}
 
 		for _, track := range tracks {
+			select {
+			case <-ctx.Done():
+				summary("stopped, shutting down")
+				return nil
+			default:
+			}
+
 			// The cursor moves past every track of the page, filled or not: a track
 			// that stays without a duration is not asked again in this pass, it is
 			// a candidate again on the next start.

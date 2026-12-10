@@ -39,9 +39,13 @@ func BackfillReleaseGroupIDs(ctx context.Context, store db.AlbumStore, mbzc mbz.
 		}
 		for _, a := range apps {
 			from = a.ID
+			// Same shutdown behaviour as the duration backfill: nil plus a log line,
+			// not ctx.Err(), which Run would log as a failure on every shutdown
+			// that lands while a pass is running.
 			select {
 			case <-ctx.Done():
-				return ctx.Err()
+				l.Info().Msg("BackfillReleaseGroupIDs: stopped, shutting down")
+				return nil
 			default:
 			}
 
