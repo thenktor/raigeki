@@ -60,8 +60,9 @@ ships the old assets without a word.
   opens the store through `initLogger`/`connectDB`, and the database work sits in a
   `thingData(ctx, l, store, …)` function so a test can hand in its own store.
 * Commits: `<area>: <imperative summary>` with `cli:`, `web:`, `api:`, `db:`, `make:`,
-  `docs:`, `images:`. The body says why the change is the one it is — the measurement,
-  the refusal, the case that broke — in short paragraphs, not a list of touched files.
+  `docs:`, `images:`, `catalog:`, `engine:`, `cfg:`, `system:`, `notices:`. The body says
+  why the change is the one it is — the measurement, the refusal, the case that
+  broke — in short paragraphs, not a list of touched files.
 * Numbers in the UI, documentation and commit messages are measured, not estimated.
   If a claim cannot be backed by a measurement, leave it out.
 
