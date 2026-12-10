@@ -9,9 +9,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/thenktor/raigeki/imagecache"
 	"github.com/thenktor/raigeki/internal/db"
-	"github.com/thenktor/raigeki/internal/images"
 	"github.com/thenktor/raigeki/internal/logger"
 	"github.com/thenktor/raigeki/internal/mbz"
+	"github.com/thenktor/raigeki/internal/metasrc"
 	"github.com/thenktor/raigeki/internal/models"
 	"github.com/thenktor/raigeki/internal/utils"
 )
@@ -144,7 +144,7 @@ func createOrUpdateAlbumWithMbzReleaseID(ctx context.Context, d db.AlbumStore, o
 
 		l.Debug().Msg("Searching for album images...")
 		var imgid uuid.UUID
-		imgUrl, err := images.GetAlbumImage(ctx, images.AlbumImageOpts{
+		imgUrl, err := metasrc.GetAlbumImage(ctx, metasrc.AlbumImageOpts{
 			Artists:           utils.UniqueIgnoringCase(slices.Concat(utils.FlattenMbzArtistCreditNames(release.ArtistCredit), utils.FlattenArtistNames(opts.Artists))),
 			Album:             release.Title,
 			ReleaseMbzID:      &opts.ReleaseMbzID,
@@ -236,7 +236,7 @@ func matchAlbumByTitle(ctx context.Context, d db.AlbumStore, opts AssociateAlbum
 		return nil, false, fmt.Errorf("matchAlbumByTitle: %w", err)
 	} else {
 		var imgid uuid.UUID
-		imgUrl, err := images.GetAlbumImage(ctx, images.AlbumImageOpts{
+		imgUrl, err := metasrc.GetAlbumImage(ctx, metasrc.AlbumImageOpts{
 			Artists:           utils.FlattenArtistNames(opts.Artists),
 			Album:             opts.ReleaseName,
 			ReleaseMbzID:      &opts.ReleaseMbzID,

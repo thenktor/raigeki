@@ -11,9 +11,9 @@ import (
 	"github.com/thenktor/raigeki/imagecache"
 	"github.com/thenktor/raigeki/internal/cfg"
 	"github.com/thenktor/raigeki/internal/db"
-	"github.com/thenktor/raigeki/internal/images"
 	"github.com/thenktor/raigeki/internal/logger"
 	"github.com/thenktor/raigeki/internal/mbz"
+	"github.com/thenktor/raigeki/internal/metasrc"
 	"github.com/thenktor/raigeki/internal/models"
 )
 
@@ -127,7 +127,7 @@ func matchArtistsByMBIDMappings(ctx context.Context, d db.ArtistStore, opts Asso
 			l.Warn().AnErr("error", err).Msg("matchArtistsByMBIDMappings: MusicBrainz unreachable, creating new artist with provided MusicBrainz ID mapping")
 
 			var imgid uuid.UUID
-			imgUrl, imgErr := images.GetArtistImage(ctx, images.ArtistImageOpts{
+			imgUrl, imgErr := metasrc.GetArtistImage(ctx, metasrc.ArtistImageOpts{
 				Aliases: []string{a.Artist},
 			})
 			if imgErr == nil && imgUrl != "" {
@@ -240,7 +240,7 @@ func resolveAliasOrCreateArtist(ctx context.Context, mbzID uuid.UUID, names []st
 	}
 
 	var imgid uuid.UUID
-	imgUrl, err := images.GetArtistImage(ctx, images.ArtistImageOpts{
+	imgUrl, err := metasrc.GetArtistImage(ctx, metasrc.ArtistImageOpts{
 		Aliases: aliases,
 	})
 	if err == nil && imgUrl != "" {
@@ -289,7 +289,7 @@ func matchArtistsByNames(ctx context.Context, names []string, existing []*models
 		}
 		if errors.Is(err, db.ErrNotFound) {
 			var imgid uuid.UUID
-			imgUrl, err := images.GetArtistImage(ctx, images.ArtistImageOpts{
+			imgUrl, err := metasrc.GetArtistImage(ctx, metasrc.ArtistImageOpts{
 				Aliases: []string{name},
 			})
 			if err == nil && imgUrl != "" {

@@ -5,8 +5,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/thenktor/raigeki/internal/db"
-	"github.com/thenktor/raigeki/internal/images"
 	"github.com/thenktor/raigeki/internal/logger"
+	"github.com/thenktor/raigeki/internal/metasrc"
 	"github.com/thenktor/raigeki/internal/models"
 )
 
@@ -23,14 +23,14 @@ type durationStore interface {
 // case MusicBrainz may still answer — and an error when the server itself failed, so
 // the backfill can tell a missing track from a server that does not answer.
 func durationFromMusicServer(ctx context.Context, store durationStore, track *models.Track) (int32, bool, error) {
-	if !images.SubsonicConfigured() {
+	if !metasrc.SubsonicConfigured() {
 		return 0, false, nil
 	}
 
 	// The recording ID is the strongest key there is: the server matches it
 	// exactly, so a hit does not need to be compared with anything.
 	if track.MbzID != nil && *track.MbzID != uuid.Nil {
-		seconds, ok, err := images.SongDurationByMBID(ctx, *track.MbzID)
+		seconds, ok, err := metasrc.SongDurationByMBID(ctx, *track.MbzID)
 		if err != nil {
 			return 0, false, err
 		}
@@ -43,7 +43,7 @@ func durationFromMusicServer(ctx context.Context, store durationStore, track *mo
 	if artist == "" {
 		return 0, false, nil
 	}
-	seconds, ok, err := images.SongDurationByTitle(ctx, track.Title, artist, album)
+	seconds, ok, err := metasrc.SongDurationByTitle(ctx, track.Title, artist, album)
 	if err != nil {
 		return 0, false, err
 	}

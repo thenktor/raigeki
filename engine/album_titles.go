@@ -13,29 +13,29 @@ import (
 
 	"github.com/thenktor/raigeki/internal/cfg"
 	"github.com/thenktor/raigeki/internal/db"
-	"github.com/thenktor/raigeki/internal/images"
 	"github.com/thenktor/raigeki/internal/mbz"
+	"github.com/thenktor/raigeki/internal/metasrc"
 )
 
 // songLookup is what the music server has to answer for one album: which album the
-// file behind its track is on. images.SongByMBID and images.SongByTitle are the real
+// file behind its track is on. metasrc.SongByMBID and metasrc.SongByTitle are the real
 // thing — package functions over a client that is initialised once — so the command
 // takes the lookup as a parameter and a test can hand in its own.
 type songLookup interface {
-	ByMBID(ctx context.Context, mbid uuid.UUID) (images.Song, bool, error)
-	ByTitle(ctx context.Context, title, artist, album string) (images.Song, bool, error)
+	ByMBID(ctx context.Context, mbid uuid.UUID) (metasrc.Song, bool, error)
+	ByTitle(ctx context.Context, title, artist, album string) (metasrc.Song, bool, error)
 }
 
 // imagesSongs is the lookup of the instance: the Subsonic client, reached through the
 // package functions the image sources use as well.
 type imagesSongs struct{}
 
-func (imagesSongs) ByMBID(ctx context.Context, mbid uuid.UUID) (images.Song, bool, error) {
-	return images.SongByMBID(ctx, mbid)
+func (imagesSongs) ByMBID(ctx context.Context, mbid uuid.UUID) (metasrc.Song, bool, error) {
+	return metasrc.SongByMBID(ctx, mbid)
 }
 
-func (imagesSongs) ByTitle(ctx context.Context, title, artist, album string) (images.Song, bool, error) {
-	return images.SongByTitle(ctx, title, artist, album)
+func (imagesSongs) ByTitle(ctx context.Context, title, artist, album string) (metasrc.Song, bool, error) {
+	return metasrc.SongByTitle(ctx, title, artist, album)
 }
 
 // albumTitleMaxErrors stops the run when MusicBrainz keeps failing, the same
@@ -118,11 +118,11 @@ func FixAlbumTitles(getenv func(string) string, w io.Writer, confirm io.Reader, 
 	if useSubsonic {
 		// The server initialises the image sources at startup; a command has to do
 		// it itself before it can ask the music server anything.
-		images.Initialize(images.ImageSourceOpts{
+		metasrc.Initialize(metasrc.ImageSourceOpts{
 			UserAgent:      cfg.UserAgent(),
 			EnableSubsonic: cfg.SubsonicEnabled(),
 		})
-		if !images.SubsonicConfigured() {
+		if !metasrc.SubsonicConfigured() {
 			return fmt.Errorf("FixAlbumTitles: no music server is configured, %s and %s are needed", cfg.SUBSONIC_URL_ENV, cfg.SUBSONIC_PARAMS_ENV)
 		}
 	}
@@ -328,7 +328,7 @@ func fixAlbumTitlesData(ctx context.Context, l *zerolog.Logger, store db.DB, w i
 func musicServerAlbumCheck(ctx context.Context, l *zerolog.Logger, store db.DB, album db.AlbumNamedAfterTrack, songs songLookup) albumTitleCheck {
 	check := albumTitleCheck{album: album, source: sourceSubsonic}
 
-	var song images.Song
+	var song metasrc.Song
 	var ok bool
 	var err error
 	if album.TrackMbzID != nil && *album.TrackMbzID != uuid.Nil {

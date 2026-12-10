@@ -11,8 +11,8 @@ import (
 	"github.com/thenktor/raigeki/imagecache"
 	"github.com/thenktor/raigeki/internal/cfg"
 	"github.com/thenktor/raigeki/internal/db"
-	"github.com/thenktor/raigeki/internal/images"
 	"github.com/thenktor/raigeki/internal/logger"
+	"github.com/thenktor/raigeki/internal/metasrc"
 	"github.com/thenktor/raigeki/internal/models"
 	"github.com/thenktor/raigeki/internal/utils"
 )
@@ -86,7 +86,7 @@ func FetchMissingArtistImages(ctx context.Context, store db.ArtistStore) error {
 			}
 
 			var imgid uuid.UUID
-			imgUrl, imgErr := images.GetArtistImage(ctx, images.ArtistImageOpts{
+			imgUrl, imgErr := metasrc.GetArtistImage(ctx, metasrc.ArtistImageOpts{
 				Aliases: aliases,
 			})
 			if imgErr == nil && imgUrl != "" {
@@ -153,7 +153,7 @@ func FetchMissingAlbumImages(ctx context.Context, store db.AlbumStore) error {
 				Msg("FetchMissingAlbumImages: Attempting to fetch missing album image")
 
 			var imgid uuid.UUID
-			imgUrl, imgErr := images.GetAlbumImage(ctx, images.AlbumImageOpts{
+			imgUrl, imgErr := metasrc.GetAlbumImage(ctx, metasrc.AlbumImageOpts{
 				Artists:           utils.FlattenSimpleArtistNames(album.Artists),
 				Album:             album.Title,
 				ReleaseMbzID:      album.MbzID,

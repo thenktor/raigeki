@@ -1,5 +1,7 @@
-// package imagesrc defines interfaces for album and artist image providers
-package images
+// package metasrc talks to the external metadata and artwork sources: Deezer,
+// Last.fm and the Cover Art Archive for images, a Subsonic music server for
+// images and song lookups. One request queue per client enforces the rate limits.
+package metasrc
 
 import (
 	"context"

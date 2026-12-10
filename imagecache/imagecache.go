@@ -20,7 +20,7 @@ import (
 	"github.com/kolesa-team/go-webp/v2/encoder"
 	"github.com/kolesa-team/go-webp/v2/webp"
 	"github.com/thenktor/raigeki/internal/cfg"
-	"github.com/thenktor/raigeki/internal/images"
+	"github.com/thenktor/raigeki/internal/metasrc"
 	"golang.org/x/sync/singleflight"
 
 	// Register the decoders the pixel guard has to know about. image.DecodeConfig
@@ -67,7 +67,7 @@ func (s ImageSize) String() string {
 
 // DownloadImage downloads an image from the given URL, then saves it to the cache at source quality.
 func DownloadImage(imgid uuid.UUID, url string) error {
-	err := images.ValidateImageURL(url)
+	err := metasrc.ValidateImageURL(url)
 	if err != nil {
 		return fmt.Errorf("DownloadImage: %w", err)
 	}

@@ -13,9 +13,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/thenktor/raigeki/internal/db"
 	"github.com/thenktor/raigeki/internal/db/sqlite"
-	"github.com/thenktor/raigeki/internal/images"
 	"github.com/thenktor/raigeki/internal/logger"
 	"github.com/thenktor/raigeki/internal/mbz"
+	"github.com/thenktor/raigeki/internal/metasrc"
 	"github.com/thenktor/raigeki/internal/models"
 )
 
@@ -332,25 +332,25 @@ func TestFixAlbumTitlesRejectsUnknownSource(t *testing.T) {
 // fakeSongLookup answers for the music server and remembers what it was asked, so a
 // test can tell the recording-ID path from the title path.
 type fakeSongLookup struct {
-	byMBID  map[uuid.UUID]images.Song
-	byTitle map[string]images.Song
+	byMBID  map[uuid.UUID]metasrc.Song
+	byTitle map[string]metasrc.Song
 	err     error
 	asked   []string
 }
 
-func (f *fakeSongLookup) ByMBID(ctx context.Context, mbid uuid.UUID) (images.Song, bool, error) {
+func (f *fakeSongLookup) ByMBID(ctx context.Context, mbid uuid.UUID) (metasrc.Song, bool, error) {
 	f.asked = append(f.asked, "mbid:"+mbid.String())
 	if f.err != nil {
-		return images.Song{}, false, f.err
+		return metasrc.Song{}, false, f.err
 	}
 	song, ok := f.byMBID[mbid]
 	return song, ok, nil
 }
 
-func (f *fakeSongLookup) ByTitle(ctx context.Context, title, artist, album string) (images.Song, bool, error) {
+func (f *fakeSongLookup) ByTitle(ctx context.Context, title, artist, album string) (metasrc.Song, bool, error) {
 	f.asked = append(f.asked, "title:"+title)
 	if f.err != nil {
-		return images.Song{}, false, f.err
+		return metasrc.Song{}, false, f.err
 	}
 	song, ok := f.byTitle[title]
 	return song, ok, nil
@@ -388,7 +388,7 @@ func TestFixAlbumTitlesMusicServer(t *testing.T) {
 
 	t.Run("the server knows a different album", func(t *testing.T) {
 		store, _, albumID := seed(t)
-		songs := &fakeSongLookup{byTitle: map[string]images.Song{
+		songs := &fakeSongLookup{byTitle: map[string]metasrc.Song{
 			"Love to blame": {Title: "Love to blame", Album: "Cambodia"},
 		}}
 
@@ -424,7 +424,7 @@ func TestFixAlbumTitlesMusicServer(t *testing.T) {
 
 	t.Run("the name is already right", func(t *testing.T) {
 		store, _, albumID := seed(t)
-		songs := &fakeSongLookup{byTitle: map[string]images.Song{
+		songs := &fakeSongLookup{byTitle: map[string]metasrc.Song{
 			"Love to blame": {Title: "Love to blame", Album: "Love to blame"},
 		}}
 
@@ -444,7 +444,7 @@ func TestFixAlbumTitlesMusicServer(t *testing.T) {
 		_, err = store.SaveTrack(ctx, db.SaveTrackOpts{Title: "Cambodia", AlbumID: twin.ID, ArtistIDs: []int32{artist.ID}})
 		require.NoError(t, err)
 
-		songs := &fakeSongLookup{byTitle: map[string]images.Song{
+		songs := &fakeSongLookup{byTitle: map[string]metasrc.Song{
 			"Love to blame": {Album: "Cambodia"},
 		}}
 
@@ -455,7 +455,7 @@ func TestFixAlbumTitlesMusicServer(t *testing.T) {
 
 	t.Run("the file carries no album name", func(t *testing.T) {
 		store, _, _ := seed(t)
-		songs := &fakeSongLookup{byTitle: map[string]images.Song{
+		songs := &fakeSongLookup{byTitle: map[string]metasrc.Song{
 			"Love to blame": {Album: "[Unknown Album]"},
 		}}
 
@@ -491,8 +491,8 @@ func TestFixAlbumTitlesMusicServer(t *testing.T) {
 		require.NoError(t, err)
 
 		songs := &fakeSongLookup{
-			byMBID:  map[uuid.UUID]images.Song{recording: {Album: "Sonic Diary"}},
-			byTitle: map[string]images.Song{"Bitch": {Album: "…"}},
+			byMBID:  map[uuid.UUID]metasrc.Song{recording: {Album: "Sonic Diary"}},
+			byTitle: map[string]metasrc.Song{"Bitch": {Album: "…"}},
 		}
 		out, _ := report(t, store, songs, false, false)
 		assert.Contains(t, out, "Sonic Diary")

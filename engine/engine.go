@@ -24,10 +24,10 @@ import (
 	"github.com/thenktor/raigeki/internal/cfg"
 	"github.com/thenktor/raigeki/internal/db"
 	"github.com/thenktor/raigeki/internal/db/sqlite"
-	"github.com/thenktor/raigeki/internal/images"
 	"github.com/thenktor/raigeki/internal/importer"
 	"github.com/thenktor/raigeki/internal/logger"
 	mbz "github.com/thenktor/raigeki/internal/mbz"
+	"github.com/thenktor/raigeki/internal/metasrc"
 	"github.com/thenktor/raigeki/internal/models"
 	"github.com/thenktor/raigeki/internal/utils"
 )
@@ -244,7 +244,7 @@ func run(
 	}
 
 	l.Debug().Msg("Engine: Initializing image sources")
-	images.Initialize(images.ImageSourceOpts{
+	metasrc.Initialize(metasrc.ImageSourceOpts{
 		UserAgent:      cfg.UserAgent(),
 		EnableCAA:      !cfg.CoverArtArchiveDisabled(),
 		EnableDeezer:   !cfg.DeezerDisabled(),
@@ -365,7 +365,7 @@ func run(
 	defer shutdownCancel()
 	l.Info().Msg("Engine: Waiting for all processes to finish")
 	mbzC.Shutdown()
-	images.Shutdown()
+	metasrc.Shutdown()
 	if err := httpServer.Shutdown(shutdownCtx); err != nil {
 		l.Fatal().Err(err).Msg("Engine: Error during server shutdown")
 		return err

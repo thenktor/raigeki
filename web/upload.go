@@ -9,8 +9,8 @@ import (
 	"github.com/thenktor/raigeki/imagecache"
 	"github.com/thenktor/raigeki/internal/catalog"
 	"github.com/thenktor/raigeki/internal/db"
-	"github.com/thenktor/raigeki/internal/images"
 	"github.com/thenktor/raigeki/internal/logger"
+	"github.com/thenktor/raigeki/internal/metasrc"
 	"github.com/thenktor/raigeki/internal/models"
 	"github.com/thenktor/raigeki/internal/utils"
 )
@@ -143,7 +143,7 @@ func (s *Server) resetArtistImage(w http.ResponseWriter, r *http.Request) {
 		aliases = utils.FlattenAliases(all)
 	}
 
-	imgURL, err := images.GetArtistImage(ctx, images.ArtistImageOpts{Aliases: aliases, MBID: artist.MbzID})
+	imgURL, err := metasrc.GetArtistImage(ctx, metasrc.ArtistImageOpts{Aliases: aliases, MBID: artist.MbzID})
 	if err != nil || imgURL == "" {
 		l.Debug().AnErr("error", err).Msg("web: no new artist image found")
 		redirectWith(w, r, back, "msg", "Artwork removed; no new image was found")
@@ -190,7 +190,7 @@ func (s *Server) resetAlbumImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	imgURL, err := images.GetAlbumImage(ctx, images.AlbumImageOpts{
+	imgURL, err := metasrc.GetAlbumImage(ctx, metasrc.AlbumImageOpts{
 		Artists:           artists,
 		Album:             album.Title,
 		ReleaseMbzID:      album.MbzID,

@@ -15,8 +15,8 @@ import (
 
 	"github.com/thenktor/raigeki/internal/db"
 	"github.com/thenktor/raigeki/internal/db/sqlite"
-	"github.com/thenktor/raigeki/internal/images"
 	"github.com/thenktor/raigeki/internal/logger"
+	"github.com/thenktor/raigeki/internal/metasrc"
 	"github.com/thenktor/raigeki/internal/models"
 )
 
@@ -24,8 +24,8 @@ import (
 // asked and fails from the nth request on.
 type serverStub struct {
 	artists map[string][]string
-	albums  map[string][]images.SearchHit
-	songs   map[string][]images.SearchHit
+	albums  map[string][]metasrc.SearchHit
+	songs   map[string][]metasrc.SearchHit
 	failAt  int
 	asked   []string
 }
@@ -37,14 +37,14 @@ func (s *serverStub) ArtistNames(ctx context.Context, name string) ([]string, er
 	return s.artists[name], nil
 }
 
-func (s *serverStub) AlbumHits(ctx context.Context, name string) ([]images.SearchHit, error) {
+func (s *serverStub) AlbumHits(ctx context.Context, name string) ([]metasrc.SearchHit, error) {
 	if err := s.record(name); err != nil {
 		return nil, err
 	}
 	return s.albums[name], nil
 }
 
-func (s *serverStub) SongHits(ctx context.Context, title string) ([]images.SearchHit, error) {
+func (s *serverStub) SongHits(ctx context.Context, title string) ([]metasrc.SearchHit, error) {
 	if err := s.record(title); err != nil {
 		return nil, err
 	}
@@ -139,7 +139,7 @@ func TestCleanupBySubsonicAlbum(t *testing.T) {
 	f := newFixture(t, "Same Title", "Other")
 	album := f.albums[0]
 	// the server knows the title, but under another artist
-	stub := &serverStub{albums: map[string][]images.SearchHit{
+	stub := &serverStub{albums: map[string][]metasrc.SearchHit{
 		album.Title:       {{Title: album.Title, Artist: "Somebody Else"}},
 		f.albums[1].Title: {{Title: f.albums[1].Title, Artist: f.artists[1].Name}},
 	}}
@@ -150,7 +150,7 @@ func TestCleanupBySubsonicAlbum(t *testing.T) {
 	assert.Contains(t, out, album.Title)
 
 	// the same title by the right artist keeps it
-	stub = &serverStub{albums: map[string][]images.SearchHit{
+	stub = &serverStub{albums: map[string][]metasrc.SearchHit{
 		album.Title: {{Title: album.Title, Artist: f.artists[0].Name}},
 	}}
 	out, err = f.run(t, "album", "DELETE\n", stub, 1, 0)
@@ -176,7 +176,7 @@ func TestCleanupBySubsonicAlbumKeepsCompilations(t *testing.T) {
 		VariousArtistsUpdate: true,
 		VariousArtistsValue:  true,
 	}))
-	stub := &serverStub{albums: map[string][]images.SearchHit{
+	stub := &serverStub{albums: map[string][]metasrc.SearchHit{
 		album.Title: {{Title: album.Title, Artist: "Various Artists"}},
 	}}
 
@@ -189,7 +189,7 @@ func TestCleanupBySubsonicAlbumKeepsCompilations(t *testing.T) {
 func TestCleanupBySubsonicTrack(t *testing.T) {
 	f := newFixture(t, "Song", "Other")
 	track := f.tracks[1]
-	stub := &serverStub{songs: map[string][]images.SearchHit{
+	stub := &serverStub{songs: map[string][]metasrc.SearchHit{
 		track.Title: {
 			{Title: track.Title, Artist: "Someone Else"},
 			{Title: "Another Song", Artist: f.artists[1].Name},

@@ -1,4 +1,4 @@
-package images
+package metasrc
 
 import "testing"
 

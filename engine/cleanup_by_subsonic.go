@@ -13,7 +13,7 @@ import (
 
 	"github.com/thenktor/raigeki/internal/cfg"
 	"github.com/thenktor/raigeki/internal/db"
-	"github.com/thenktor/raigeki/internal/images"
+	"github.com/thenktor/raigeki/internal/metasrc"
 )
 
 // MusicServerLookup is what the cleanup needs from the music server: the names its
@@ -21,8 +21,8 @@ import (
 // how loose it is belongs to the command line — and it decides about a deletion.
 type MusicServerLookup interface {
 	ArtistNames(ctx context.Context, name string) ([]string, error)
-	AlbumHits(ctx context.Context, name string) ([]images.SearchHit, error)
-	SongHits(ctx context.Context, title string) ([]images.SearchHit, error)
+	AlbumHits(ctx context.Context, name string) ([]metasrc.SearchHit, error)
+	SongHits(ctx context.Context, title string) ([]metasrc.SearchHit, error)
 }
 
 const (
@@ -171,14 +171,14 @@ func CleanupBySubsonic(getenv func(string) string, w io.Writer, confirm io.Reade
 
 	// The server initialises the image sources at startup; a command has to do it
 	// itself before it can ask the music server anything.
-	images.Initialize(images.ImageSourceOpts{
+	metasrc.Initialize(metasrc.ImageSourceOpts{
 		UserAgent:      cfg.UserAgent(),
 		EnableSubsonic: cfg.SubsonicEnabled(),
 	})
-	if !images.SubsonicConfigured() {
+	if !metasrc.SubsonicConfigured() {
 		return fmt.Errorf("CleanupBySubsonic: no music server is configured, %s and %s are needed", cfg.SUBSONIC_URL_ENV, cfg.SUBSONIC_PARAMS_ENV)
 	}
-	client := images.NewSubsonicClient()
+	client := metasrc.NewSubsonicClient()
 	defer client.Shutdown()
 
 	store, err := connectDB(l)

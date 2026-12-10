@@ -32,7 +32,7 @@ ships the old assets without a word.
 | `engine/` | command logic plus the server (`engine.Run`, routes in `engine/routes.go`, handlers in `engine/handlers/`, middleware in `engine/middleware/`) |
 | `internal/db/` | the `db.DB` interface and its option structs; `internal/db/sqlite/` is the only implementation |
 | `internal/models/`, `internal/catalog/` | shared structs, lookups, image lists |
-| `internal/images/` | artwork sources (Deezer, Last.fm, Cover Art Archive, a Subsonic music server) and the shared request queue that enforces the rate limits |
+| `internal/metasrc/` | the external metadata and artwork sources (Deezer, Last.fm, Cover Art Archive, a Subsonic music server, including its song lookups) and the shared request queues that enforce the rate limits |
 | `internal/mbz/`, `internal/cfg/`, `internal/summary/` | MusicBrainz client, configuration, per-period aggregates for the web UI |
 | `web/` | the server-rendered interface (`html/template` + htmx), assets in `web/static`, templates in `web/templates` |
 | `db/migrations_sqlite/` | goose migrations, `NNN_name.sql`, embedded and applied on every start |
