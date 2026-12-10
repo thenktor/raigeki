@@ -922,6 +922,12 @@ times a second unless `RAIGEKI_SUBSONIC_RATE_LIMIT` says otherwise: a few hundre
 entries take seconds, ten thousand take minutes. The run reports where it is every
 five seconds.
 
+`-limit N` checks only the first N entries of that list, the ones with the fewest
+listens, and says how many it did not reach: a first run on a large library can be
+looked at in pieces instead of confirming a list of thousands. Those entries stay
+untouched and are candidates again on the next run, so repeating the command
+continues where the last one stopped. `0`, the default, checks all of them.
+
 `-loose` decides how much of a spelling is ignored when the answer is compared, with
 the levels of [Finding duplicates](#finding-duplicates): `0` (the default) ignores
 case and surrounding spaces, `1` also punctuation, `2` also diacritics. Loosening it

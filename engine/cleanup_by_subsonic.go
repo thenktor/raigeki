@@ -152,9 +152,12 @@ func CleanupKinds() string {
 // CleanupBySubsonic deletes the entries that have hardly any listens and that the
 // music server does not know: the leftovers of a wrong scrobble, or of an import
 // that brought names the library never had.
-func CleanupBySubsonic(getenv func(string) string, w io.Writer, confirm io.Reader, version, commit, kind string, maxListens int64, loose int, force, showAll bool) error {
+func CleanupBySubsonic(getenv func(string) string, w io.Writer, confirm io.Reader, version, commit, kind string, maxListens int64, loose int, limit int32, force, showAll bool) error {
 	if maxListens < 0 {
 		return fmt.Errorf("CleanupBySubsonic: a negative number of listens is no threshold")
+	}
+	if limit < 0 {
+		return fmt.Errorf("CleanupBySubsonic: a negative limit is no number of entries")
 	}
 	if kind == "" {
 		kind = cleanupDefaultKind
@@ -190,7 +193,7 @@ func CleanupBySubsonic(getenv func(string) string, w io.Writer, confirm io.Reade
 	}
 	defer store.Close(ctx)
 
-	if err := cleanupBySubsonicData(ctx, l, store, w, confirm, client, kind, set, maxListens, loose, force, showAll); err != nil {
+	if err := cleanupBySubsonicData(ctx, l, store, w, confirm, client, kind, set, maxListens, loose, limit, force, showAll); err != nil {
 		return fmt.Errorf("CleanupBySubsonic: %w", err)
 	}
 	return nil
@@ -198,7 +201,7 @@ func CleanupBySubsonic(getenv func(string) string, w io.Writer, confirm io.Reade
 
 // cleanupBySubsonicData is the part that asks and deletes, separated so a test can
 // hand in its own store and its own music server.
-func cleanupBySubsonicData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, confirm io.Reader, lookup MusicServerLookup, kind string, set cleanupKind, maxListens int64, loose int, force, showAll bool) error {
+func cleanupBySubsonicData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, confirm io.Reader, lookup MusicServerLookup, kind string, set cleanupKind, maxListens int64, loose int, limit int32, force, showAll bool) error {
 	candidates, err := set.candidates(ctx, store, maxListens)
 	if err != nil {
 		return err
@@ -208,16 +211,30 @@ func cleanupBySubsonicData(ctx context.Context, l *zerolog.Logger, store db.DB, 
 		return nil
 	}
 
+	// -limit bounds what one run asks the music server about, so a library with
+	// thousands of leftovers can be looked at in pieces. The candidates come
+	// ordered by listens and name, so the first ones are the likeliest leftovers.
+	total := len(candidates)
+	if limit > 0 && int(limit) < total {
+		candidates = candidates[:limit]
+	}
+
 	table := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintf(table, "Music server\t%s\n", cfg.SubsonicUrl())
 	fmt.Fprintf(table, "%s\t%s\n", cfg.SUBSONIC_PARAMS_ENV, maskParams(cfg.SubsonicParams()))
 	fmt.Fprintf(table, "Kind\t%s\n", kind)
 	fmt.Fprintf(table, "Threshold\tat most %s\n", pluralListens(maxListens))
+	fmt.Fprintf(table, "Limit\t%s\n", limitDescription(limit, set))
 	fmt.Fprintf(table, "Comparison\t%s\n", looseDescription(loose))
 	if err := table.Flush(); err != nil {
 		return err
 	}
-	fmt.Fprintf(w, "\nAsking the music server about %s.\n\n", counted(len(candidates), set.noun, set.pluralNoun))
+	if len(candidates) < total {
+		fmt.Fprintf(w, "\nAsking the music server about the first %s of %s.\n\n",
+			counted(len(candidates), set.noun, set.pluralNoun), counted(total, set.noun, set.pluralNoun))
+	} else {
+		fmt.Fprintf(w, "\nAsking the music server about %s.\n\n", counted(len(candidates), set.noun, set.pluralNoun))
+	}
 
 	decisions, err := checkCandidates(ctx, l, lookup, set, candidates, loose)
 	if err != nil {
@@ -231,6 +248,7 @@ func cleanupBySubsonicData(ctx context.Context, l *zerolog.Logger, store db.DB, 
 	}
 	if len(unknown) == 0 {
 		fmt.Fprintf(w, "The music server knows all of them (%s).\n", counted(len(candidates), set.noun, set.pluralNoun))
+		writeNotChecked(w, set, total, len(candidates))
 		return nil
 	}
 
@@ -267,10 +285,30 @@ func cleanupBySubsonicData(ctx context.Context, l *zerolog.Logger, store db.DB, 
 	}
 
 	fmt.Fprintf(w, "\nDeleted %s.\n", counted(done, set.noun, set.pluralNoun))
+	writeNotChecked(w, set, total, len(candidates))
 	if done < len(unknown) {
 		return fmt.Errorf("%d of %d deletes failed", len(unknown)-done, len(unknown))
 	}
 	return nil
+}
+
+// limitDescription says what -limit did, so the header of the run does not leave the
+// reader wondering why only part of the candidates is listed.
+func limitDescription(limit int32, set cleanupKind) string {
+	if limit <= 0 {
+		return "no limit, all of them"
+	}
+	return "at most " + counted(int(limit), set.noun, set.pluralNoun)
+}
+
+// writeNotChecked counts what -limit left for another run. The entries are still
+// candidates afterwards, so running the command again continues where this one stopped.
+func writeNotChecked(w io.Writer, set cleanupKind, total, checked int) {
+	if total <= checked {
+		return
+	}
+	fmt.Fprintf(w, "%s not checked, -limit; run the command again for them.\n",
+		counted(total-checked, set.noun, set.pluralNoun))
 }
 
 // cleanupDecision is one candidate and what the music server said about it.

@@ -95,13 +95,19 @@ func newFixture(t *testing.T, names ...string) *fixture {
 	return f
 }
 
-// run is the call every test makes: threshold 1, loose 0, no -force.
+// run is the call every test makes: threshold 1, loose 0, no -limit, no -force.
 func (f *fixture) run(t *testing.T, kind, answer string, stub *serverStub, maxListens int64, loose int) (string, error) {
+	t.Helper()
+	return f.runLimited(t, kind, answer, stub, maxListens, loose, 0)
+}
+
+// runLimited is the same call with -limit; 0 means all of them, like the flag.
+func (f *fixture) runLimited(t *testing.T, kind, answer string, stub *serverStub, maxListens int64, loose int, limit int32) (string, error) {
 	t.Helper()
 	set := cleanupKinds[kind]
 	var out bytes.Buffer
 	l := zerolog.Nop()
-	err := cleanupBySubsonicData(logger.NewContext(&l), &l, f.store, &out, strings.NewReader(answer), stub, kind, set, maxListens, loose, false, false)
+	err := cleanupBySubsonicData(logger.NewContext(&l), &l, f.store, &out, strings.NewReader(answer), stub, kind, set, maxListens, loose, limit, false, false)
 	return out.String(), err
 }
 
@@ -267,14 +273,17 @@ func TestCleanupBySubsonicWithNothingToDo(t *testing.T) {
 func TestCleanupBySubsonicRejectsUnknownSettings(t *testing.T) {
 	noop := func(string) string { return "" }
 	require.ErrorContains(t,
-		CleanupBySubsonic(noop, io.Discard, strings.NewReader(""), "v", "c", "release", 1, 0, false, false),
+		CleanupBySubsonic(noop, io.Discard, strings.NewReader(""), "v", "c", "release", 1, 0, 0, false, false),
 		`unknown kind "release"`)
 	require.ErrorContains(t,
-		CleanupBySubsonic(noop, io.Discard, strings.NewReader(""), "v", "c", "artist", 1, 3, false, false),
+		CleanupBySubsonic(noop, io.Discard, strings.NewReader(""), "v", "c", "artist", 1, 3, 0, false, false),
 		"unknown loose level 3")
 	require.ErrorContains(t,
-		CleanupBySubsonic(noop, io.Discard, strings.NewReader(""), "v", "c", "artist", -1, 0, false, false),
+		CleanupBySubsonic(noop, io.Discard, strings.NewReader(""), "v", "c", "artist", -1, 0, 0, false, false),
 		"negative number of listens")
+	require.ErrorContains(t,
+		CleanupBySubsonic(noop, io.Discard, strings.NewReader(""), "v", "c", "artist", 1, 0, -5, false, false),
+		"negative limit")
 }
 
 // -show-all lists what the run keeps as well, so the reader can see what the music
@@ -289,7 +298,7 @@ func TestCleanupBySubsonicShowAll(t *testing.T) {
 		set := cleanupKinds["artist"]
 		var out bytes.Buffer
 		l := zerolog.Nop()
-		err := cleanupBySubsonicData(logger.NewContext(&l), &l, f.store, &out, strings.NewReader("DELETE\n"), stub, "artist", set, 1, 0, false, showAll)
+		err := cleanupBySubsonicData(logger.NewContext(&l), &l, f.store, &out, strings.NewReader("DELETE\n"), stub, "artist", set, 1, 0, 0, false, showAll)
 		require.NoError(t, err)
 		return out.String()
 	}
@@ -305,4 +314,54 @@ func TestCleanupBySubsonicShowAll(t *testing.T) {
 	assert.Contains(t, report, "STATE")
 	assert.Contains(t, report, "delete")
 	assert.Contains(t, report, "kept, the music server knows it")
+}
+
+// -limit stops after the first entries of the list, so a library with thousands of
+// leftovers can be looked at in pieces: the server is only asked about the ones that
+// are listed, and the run says what it left for the next one.
+func TestCleanupBySubsonicLimit(t *testing.T) {
+	f := newFixture(t, "Ghost", "Goblin", "Gremlin")
+	stub := &serverStub{}
+
+	out, err := f.runLimited(t, "artist", "DELETE\n", stub, 1, 0, 2)
+	require.NoError(t, err)
+
+	// the candidates come ordered by listens and name, so the first two are asked
+	assert.Equal(t, []string{"Ghost", "Goblin"}, stub.asked)
+	assert.Contains(t, out, "at most 2 artists")
+	assert.Contains(t, out, "the first 2 artists of 3 artists")
+	assert.Contains(t, out, "Deleted 2 artists.")
+	assert.Contains(t, out, "1 artist not checked, -limit; run the command again for them.")
+
+	count, err := f.store.Count(`SELECT COUNT(*) FROM artists`)
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, count, "more was deleted than -limit allows")
+	count, err = f.store.Count(`SELECT COUNT(*) FROM artists WHERE id = $1`, f.artists[2].ID)
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, count, "the artist behind the limit was deleted")
+}
+
+// Without -limit nothing is held back, and the run does not mention a limit.
+func TestCleanupBySubsonicLimitZeroChecksAll(t *testing.T) {
+	f := newFixture(t, "Ghost", "Goblin")
+	stub := &serverStub{}
+
+	out, err := f.runLimited(t, "artist", "DELETE\n", stub, 1, 0, 0)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"Ghost", "Goblin"}, stub.asked)
+	assert.Contains(t, out, "no limit, all of them")
+	assert.NotContains(t, out, "not checked")
+}
+
+// A run whose limited candidates are all known still says how many it did not reach,
+// instead of ending on "the music server knows all of them".
+func TestCleanupBySubsonicLimitCountsWhatItDidNotReach(t *testing.T) {
+	f := newFixture(t, "Ghost", "Goblin")
+	stub := &serverStub{artists: map[string][]string{"Ghost": {"Ghost"}}}
+
+	out, err := f.runLimited(t, "artist", "DELETE\n", stub, 1, 0, 1)
+	require.NoError(t, err)
+	assert.Contains(t, out, "The music server knows all of them (1 artist).")
+	assert.Contains(t, out, "1 artist not checked, -limit; run the command again for them.")
+	assert.NotContains(t, out, "Deleted")
 }

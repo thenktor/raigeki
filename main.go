@@ -167,11 +167,14 @@ type command struct {
 	fixIt      bool
 	albumMerge bool
 	// source registers -source, where the album name comes from.
-	source  bool
-	limit   bool
-	kinds   string
-	various bool
-	primary bool
+	source bool
+	// limit registers -limit; limitHelp overrides the wording of the command's
+	// entries ("look at this many albums" instead of "check this many entries").
+	limit     bool
+	limitHelp string
+	kinds     string
+	various   bool
+	primary   bool
 	// track and artist name the flags that take an id of that kind.
 	track  string
 	artist string
@@ -290,7 +293,11 @@ func run(args []string, out io.Writer, version, commit string) error {
 			fs.StringVar(&f.source, "source", "", "where the album name comes from, one of "+engine.AlbumTitleSources())
 		}
 		if cmd.limit {
-			fs.IntVar(&limit, "limit", 0, "look at this many albums at most, 0 means all")
+			help := cmd.limitHelp
+			if help == "" {
+				help = "check this many entries at most, 0 means all"
+			}
+			fs.IntVar(&limit, "limit", 0, help)
 		}
 		if cmd.maxListens {
 			fs.Int64Var(&f.maxListens, "max-listens", 1, "look at the artists with at most this many listens")
@@ -715,6 +722,7 @@ func commands(version, commit string, out io.Writer) []command {
 			albumMerge: true,
 			source:     true,
 			limit:      true,
+			limitHelp:  "look at this many albums at most, 0 means all",
 			showAll:    true,
 			run: func(f flags) error {
 				return engine.FixAlbumTitles(readEnvOrFile, out, os.Stdin, version, commit, f.fixIt, f.albumMerge, f.source, f.force, f.showAll, f.limit)
@@ -731,8 +739,9 @@ func commands(version, commit string, out io.Writer) []command {
 			maxListens:   true,
 			loose:        true,
 			showAll:      true,
+			limit:        true,
 			run: func(f flags) error {
-				return engine.CleanupBySubsonic(readEnvOrFile, out, os.Stdin, version, commit, f.kind, f.maxListens, f.loose, f.force, f.showAll)
+				return engine.CleanupBySubsonic(readEnvOrFile, out, os.Stdin, version, commit, f.kind, f.maxListens, f.loose, f.limit, f.force, f.showAll)
 			},
 		},
 		{
