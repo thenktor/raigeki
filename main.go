@@ -428,17 +428,14 @@ func commands(version, commit string, out io.Writer) []command {
 			dir: true,
 		},
 		{
-			section:      "info",
-			name:         "find-duplicates",
-			usage:        "report entries that differ only in spelling",
-			kind:         true,
-			kindOptional: true,
-			kinds:        "artist, album, track",
-			loose:        true,
-			fixBy:        true,
-			force:        true,
+			section:  "info",
+			name:     "restore",
+			usage:    "replace the database with a backup, needs -file",
+			force:    true,
+			fileFlag: "file",
+			pidFile:  true,
 			run: func(f flags) error {
-				return engine.FindDuplicates(readEnvOrFile, out, os.Stdin, version, commit, f.kind, f.loose, f.fixBy, f.force)
+				return engine.Restore(readEnvOrFile, out, os.Stdin, version, commit, f.file, f.pidFile, f.force)
 			},
 		},
 		{
@@ -595,19 +592,6 @@ func commands(version, commit string, out io.Writer) []command {
 			},
 		},
 		{
-			section:     "metadata",
-			name:        "fix-album-titles",
-			usage:       "correct album names that are only their track's name",
-			force:       true,
-			fixIt:       true,
-			albumMerge:  true,
-			useSubsonic: true,
-			limit:       true,
-			run: func(f flags) error {
-				return engine.FixAlbumTitles(readEnvOrFile, out, os.Stdin, version, commit, f.fixIt, f.albumMerge, f.useSubsonic, f.force, f.limit)
-			},
-		},
-		{
 			section: "metadata",
 			name:    "set-mbid",
 			usage:   "set the MusicBrainz ID of an artist, album or track",
@@ -737,14 +721,44 @@ func commands(version, commit string, out io.Writer) []command {
 			},
 		},
 		{
-			section:  "purge",
-			name:     "restore",
-			usage:    "replace the database with a backup, needs -file",
-			force:    true,
-			fileFlag: "file",
-			pidFile:  true,
+			section:      "cleanup",
+			name:         "find-duplicates",
+			usage:        "report entries that differ only in spelling",
+			kind:         true,
+			kindOptional: true,
+			kinds:        "artist, album, track",
+			loose:        true,
+			fixBy:        true,
+			force:        true,
 			run: func(f flags) error {
-				return engine.Restore(readEnvOrFile, out, os.Stdin, version, commit, f.file, f.pidFile, f.force)
+				return engine.FindDuplicates(readEnvOrFile, out, os.Stdin, version, commit, f.kind, f.loose, f.fixBy, f.force)
+			},
+		},
+		{
+			section:     "cleanup",
+			name:        "fix-album-titles",
+			usage:       "correct album names that are only their track's name",
+			force:       true,
+			fixIt:       true,
+			albumMerge:  true,
+			useSubsonic: true,
+			limit:       true,
+			run: func(f flags) error {
+				return engine.FixAlbumTitles(readEnvOrFile, out, os.Stdin, version, commit, f.fixIt, f.albumMerge, f.useSubsonic, f.force, f.limit)
+			},
+		},
+		{
+			section:      "cleanup",
+			name:         "cleanup-by-subsonic",
+			usage:        "delete entries without listens that the music server does not know",
+			force:        true,
+			kind:         true,
+			kindOptional: true,
+			kinds:        engine.CleanupKinds(),
+			maxListens:   true,
+			loose:        true,
+			run: func(f flags) error {
+				return engine.CleanupBySubsonic(readEnvOrFile, out, os.Stdin, version, commit, f.kind, f.maxListens, f.loose, f.force)
 			},
 		},
 		{
@@ -763,20 +777,6 @@ func commands(version, commit string, out io.Writer) []command {
 			force:   true,
 			run: func(f flags) error {
 				return engine.PurgeAlbumImages(readEnvOrFile, out, os.Stdin, version, commit, f.force)
-			},
-		},
-		{
-			section:      "purge",
-			name:         "cleanup-by-subsonic",
-			usage:        "delete entries without listens that the music server does not know",
-			force:        true,
-			kind:         true,
-			kindOptional: true,
-			kinds:        engine.CleanupKinds(),
-			maxListens:   true,
-			loose:        true,
-			run: func(f flags) error {
-				return engine.CleanupBySubsonic(readEnvOrFile, out, os.Stdin, version, commit, f.kind, f.maxListens, f.loose, f.force)
 			},
 		},
 		{

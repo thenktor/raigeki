@@ -17,7 +17,7 @@ commands:
   version               print the version and the commit it was built from
   check                 report rows the cleanup missed and check the listen counters
   backup                write a copy of the database into a directory
-  find-duplicates       report entries that differ only in spelling
+  restore               replace the database with a backup, needs -file
 
   reset-password        generate a new admin password and invalidate the sessions
   rename-user           rename the admin user
@@ -37,7 +37,6 @@ commands:
   remove-album-artist   take one artist off an album and its tracks
 
   set-duration          overwrite the duration of a track
-  fix-album-titles      correct album names that are only their track's name
   set-mbid              set the MusicBrainz ID of an artist, album or track
   set-various-artists   mark an album as a various artists release
 
@@ -53,10 +52,12 @@ commands:
   merge-album           merge the album -from-id into -into-id and delete the former
   merge-track           merge the track -from-id into -into-id and delete the former
 
-  restore               replace the database with a backup, needs -file
+  find-duplicates       report entries that differ only in spelling
+  fix-album-titles      correct album names that are only their track's name
+  cleanup-by-subsonic   delete entries without listens that the music server does not know
+
   purge-artist-images   forget the stored artist pictures
   purge-album-images    forget the stored album covers
-  cleanup-by-subsonic   delete entries without listens that the music server does not know
   purge-database        delete all listening data, keep users and keys
 ```
 
