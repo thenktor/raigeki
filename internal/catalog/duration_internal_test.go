@@ -58,6 +58,10 @@ func (s *durationStoreStub) UpdateTrack(ctx context.Context, opts db.UpdateTrack
 	return nil
 }
 
+func (s *durationStoreStub) CountTracksWithoutDuration(ctx context.Context) (int64, error) {
+	return int64(len(s.tracks) - len(s.written)), nil
+}
+
 // A music server that does not answer used to be logged at debug, track by track, and
 // the run went on asking it about every track of a library that had thousands. It is
 // an error now, like a failing MusicBrainz call, and a run of them stops that lookup
@@ -93,7 +97,8 @@ func TestBackfillTrackDurationsSurvivesTheMusicServer(t *testing.T) {
 	// what MusicBrainz knows is still filled, and the closing line adds it up
 	assert.Equal(t, tracks, strings.Count(out, "duration filled"))
 	assert.Contains(t, out, fmt.Sprintf(
-		"Backfill complete: %d checked, 0 filled from the music server, %d from MusicBrainz, 0 still without a duration", tracks, tracks))
+		"Backfill complete: %d checked, 0 filled from the music server, %d from MusicBrainz", tracks, tracks))
+	assert.Contains(t, out, "0 tracks still have no duration")
 	assert.Len(t, store.written, tracks)
 	assert.EqualValues(t, 200000/1000, store.written[1])
 }
@@ -123,7 +128,8 @@ func TestBackfillTrackDurationsSummarisesWhatItLeft(t *testing.T) {
 	require.NoError(t, BackfillTrackDurations(logger.NewContext(&l), store, mbzc))
 
 	assert.Contains(t, logs.String(), fmt.Sprintf(
-		"Backfill complete: %d checked, 0 filled from the music server, 0 from MusicBrainz, %d still without a duration", tracks, tracks))
+		"Backfill complete: %d checked, 0 filled from the music server, 0 from MusicBrainz", tracks))
+	assert.Contains(t, logs.String(), fmt.Sprintf("%d tracks still have no duration", tracks))
 	assert.Empty(t, store.written)
 }
 
@@ -151,7 +157,8 @@ func TestBackfillTrackDurationsDropsMusicBrainzAndKeepsTheMusicServer(t *testing
 	assert.Equal(t, tracks, asked, "the music server was dropped along with MusicBrainz")
 	assert.Contains(t, logs.String(), "MusicBrainz keeps failing, not asking it again")
 	assert.Contains(t, logs.String(), fmt.Sprintf(
-		"Backfill complete: %d checked, 0 filled from the music server, 0 from MusicBrainz, %d still without a duration", tracks, tracks))
+		"Backfill complete: %d checked, 0 filled from the music server, 0 from MusicBrainz", tracks))
+	assert.Contains(t, logs.String(), fmt.Sprintf("%d tracks still have no duration", tracks))
 	assert.Empty(t, store.written)
 }
 
@@ -175,8 +182,9 @@ func TestBackfillTrackDurationsStopsWhenBothSourcesFail(t *testing.T) {
 	assert.Equal(t, backfillMaxErrors, mbzc.TrackCalls)
 	assert.Contains(t, logs.String(), "no source is left that could answer, stopping")
 	assert.Contains(t, logs.String(), fmt.Sprintf(
-		"stopped, no source left: %d checked, 0 filled from the music server, 0 from MusicBrainz, %d still without a duration",
-		backfillMaxErrors, backfillMaxErrors))
+		"stopped, no source left: %d checked, 0 filled from the music server, 0 from MusicBrainz", backfillMaxErrors))
+	// the count is the library, not the run: ten were checked, all twelve are left
+	assert.Contains(t, logs.String(), fmt.Sprintf("%d tracks still have no duration", tracks))
 	assert.Empty(t, store.written)
 }
 
@@ -211,7 +219,8 @@ func TestBackfillTrackDurationsFillsFromTheMusicServer(t *testing.T) {
 	require.NoError(t, BackfillTrackDurations(logger.NewContext(&l), store, mbzc))
 
 	assert.Contains(t, logs.String(), fmt.Sprintf(
-		"Backfill complete: %d checked, %d filled from the music server, 0 from MusicBrainz, 0 still without a duration", tracks, tracks))
+		"Backfill complete: %d checked, %d filled from the music server, 0 from MusicBrainz", tracks, tracks))
+	assert.Contains(t, logs.String(), "0 tracks still have no duration")
 	assert.Zero(t, mbzc.TrackCalls, "a track the music server knew was asked about twice")
 	assert.EqualValues(t, 187, store.written[1])
 }

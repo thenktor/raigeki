@@ -101,6 +101,9 @@ type TrackStore interface {
 	// GetTracksWithNoDuration lists every track without a duration, the input of
 	// the music server lookup.
 	GetTracksWithNoDuration(ctx context.Context, from int32) ([]*models.Track, error)
+	// CountTracksWithoutDuration counts them, so a backfill can say what it leaves
+	// behind for the next start.
+	CountTracksWithoutDuration(ctx context.Context) (int64, error)
 	GetTopTracksPaginated(ctx context.Context, opts GetItemsOpts) (*PaginatedResponse[RankedItem[*models.Track]], error)
 	GetAllTrackAliases(ctx context.Context, id int32) ([]models.Alias, error)
 	SaveTrack(ctx context.Context, opts SaveTrackOpts) (*models.Track, error)

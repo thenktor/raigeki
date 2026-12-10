@@ -6,6 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/thenktor/raigeki/internal/db"
 	"github.com/thenktor/raigeki/internal/models"
 )
@@ -102,4 +105,41 @@ func TestUpdateTrackArtistsForMissingTrack(t *testing.T) {
 	if !errors.Is(err, db.ErrNotFound) {
 		t.Fatalf("UpdateTrack: got %v, want %v", err, db.ErrNotFound)
 	}
+}
+
+// The count a backfill reports at the end is the library, not the run: it has to
+// include the tracks the run did not reach.
+func TestCountTracksWithoutDuration(t *testing.T) {
+	ctx := context.Background()
+	store, err := NewInMemory()
+	require.NoError(t, err)
+
+	artist, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Gamma Ray"})
+	require.NoError(t, err)
+	album, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "Power Plant", ArtistIDs: []int32{artist.ID}})
+	require.NoError(t, err)
+
+	count, err := store.CountTracksWithoutDuration(ctx)
+	require.NoError(t, err)
+	assert.Zero(t, count, "an empty library has no track without a duration")
+
+	withDuration, err := store.SaveTrack(ctx, db.SaveTrackOpts{Title: "Anywhere in the Galaxy", AlbumID: album.ID, ArtistIDs: []int32{artist.ID}})
+	require.NoError(t, err)
+	withoutDuration, err := store.SaveTrack(ctx, db.SaveTrackOpts{Title: "Send Me a Sign", AlbumID: album.ID, ArtistIDs: []int32{artist.ID}})
+	require.NoError(t, err)
+
+	count, err = store.CountTracksWithoutDuration(ctx)
+	require.NoError(t, err)
+	assert.EqualValues(t, 2, count)
+
+	require.NoError(t, store.UpdateTrack(ctx, db.UpdateTrackOpts{
+		ID:             withDuration.ID,
+		Duration:       292,
+		DurationSource: models.DurationSubsonic,
+	}))
+
+	count, err = store.CountTracksWithoutDuration(ctx)
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, count)
+	assert.NotZero(t, withoutDuration.ID)
 }

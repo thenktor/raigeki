@@ -50,9 +50,16 @@ func BackfillTrackDurations(
 	// summary is the closing line: what the run did and what it left for the next
 	// one. Without it a fruitless or stopped run looks like one that is still going.
 	summary := func(outcome string) {
-		filled := fromServer + fromMB
-		l.Info().Msgf("BackfillTrackDurations: %s: %d checked, %d filled from the music server, %d from MusicBrainz, %d still without a duration (%s)",
-			outcome, checked, fromServer, fromMB, checked-filled, time.Since(started).Round(time.Second))
+		l.Info().Msgf("BackfillTrackDurations: %s: %d checked, %d filled from the music server, %d from MusicBrainz (%s)",
+			outcome, checked, fromServer, fromMB, time.Since(started).Round(time.Second))
+		// The library, not this run: it says what is left for the next start, and
+		// the counts of the run cannot, because it stops before its last track.
+		remaining, err := store.CountTracksWithoutDuration(ctx)
+		if err != nil {
+			l.Err(err).Msg("BackfillTrackDurations: failed to count the tracks without a duration")
+			return
+		}
+		l.Info().Msgf("BackfillTrackDurations: %d tracks still have no duration", remaining)
 	}
 	// Both lookups fail on their own, and either one alone still leaves something to
 	// fill. Only when both are gone does the walk become rows that nothing can answer

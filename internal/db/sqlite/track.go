@@ -477,6 +477,18 @@ func (s *Sqlite) GetTracksWithNoDuration(ctx context.Context, from int32) ([]*mo
 	return tracks, rows.Err()
 }
 
+// CountTracksWithoutDuration counts the tracks of the library that still have no
+// duration: what a backfill leaves for the next start, whether it filled many or
+// stopped early.
+func (s *Sqlite) CountTracksWithoutDuration(ctx context.Context) (int64, error) {
+	var count int64
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM tracks WHERE duration = 0`).Scan(&count)
+	if err != nil {
+		return 0, fmt.Errorf("CountTracksWithoutDuration: %w", err)
+	}
+	return count, nil
+}
+
 func (s *Sqlite) GetTracksWithNoDurationButHaveMbzID(ctx context.Context, from int32) ([]*models.Track, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, musicbrainz_id, duration, release_id, title
