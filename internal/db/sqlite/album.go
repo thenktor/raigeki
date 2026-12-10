@@ -647,6 +647,10 @@ func (s *Sqlite) GetTopAlbumsPaginated(ctx context.Context, opts db.GetItemsOpts
 	if err != nil {
 		return nil, fmt.Errorf("GetTopAlbumsPaginated: %w", err)
 	}
+	// Closed explicitly below before the per-item lookups (an open result set
+	// holds a connection); the defer covers the error paths. Rows.Close is
+	// idempotent, the double close is harmless.
+	defer rows.Close()
 
 	// Pre-allocate slice
 	albums := make([]db.RankedItem[*models.Album], 0, opts.Limit)
@@ -673,9 +677,10 @@ func (s *Sqlite) GetTopAlbumsPaginated(ctx context.Context, opts db.GetItemsOpts
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	// The rows must be closed before the per-item lookups: an open result set
-	// holds a connection, and with the single connection of the in-memory store
-	// the N+1 query below would wait for it forever.
+	// Close before the per-item lookups. The loop above already exhausted the
+	// rows (which releases the connection), but the lookups used to run inside
+	// the loop — on the in-memory store with its single connection that
+	// deadlocks. The explicit Close keeps the ordering invariant visible.
 	rows.Close()
 
 	// Fetch artists per release (still an N+1 query; batching via

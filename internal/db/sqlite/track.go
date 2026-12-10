@@ -666,6 +666,10 @@ func (s *Sqlite) GetTopTracksPaginated(ctx context.Context, opts db.GetItemsOpts
 	if err != nil {
 		return nil, fmt.Errorf("GetTopTracksPaginated: %w", err)
 	}
+	// Closed explicitly below before the per-item lookups (an open result set
+	// holds a connection); the defer covers the error paths. Rows.Close is
+	// idempotent, the double close is harmless.
+	defer rows.Close()
 
 	// Pre-allocate slice
 	tracks := make([]db.RankedItem[*models.Track], 0, opts.Limit)
@@ -692,9 +696,10 @@ func (s *Sqlite) GetTopTracksPaginated(ctx context.Context, opts db.GetItemsOpts
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	// The rows must be closed before the per-item lookups: an open result set
-	// holds a connection, and with the single connection of the in-memory store
-	// the N+1 query below would wait for it forever.
+	// Close before the per-item lookups. The loop above already exhausted the
+	// rows (which releases the connection), but the lookups used to run inside
+	// the loop — on the in-memory store with its single connection that
+	// deadlocks. The explicit Close keeps the ordering invariant visible.
 	rows.Close()
 
 	// N+1 query (acceptable if volume is low, otherwise consider batching)
@@ -846,6 +851,12 @@ func (s *Sqlite) SearchTracks(ctx context.Context, q string) ([]*models.Track, e
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	// The loop above ran the rows to exhaustion, which releases the connection;
+	// the explicit Close before the per-item lookups keeps that invariant visible
+	// even if the lookups ever move back into the loop (on the in-memory store
+	// with its single connection that would deadlock). The defer covers the
+	// error paths.
+	rows.Close()
 
 	var out []*models.Track
 	for _, c := range sliceTopN(candidates, func(c candidate) float64 { return c.score }, 8) {
