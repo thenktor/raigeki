@@ -130,7 +130,8 @@ type command struct {
 	from  string
 	// idHelp says what the id flag means for this command.
 	idHelp string
-	// kind and alias register -kind and -alias, mbid registers -mbid.
+	// kind registers -kind, which every command that has it requires; alias
+	// registers -alias, mbid registers -mbid.
 	kind  bool
 	alias bool
 	mbid  bool
@@ -157,8 +158,6 @@ type command struct {
 	// -fix-by, which method resolves a group on its own.
 	loose bool
 	fixBy bool
-	// kindOptional makes -kind a filter instead of a requirement.
-	kindOptional bool
 	// dir registers -dir, fileFlag names the -file flag ("file" or empty),
 	// pidFile registers -pidfile.
 	dir        bool
@@ -729,17 +728,16 @@ func commands(version, commit string, out io.Writer) []command {
 			},
 		},
 		{
-			section:      "cleanup",
-			name:         "cleanup-by-subsonic",
-			usage:        "delete entries without listens that the music server does not know",
-			force:        true,
-			kind:         true,
-			kindOptional: true,
-			kinds:        engine.CleanupKinds(),
-			maxListens:   true,
-			loose:        true,
-			showAll:      true,
-			limit:        true,
+			section:    "cleanup",
+			name:       "cleanup-by-subsonic",
+			usage:      "delete entries without listens that the music server does not know",
+			force:      true,
+			kind:       true,
+			kinds:      engine.CleanupKinds(),
+			maxListens: true,
+			loose:      true,
+			showAll:    true,
+			limit:      true,
 			run: func(f flags) error {
 				return engine.CleanupBySubsonic(readEnvOrFile, out, os.Stdin, version, commit, f.kind, f.maxListens, f.loose, f.limit, f.force, f.showAll)
 			},
@@ -788,7 +786,7 @@ func (c command) missingFlag(f flags) string {
 		return c.fileFlag
 	case c.source && strings.TrimSpace(f.source) == "":
 		return "source"
-	case c.kind && !c.kindOptional && f.kind == "":
+	case c.kind && f.kind == "":
 		return "kind"
 	case c.mbid && f.mbid == "":
 		return "mbid"
@@ -829,7 +827,7 @@ func (c command) takeFlags() []string {
 	add(c.from != "", c.from)
 	add(c.fileFlag != "", c.fileFlag)
 	add(c.source, "source")
-	add(c.kind && !c.kindOptional, "kind")
+	add(c.kind, "kind")
 	add(c.mbid, "mbid")
 	add(c.alias, "alias")
 	add(c.labelRequired, "label")

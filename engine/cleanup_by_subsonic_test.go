@@ -269,9 +269,13 @@ func TestCleanupBySubsonicWithNothingToDo(t *testing.T) {
 }
 
 // A kind or a level that does not exist is refused before the database is opened,
-// which is where the command line meets the engine.
+// which is where the command line meets the engine. The kind is required, so the
+// empty string is refused like any other value that is not one of the three.
 func TestCleanupBySubsonicRejectsUnknownSettings(t *testing.T) {
 	noop := func(string) string { return "" }
+	require.ErrorContains(t,
+		CleanupBySubsonic(noop, io.Discard, strings.NewReader(""), "v", "c", "", 1, 0, 0, false, false),
+		`unknown kind "", use one of album, artist, track`)
 	require.ErrorContains(t,
 		CleanupBySubsonic(noop, io.Discard, strings.NewReader(""), "v", "c", "release", 1, 0, 0, false, false),
 		`unknown kind "release"`)

@@ -897,12 +897,15 @@ or two that no file exists for. The music server is the instance's own library, 
 is the one place that can say whether a name is real:
 
 ```sh
-sudo -u raigeki raigeki cleanup-by-subsonic
+sudo -u raigeki raigeki cleanup-by-subsonic -kind artist
 ```
 
-Without `-kind` the command cleans **artists**, where most of the leftovers are and
-where a name is the strongest evidence. `-kind album` and `-kind track` go one level
-down:
+`-kind` is required and names what is deleted: `artist`, `album` or `track`. Each
+kind is its own run because each one deletes differently — an artist takes the albums
+and listens that only it carries with it, an album its tracks and their listens — and
+the question in front of the deletion has to say which of those the reader is
+confirming. Start with `artist`, where most of the leftovers are and where a name is
+the strongest evidence; then `album` and `track` go one level down:
 
 ```sh
 sudo -u raigeki raigeki cleanup-by-subsonic -kind album -max-listens 1

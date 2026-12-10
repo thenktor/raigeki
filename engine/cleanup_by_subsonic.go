@@ -33,9 +33,6 @@ const (
 	// listens the run asks for DELETE, above that for DELETE_MORE_THAN_10. The
 	// number of listens is the only measure of what a mistake would cost.
 	cleanupConfirmThreshold = 10
-	// cleanupDefaultKind is what the command cleans without -kind: the kind with the
-	// most leftovers, and the one where a name is the strongest evidence.
-	cleanupDefaultKind = "artist"
 )
 
 // cleanupKind is one kind the command can clean: how its candidates are read, how
@@ -158,9 +155,6 @@ func CleanupBySubsonic(getenv func(string) string, w io.Writer, confirm io.Reade
 	}
 	if limit < 0 {
 		return fmt.Errorf("CleanupBySubsonic: a negative limit is no number of entries")
-	}
-	if kind == "" {
-		kind = cleanupDefaultKind
 	}
 	set, ok := cleanupKinds[kind]
 	if !ok {
