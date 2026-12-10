@@ -2,13 +2,14 @@
 /release/
 /tar/
 /tmp/
-*.exe
-.DS_Store
-rsrc_windows_*.syso
-codesign-cert.pfx
 /test_config_dir/
 /test_db_dir/
+.DS_Store
+*.exe
+rsrc_windows_*.syso
+codesign-cert.pfx
 .env
+test.env
 /raigeki
 
 # hugo build output
