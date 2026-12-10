@@ -479,10 +479,11 @@ func (s *Sqlite) GetTracksWithNoDuration(ctx context.Context, from int32) ([]*mo
 
 // CountTracksWithoutDuration counts the tracks of the library that still have no
 // duration: what a backfill leaves for the next start, whether it filled many or
-// stopped early.
+// stopped early. It counts tracks_with_title, the same view the backfill pages
+// through, so the count and the candidate set agree by construction.
 func (s *Sqlite) CountTracksWithoutDuration(ctx context.Context) (int64, error) {
 	var count int64
-	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM tracks WHERE duration = 0`).Scan(&count)
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM tracks_with_title WHERE duration = 0`).Scan(&count)
 	if err != nil {
 		return 0, fmt.Errorf("CountTracksWithoutDuration: %w", err)
 	}
