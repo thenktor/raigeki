@@ -528,21 +528,23 @@ func (s *Sqlite) GetTopTracksPaginated(ctx context.Context, opts db.GetItemsOpts
 	case opts.AlbumID > 0:
 		query := `
 			WITH TrackCounts AS (
-				SELECT l.track_id, COUNT(*) AS listen_count
+				SELECT l.track_id,
+					   COUNT(*) AS listen_count,
+					   COALESCE(SUM(t.duration), 0) AS time_listened
 				FROM listens l
 				JOIN tracks t ON l.track_id = t.id
 				WHERE l.listened_at BETWEEN ? AND ? AND t.release_id = ?
 				GROUP BY l.track_id
 			),
 			RankedTracks AS (
-				SELECT track_id, listen_count,
+				SELECT track_id, listen_count, time_listened,
 					   RANK() OVER (ORDER BY listen_count DESC) AS rank,
 					   COUNT(*) OVER () AS total_count
 				FROM TrackCounts
 				ORDER BY listen_count DESC, track_id
 				LIMIT ? OFFSET ?
 			)
-			SELECT r.track_id, twt.title, twt.musicbrainz_id, twt.release_id, rls.image, r.listen_count, r.rank, r.total_count
+			SELECT r.track_id, twt.title, twt.musicbrainz_id, twt.release_id, rls.image, r.listen_count, r.time_listened, r.rank, r.total_count
 			FROM RankedTracks r
 			JOIN tracks_with_title twt ON twt.id = r.track_id
 			JOIN releases rls ON twt.release_id = rls.id
@@ -553,21 +555,24 @@ func (s *Sqlite) GetTopTracksPaginated(ctx context.Context, opts db.GetItemsOpts
 	case opts.ArtistID > 0:
 		query := `
 			WITH TrackCounts AS (
-				SELECT l.track_id, COUNT(*) AS listen_count
+				SELECT l.track_id,
+					   COUNT(*) AS listen_count,
+					   COALESCE(SUM(t.duration), 0) AS time_listened
 				FROM listens l
 				JOIN artist_tracks at2 ON l.track_id = at2.track_id
+				JOIN tracks t ON t.id = l.track_id
 				WHERE l.listened_at BETWEEN ? AND ? AND at2.artist_id = ?
 				GROUP BY l.track_id
 			),
 			RankedTracks AS (
-				SELECT track_id, listen_count,
+				SELECT track_id, listen_count, time_listened,
 					   RANK() OVER (ORDER BY listen_count DESC) AS rank,
 					   COUNT(*) OVER () AS total_count
 				FROM TrackCounts
 				ORDER BY listen_count DESC, track_id
 				LIMIT ? OFFSET ?
 			)
-			SELECT r.track_id, twt.title, twt.musicbrainz_id, twt.release_id, rls.image, r.listen_count, r.rank, r.total_count
+			SELECT r.track_id, twt.title, twt.musicbrainz_id, twt.release_id, rls.image, r.listen_count, r.time_listened, r.rank, r.total_count
 			FROM RankedTracks r
 			JOIN tracks_with_title twt ON twt.id = r.track_id
 			JOIN releases rls ON twt.release_id = rls.id
@@ -578,20 +583,23 @@ func (s *Sqlite) GetTopTracksPaginated(ctx context.Context, opts db.GetItemsOpts
 	default:
 		query := `
 			WITH TrackCounts AS (
-				SELECT track_id, COUNT(*) AS listen_count
-				FROM listens
-				WHERE listened_at BETWEEN ? AND ?
-				GROUP BY track_id
+				SELECT l.track_id,
+					   COUNT(*) AS listen_count,
+					   COALESCE(SUM(t.duration), 0) AS time_listened
+				FROM listens l
+				JOIN tracks t ON t.id = l.track_id
+				WHERE l.listened_at BETWEEN ? AND ?
+				GROUP BY l.track_id
 			),
 			RankedTracks AS (
-				SELECT track_id, listen_count,
+				SELECT track_id, listen_count, time_listened,
 					   RANK() OVER (ORDER BY listen_count DESC) AS rank,
 					   COUNT(*) OVER () AS total_count
 				FROM TrackCounts
 				ORDER BY listen_count DESC, track_id
 				LIMIT ? OFFSET ?
 			)
-			SELECT r.track_id, twt.title, twt.musicbrainz_id, twt.release_id, rls.image, r.listen_count, r.rank, r.total_count
+			SELECT r.track_id, twt.title, twt.musicbrainz_id, twt.release_id, rls.image, r.listen_count, r.time_listened, r.rank, r.total_count
 			FROM RankedTracks r
 			JOIN tracks_with_title twt ON twt.id = r.track_id
 			JOIN releases rls ON twt.release_id = rls.id
@@ -616,7 +624,7 @@ func (s *Sqlite) GetTopTracksPaginated(ctx context.Context, opts db.GetItemsOpts
 		var item db.RankedItem[*models.Track]
 
 		// Scan totalCount directly alongside the row data
-		if err := rows.Scan(&t.ID, &t.Title, &mbzID, &t.AlbumID, &image, &t.ListenCount, &item.Rank, &totalCount); err != nil {
+		if err := rows.Scan(&t.ID, &t.Title, &mbzID, &t.AlbumID, &image, &t.ListenCount, &t.TimeListened, &item.Rank, &totalCount); err != nil {
 			return nil, err
 		}
 

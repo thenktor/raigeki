@@ -538,7 +538,9 @@ func (s *Sqlite) GetTopAlbumsPaginated(ctx context.Context, opts db.GetItemsOpts
 	if opts.ArtistID != 0 {
 		query := `
 			WITH AlbumCounts AS (
-				SELECT t.release_id, COUNT(*) AS listen_count
+				SELECT t.release_id,
+					   COUNT(*) AS listen_count,
+					   COALESCE(SUM(t.duration), 0) AS time_listened
 				FROM listens l
 				JOIN tracks t ON l.track_id = t.id
 				JOIN artist_releases ar ON t.release_id = ar.release_id
@@ -546,14 +548,14 @@ func (s *Sqlite) GetTopAlbumsPaginated(ctx context.Context, opts db.GetItemsOpts
 				GROUP BY t.release_id
 			),
 			RankedAlbums AS (
-				SELECT release_id, listen_count,
+				SELECT release_id, listen_count, time_listened,
 					   RANK() OVER (ORDER BY listen_count DESC) AS rank,
 					   COUNT(*) OVER () AS total_count
 				FROM AlbumCounts
 				ORDER BY listen_count DESC, release_id
 				LIMIT ? OFFSET ?
 			)
-			SELECT r.release_id, rwt.title, rwt.musicbrainz_id, rwt.image, rwt.various_artists, r.listen_count, r.rank, r.total_count
+			SELECT r.release_id, rwt.title, rwt.musicbrainz_id, rwt.image, rwt.various_artists, r.listen_count, r.time_listened, r.rank, r.total_count
 			FROM RankedAlbums r
 			JOIN releases_with_title rwt ON rwt.id = r.release_id
 			ORDER BY r.rank, r.release_id`
@@ -562,21 +564,23 @@ func (s *Sqlite) GetTopAlbumsPaginated(ctx context.Context, opts db.GetItemsOpts
 	} else {
 		query := `
 			WITH AlbumCounts AS (
-				SELECT t.release_id, COUNT(*) AS listen_count
+				SELECT t.release_id,
+					   COUNT(*) AS listen_count,
+					   COALESCE(SUM(t.duration), 0) AS time_listened
 				FROM listens l
 				JOIN tracks t ON l.track_id = t.id
 				WHERE l.listened_at BETWEEN ? AND ?
 				GROUP BY t.release_id
 			),
 			RankedAlbums AS (
-				SELECT release_id, listen_count,
+				SELECT release_id, listen_count, time_listened,
 					   RANK() OVER (ORDER BY listen_count DESC) AS rank,
 					   COUNT(*) OVER () AS total_count
 				FROM AlbumCounts
 				ORDER BY listen_count DESC, release_id
 				LIMIT ? OFFSET ?
 			)
-			SELECT r.release_id, rwt.title, rwt.musicbrainz_id, rwt.image, rwt.various_artists, r.listen_count, r.rank, r.total_count
+			SELECT r.release_id, rwt.title, rwt.musicbrainz_id, rwt.image, rwt.various_artists, r.listen_count, r.time_listened, r.rank, r.total_count
 			FROM RankedAlbums r
 			JOIN releases_with_title rwt ON rwt.id = r.release_id
 			ORDER BY r.rank, r.release_id`
@@ -599,7 +603,7 @@ func (s *Sqlite) GetTopAlbumsPaginated(ctx context.Context, opts db.GetItemsOpts
 		var variousArtists int
 		var item db.RankedItem[*models.Album]
 
-		if err := rows.Scan(&a.ID, &a.Title, &mbzID, &image, &variousArtists, &a.ListenCount, &item.Rank, &totalCount); err != nil {
+		if err := rows.Scan(&a.ID, &a.Title, &mbzID, &image, &variousArtists, &a.ListenCount, &a.TimeListened, &item.Rank, &totalCount); err != nil {
 			return nil, err
 		}
 
