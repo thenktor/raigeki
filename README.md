@@ -36,7 +36,7 @@ There is no public demo instance for this fork yet.
 Releases are not built by CI, they are built on the development machine:
 
 ```sh
-make release
+make tar
 ```
 
 That runs `make check` (vet and the test suite), cross compiles freebsd, linux,
