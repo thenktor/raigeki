@@ -347,49 +347,14 @@ func run(args []string, out io.Writer, version, commit string) error {
 		f.limit = int32(limit)
 		f.after, f.before = after.t, before.t
 
-		if cmd.id != "" && f.id < 1 {
-			return usageError{fmt.Sprintf("%s needs -%s, run %q for an overview", cmd.name, cmd.id, "raigeki help")}
-		}
-		if cmd.from != "" && f.from < 1 {
-			return usageError{fmt.Sprintf("%s needs -%s, run %q for an overview", cmd.name, cmd.from, "raigeki help")}
+		// A command called without a flag it needs prints what it takes instead of
+		// naming the missing one alone.
+		if missing := cmd.missingFlag(f); missing != "" {
+			commandUsage(out, cmd, fs, version, commit)
+			return usageError{fmt.Sprintf("%s needs -%s", cmd.name, missing)}
 		}
 		if cmd.from != "" && f.id == f.from {
 			return usageError{fmt.Sprintf("-%s and -%s must be different items", cmd.id, cmd.from)}
-		}
-		if cmd.kind && !cmd.kindOptional && f.kind == "" {
-			return usageError{fmt.Sprintf("%s needs -kind, run %q for an overview", cmd.name, "raigeki help")}
-		}
-		if cmd.mbid && f.mbid == "" {
-			return usageError{fmt.Sprintf("%s needs -mbid, run %q for an overview", cmd.name, "raigeki help")}
-		}
-		if cmd.alias && strings.TrimSpace(f.alias) == "" {
-			return usageError{fmt.Sprintf("%s needs -alias, run %q for an overview", cmd.name, "raigeki help")}
-		}
-		if cmd.labelRequired && strings.TrimSpace(f.label) == "" {
-			return usageError{fmt.Sprintf("%s needs -label, run %q for an overview", cmd.name, "raigeki help")}
-		}
-		if cmd.rename && strings.TrimSpace(f.name) == "" {
-			return usageError{fmt.Sprintf("%s needs -name, run %q for an overview", cmd.name, "raigeki help")}
-		}
-		if cmd.track != "" && f.track < 1 {
-			return usageError{fmt.Sprintf("%s needs -%s, run %q for an overview", cmd.name, cmd.track, "raigeki help")}
-		}
-		if cmd.artists && len(f.artistIDs) == 0 {
-			return usageError{fmt.Sprintf("%s needs -artist-id, run %q for an overview", cmd.name, "raigeki help")}
-		}
-		if cmd.artist != "" && f.artist < 1 {
-			return usageError{fmt.Sprintf("%s needs -%s, run %q for an overview", cmd.name, cmd.artist, "raigeki help")}
-		}
-		if cmd.timestamp != "" && f.timestamp < 1 {
-			return usageError{fmt.Sprintf("%s needs -%s, run %q for an overview", cmd.name, cmd.timestamp, "raigeki help")}
-		}
-		for _, flagName := range []struct {
-			name string
-			set  bool
-		}{{cmd.after, !f.after.IsZero()}, {cmd.before, !f.before.IsZero()}} {
-			if flagName.name != "" && !flagName.set {
-				return usageError{fmt.Sprintf("%s needs -%s, run %q for an overview", cmd.name, flagName.name, "raigeki help")}
-			}
 		}
 		return cmd.run(f)
 	}
@@ -789,6 +754,93 @@ func commands(version, commit string, out io.Writer) []command {
 			},
 		},
 	}
+}
+
+// missingFlag names the first flag the command cannot do without and did not get,
+// in the order the call shows them, or the empty string when the call is complete.
+// The id flags count as missing when they are not set, the string flags when they
+// are empty.
+func (c command) missingFlag(f flags) string {
+	switch {
+	case c.id != "" && f.id < 1:
+		return c.id
+	case c.from != "" && f.from < 1:
+		return c.from
+	case c.fileFlag != "" && strings.TrimSpace(f.file) == "":
+		return c.fileFlag
+	case c.kind && !c.kindOptional && f.kind == "":
+		return "kind"
+	case c.mbid && f.mbid == "":
+		return "mbid"
+	case c.alias && strings.TrimSpace(f.alias) == "":
+		return "alias"
+	case c.labelRequired && strings.TrimSpace(f.label) == "":
+		return "label"
+	case c.rename && strings.TrimSpace(f.name) == "":
+		return "name"
+	case c.track != "" && f.track < 1:
+		return c.track
+	case c.seconds && f.seconds < 1:
+		return "seconds"
+	case c.artists && len(f.artistIDs) == 0:
+		return "artist-id"
+	case c.artist != "" && f.artist < 1:
+		return c.artist
+	case c.timestamp != "" && f.timestamp < 1:
+		return c.timestamp
+	case c.after != "" && f.after.IsZero():
+		return c.after
+	case c.before != "" && f.before.IsZero():
+		return c.before
+	}
+	return ""
+}
+
+// takeFlags lists the flags the command cannot work without, in the order the
+// checks read them, under the name the FlagSet registered.
+func (c command) takeFlags() []string {
+	var names []string
+	add := func(cond bool, name string) {
+		if cond {
+			names = append(names, name)
+		}
+	}
+	add(c.id != "", c.id)
+	add(c.from != "", c.from)
+	add(c.fileFlag != "", c.fileFlag)
+	add(c.kind && !c.kindOptional, "kind")
+	add(c.mbid, "mbid")
+	add(c.alias, "alias")
+	add(c.labelRequired, "label")
+	add(c.rename, "name")
+	add(c.track != "", c.track)
+	add(c.seconds, "seconds")
+	add(c.artists, "artist-id")
+	add(c.artist != "", c.artist)
+	add(c.timestamp != "", c.timestamp)
+	add(c.after != "", c.after)
+	add(c.before != "", c.before)
+	return names
+}
+
+// commandUsage prints what one command takes: the call with the flags it cannot
+// do without, the line from the overview, and every flag with its meaning.
+func commandUsage(w io.Writer, cmd command, fs *flag.FlagSet, version, commit string) {
+	fmt.Fprintf(w, "%s\n\n", engine.VersionLine(version, commit))
+
+	call := "  raigeki " + cmd.name
+	for _, name := range cmd.takeFlags() {
+		call += " -" + name + " <" + name + ">"
+	}
+	fmt.Fprint(w, "usage:\n")
+	fmt.Fprintf(w, "%s\n\n", call)
+	fmt.Fprintf(w, "%s\n\n", cmd.usage)
+
+	fmt.Fprint(w, "flags:\n")
+	previous := fs.Output()
+	fs.SetOutput(w)
+	fs.PrintDefaults()
+	fs.SetOutput(previous)
 }
 
 // usage prints the overview of the binary.

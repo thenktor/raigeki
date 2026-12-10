@@ -61,6 +61,9 @@ commands:
   purge-database        delete all listening data, keep users and keys
 ```
 
+Call a command without a flag it needs, and it prints what it takes: the call
+with the flags it cannot do without, and every flag with its meaning.
+
 A command that changes data names what it is about to do and asks for a word:
 `DELETE` for the delete commands, `MERGE` for a merge, `SET` for setting a
 MusicBrainz ID, `PURGE` for the commands that wipe whole tables. `-force` skips

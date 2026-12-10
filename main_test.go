@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -60,6 +61,70 @@ func TestRunVersion(t *testing.T) {
 	}
 	if got, want := out.String(), "Raigeki v0.4.0 (1b2c3d4)\n"; got != want {
 		t.Errorf("version printed %q, want %q", got, want)
+	}
+}
+
+// A command that needs a flag explains what it takes when it is called without
+// one, instead of only naming the flag that is missing.
+func TestRunMissingFlagPrintsTheCommandHelp(t *testing.T) {
+	for _, cmd := range commands("v0.4.0", "1b2c3d4", io.Discard) {
+		flags := cmd.takeFlags()
+		if len(flags) == 0 {
+			continue
+		}
+
+		var out bytes.Buffer
+		err := run([]string{cmd.name}, &out, "v0.4.0", "1b2c3d4")
+
+		var ue usageError
+		if !errors.As(err, &ue) {
+			t.Errorf("%s: got %v, want a usage error", cmd.name, err)
+			continue
+		}
+		if want := "needs -" + flags[0]; !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: message %q does not mention %q", cmd.name, err, want)
+		}
+		for _, want := range []string{
+			"usage:",
+			"raigeki " + cmd.name + " -" + flags[0],
+			cmd.usage,
+			"flags:",
+		} {
+			if !strings.Contains(out.String(), want) {
+				t.Errorf("%s: the help does not contain %q:\n%s", cmd.name, want, out.String())
+			}
+		}
+	}
+}
+
+// The flags after the first one are required as well: a command that got one but
+// not the other still says what it takes.
+func TestRunLaterRequiredFlagPrintsTheCommandHelp(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"restore"}, "needs -file"},
+		{[]string{"set-duration"}, "needs -track-id"},
+		{[]string{"set-duration", "-track-id", "5"}, "needs -seconds"},
+		{[]string{"add-track-artist", "-track-id", "5"}, "needs -artist-id"},
+		{[]string{"delete-listen-range", "-track-id", "5"}, "needs -after"},
+		{[]string{"delete-listen-range", "-track-id", "5", "-after", "2026-01-01"}, "needs -before"},
+	} {
+		var out bytes.Buffer
+		err := run(tc.args, &out, "v0.4.0", "1b2c3d4")
+
+		var ue usageError
+		if !errors.As(err, &ue) {
+			t.Errorf("%v: got %v, want a usage error", tc.args, err)
+			continue
+		}
+		if !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%v: message %q does not mention %q", tc.args, err, tc.want)
+		}
+		if !strings.Contains(out.String(), "flags:") {
+			t.Errorf("%v: the help was not printed:\n%s", tc.args, out.String())
+		}
 	}
 }
 
