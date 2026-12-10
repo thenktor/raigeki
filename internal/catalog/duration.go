@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -22,6 +23,13 @@ const backfillProgressEvery = 30 * time.Second
 // function over a client that is initialised once per process.
 var backfillDurations = durationFromMusicServer
 
+// backfillMu serialises the runs. The server starts one pass at startup and the
+// importer starts another one after an import, and both walk the same candidates
+// from id 0 — without this they would ask both servers about every track twice and
+// write the same rows from two goroutines. The second run waits here and then
+// finds what the first one left.
+var backfillMu sync.Mutex
+
 // BackfillTrackDurations fills in missing track durations. A configured music
 // server is asked first: it knows the file the scrobbler plays, it answers in
 // milliseconds where MusicBrainz needs half a second, and it also has tracks that
@@ -36,6 +44,9 @@ func BackfillTrackDurations(
 	store durationStore,
 	mbzCaller mbz.MusicBrainzCaller,
 ) error {
+	backfillMu.Lock()
+	defer backfillMu.Unlock()
+
 	l := logger.FromContext(ctx)
 	l.Info().Msg("BackfillTrackDurations: Starting backfill of track durations")
 

@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/thenktor/raigeki/internal/db"
 	"github.com/thenktor/raigeki/internal/images"
+	"github.com/thenktor/raigeki/internal/logger"
 	"github.com/thenktor/raigeki/internal/models"
 )
 
@@ -52,8 +53,14 @@ func durationFromMusicServer(ctx context.Context, store durationStore, track *mo
 // trackArtistAndAlbum returns the primary artist and the album title of a track,
 // the two things a song search needs besides the title.
 func trackArtistAndAlbum(ctx context.Context, store durationStore, track *models.Track) (artist, album string) {
+	l := logger.FromContext(ctx)
 	artists, err := store.GetArtistsForTrack(ctx, track.ID)
-	if err == nil {
+	if err != nil {
+		// A store error must not look like "no artist": that would send the track
+		// to MusicBrainz as if the music server knew nothing about it.
+		l.Debug().Err(err).Int32("track_id", track.ID).
+			Msg("trackArtistAndAlbum: failed to read the artists of the track")
+	} else {
 		for _, a := range artists {
 			if a.IsPrimary {
 				artist = a.Name
@@ -65,7 +72,11 @@ func trackArtistAndAlbum(ctx context.Context, store durationStore, track *models
 		}
 	}
 	if track.AlbumID != 0 {
-		if al, err := store.GetAlbum(ctx, db.GetAlbumOpts{ID: track.AlbumID}); err == nil && al != nil {
+		al, err := store.GetAlbum(ctx, db.GetAlbumOpts{ID: track.AlbumID})
+		if err != nil {
+			l.Debug().Err(err).Int32("album_id", track.AlbumID).
+				Msg("trackArtistAndAlbum: failed to read the album of the track")
+		} else if al != nil {
 			album = al.Title
 		}
 	}

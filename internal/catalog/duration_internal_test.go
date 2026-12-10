@@ -5,8 +5,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog"
@@ -25,8 +29,10 @@ import (
 type durationStoreStub struct {
 	db.DB // one interface, so no method of the three stores is ambiguous here
 
-	tracks  []*models.Track
-	written map[int32]int32
+	tracks    []*models.Track
+	written   map[int32]int32
+	artistErr error
+	albumErr  error
 }
 
 func newDurationStoreStub(n int) *durationStoreStub {
@@ -60,6 +66,20 @@ func (s *durationStoreStub) UpdateTrack(ctx context.Context, opts db.UpdateTrack
 
 func (s *durationStoreStub) CountTracksWithoutDuration(ctx context.Context) (int64, error) {
 	return int64(len(s.tracks) - len(s.written)), nil
+}
+
+func (s *durationStoreStub) GetArtistsForTrack(ctx context.Context, id int32) ([]*models.Artist, error) {
+	if s.artistErr != nil {
+		return nil, s.artistErr
+	}
+	return []*models.Artist{{Name: "Gamma Ray", IsPrimary: true}}, nil
+}
+
+func (s *durationStoreStub) GetAlbum(ctx context.Context, opts db.GetAlbumOpts) (*models.Album, error) {
+	if s.albumErr != nil {
+		return nil, s.albumErr
+	}
+	return &models.Album{Title: "Somewhere Out In Space"}, nil
 }
 
 // A music server that does not answer used to be logged at debug, track by track, and
@@ -278,4 +298,70 @@ func TestBackfillTrackDurationsIgnoresASubSecondLength(t *testing.T) {
 	assert.Contains(t, logs.String(), fmt.Sprintf(
 		"Backfill complete: %d checked, 0 filled from the music server, 0 from MusicBrainz", tracks))
 	assert.Contains(t, logs.String(), fmt.Sprintf("%d tracks still have no duration", tracks))
+}
+
+// The server starts one pass at startup and the importer another one after an
+// import; both walk the same candidates from id 0. The runs are serialised, so
+// the second waits and never asks a server about a track the first is on.
+func TestBackfillTrackDurationsRunsAreSerialised(t *testing.T) {
+	const tracks = 4
+	store := newDurationStoreStub(tracks)
+	mbzc := &mbz.MbzMockCaller{Tracks: map[uuid.UUID]*mbz.MusicBrainzTrack{}}
+
+	old := backfillDurations
+	t.Cleanup(func() { backfillDurations = old })
+	var inside, maxInside atomic.Int32
+	backfillDurations = func(ctx context.Context, store durationStore, track *models.Track) (int32, bool, error) {
+		cur := inside.Add(1)
+		for {
+			m := maxInside.Load()
+			if cur <= m || maxInside.CompareAndSwap(m, cur) {
+				break
+			}
+		}
+		time.Sleep(5 * time.Millisecond) // give a second run every chance to overlap
+		inside.Add(-1)
+		return 0, false, nil
+	}
+
+	l := zerolog.New(io.Discard)
+	errs := make(chan error, 2)
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs <- BackfillTrackDurations(logger.NewContext(&l), store, mbzc)
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		require.NoError(t, err)
+	}
+
+	assert.EqualValues(t, 1, maxInside.Load(), "two backfill runs overlapped")
+}
+
+// A store error while reading artist or album must be logged, not swallowed: without
+// the log it looks exactly like "no artist", and the track goes to MusicBrainz as if
+// the music server knew nothing about it.
+func TestTrackArtistAndAlbumLogsStoreErrors(t *testing.T) {
+	store := newDurationStoreStub(1)
+
+	var logs bytes.Buffer
+	l := zerolog.New(&logs)
+	artist, album := trackArtistAndAlbum(logger.NewContext(&l), store, store.tracks[0])
+	assert.Equal(t, "Gamma Ray", artist)
+	assert.Equal(t, "Somewhere Out In Space", album)
+	assert.NotContains(t, logs.String(), "failed to read")
+
+	store.artistErr = errors.New("artist read failed")
+	store.albumErr = errors.New("album read failed")
+	logs.Reset()
+	artist, album = trackArtistAndAlbum(logger.NewContext(&l), store, store.tracks[0])
+	assert.Empty(t, artist)
+	assert.Empty(t, album)
+	assert.Contains(t, logs.String(), "failed to read the artists of the track")
+	assert.Contains(t, logs.String(), "failed to read the album of the track")
 }
