@@ -101,17 +101,19 @@ type config struct {
 var (
 	globalConfig *config
 	once         sync.Once
+	loadErr      error
 	lock         sync.RWMutex
 )
 
 // Initialize initializes the global configuration using the provided getenv function.
 func Load(getenv func(string) string, version string) error {
-	var err error
 	once.Do(func() {
-		globalConfig, err = loadConfig(getenv, version)
+		globalConfig, loadErr = loadConfig(getenv, version)
 	})
-	if err != nil {
-		return fmt.Errorf("cfg.Load: %w", err)
+	// The error has to be kept, not only returned: a second call does not run the
+	// body again, and its local error would be nil while the configuration is.
+	if loadErr != nil {
+		return fmt.Errorf("cfg.Load: %w", loadErr)
 	}
 	return nil
 }
