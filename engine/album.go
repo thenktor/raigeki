@@ -235,6 +235,10 @@ type primaryArtistSet struct {
 	label   func(context.Context, db.DB, int32) (string, error)
 	artists func(context.Context, db.DB, int32) ([]*models.Artist, error)
 	primary func(context.Context, db.DB, int32, int32, bool) error
+	// move replaces every artist link of the item with artistID and makes it
+	// the primary one. withTracks carries the move into the tracks of an album;
+	// a track ignores it.
+	move func(context.Context, db.DB, int32, int32, bool) error
 }
 
 var primaryArtistKinds = primaryArtistSetMap{
@@ -253,6 +257,9 @@ var primaryArtistKinds = primaryArtistSetMap{
 		primary: func(ctx context.Context, store db.DB, id, artistID int32, value bool) error {
 			return store.SetPrimaryTrackArtist(ctx, id, artistID, value)
 		},
+		move: func(ctx context.Context, store db.DB, id, artistID int32, withTracks bool) error {
+			return store.MoveTrackToArtist(ctx, id, artistID)
+		},
 	},
 	"album": {
 		noun: "album",
@@ -268,6 +275,9 @@ var primaryArtistKinds = primaryArtistSetMap{
 		},
 		primary: func(ctx context.Context, store db.DB, id, artistID int32, value bool) error {
 			return store.SetPrimaryAlbumArtist(ctx, id, artistID, value)
+		},
+		move: func(ctx context.Context, store db.DB, id, artistID int32, withTracks bool) error {
+			return store.MoveAlbumToArtist(ctx, id, artistID, withTracks)
 		},
 	},
 }

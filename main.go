@@ -82,6 +82,7 @@ func vcsInfo() (revision, mainVersion string) {
 // flags are the values the dispatcher parsed for a command.
 type flags struct {
 	force        bool
+	notTracks    bool
 	verbose      bool
 	id           int32
 	from         int32
@@ -125,9 +126,12 @@ type command struct {
 	// that take an id (without the leading dash): "id" for a delete, "into-id"
 	// and "from-id" for a merge.
 	force bool
-	image bool // -replace-image
-	id    string
-	from  string
+	// notTracks registers -not-tracks, for a command that can take the tracks
+	// of an album along with it.
+	notTracks bool
+	image     bool // -replace-image
+	id        string
+	from      string
 	// idHelp says what the id flag means for this command.
 	idHelp string
 	// kind registers -kind, which every command that has it requires; alias
@@ -247,6 +251,9 @@ func run(args []string, out io.Writer, version, commit string) error {
 		var id, from, limit int
 		if cmd.force {
 			fs.BoolVar(&f.force, "force", false, "do it without asking for confirmation")
+		}
+		if cmd.notTracks {
+			fs.BoolVar(&f.notTracks, "not-tracks", false, "leave the tracks of an album on the artists they credit now")
 		}
 		if cmd.id != "" {
 			fs.IntVar(&id, cmd.id, 0, cmd.idHelp)
@@ -536,6 +543,21 @@ func commands(version, commit string, out io.Writer) []command {
 			},
 		},
 		{
+			section:   "artists",
+			name:      "move-to-artist",
+			usage:     "move a track or an album to one artist",
+			force:     true,
+			notTracks: true,
+			kind:      true,
+			kinds:     engine.PrimaryArtistKinds(),
+			id:        "id",
+			idHelp:    "the id of the track or album",
+			artist:    "artist-id",
+			run: func(f flags) error {
+				return engine.MoveToArtist(readEnvOrFile, out, os.Stdin, version, commit, f.kind, f.id, f.artist, !f.notTracks, f.force)
+			},
+		},
+		{
 			section: "artists",
 			name:    "remove-track-artist",
 			usage:   "take one artist off a track",
@@ -591,6 +613,18 @@ func commands(version, commit string, out io.Writer) []command {
 			various: true,
 			run: func(f flags) error {
 				return engine.SetVariousArtists(readEnvOrFile, out, version, commit, f.id, f.various)
+			},
+		},
+		{
+			section: "metadata",
+			name:    "move-to-album",
+			usage:   "move a track to another album",
+			force:   true,
+			id:      "album-id",
+			idHelp:  "the album the track moves to",
+			track:   "track-id",
+			run: func(f flags) error {
+				return engine.MoveToAlbum(readEnvOrFile, out, os.Stdin, version, commit, f.track, f.id, f.force)
 			},
 		},
 		{

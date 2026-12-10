@@ -108,6 +108,8 @@ func TestRunLaterRequiredFlagPrintsTheCommandHelp(t *testing.T) {
 		{[]string{"set-duration"}, "needs -track-id"},
 		{[]string{"set-duration", "-track-id", "5"}, "needs -seconds"},
 		{[]string{"add-track-artist", "-track-id", "5"}, "needs -artist-id"},
+		{[]string{"move-to-artist", "-kind", "album", "-id", "5"}, "needs -artist-id"},
+		{[]string{"move-to-album", "-album-id", "5"}, "needs -track-id"},
 		{[]string{"delete-listen-range", "-track-id", "5"}, "needs -after"},
 		{[]string{"delete-listen-range", "-track-id", "5", "-after", "2026-01-01"}, "needs -before"},
 		{[]string{"fix-album-titles", "-fix-it"}, "needs -source"},

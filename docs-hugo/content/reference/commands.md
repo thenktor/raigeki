@@ -33,12 +33,14 @@ commands:
 
   add-track-artist      link artists to a track, and to its album
   set-primary-artist    credit an artist first on a track or an album
+  move-to-artist        move a track or an album to one artist
   remove-track-artist   take one artist off a track
   remove-album-artist   take one artist off an album and its tracks
 
   set-duration          overwrite the duration of a track
   set-mbid              set the MusicBrainz ID of an artist, album or track
   set-various-artists   mark an album as a various artists release
+  move-to-album         move a track to another album
 
   add-listen            add one listen, needs -track-id and -timestamp
   delete-listen         delete one listen, needs -track-id and -timestamp
@@ -538,6 +540,54 @@ already linked to it. Exactly one stays primary: the one that had it loses the
 place in the same transaction. `-primary=false` clears the flag instead, which
 leaves the item with no primary artist at all — only do that if another command is
 about to set one.
+
+## Moving a track or an album to one artist
+
+When an item is credited to the wrong set of artists, this command keeps the one
+that is right and removes the rest:
+
+```sh
+sudo -u raigeki raigeki move-to-artist -kind track -id 944 -artist-id 224
+Moved the track "Rebellion in Dreamland" (944) to "Gamma Ray"; removed "Helloween" from it
+```
+
+`-kind` is `track` or `album`, `-id` the item, `-artist-id` the artist that stays.
+The artist is linked if it was not on the item yet, becomes the primary one, and
+every other artist link of the item is removed. The command asks for the word
+`DELETE`, `-force` skips it.
+
+On a track the album learns the artist too, as `add-track-artist` does; a track
+link without an album link would be half a credit. On an album every track of it
+is moved to the artist as well: each track loses its other artists and credits
+the artist as its primary one. `-not-tracks` leaves the tracks as they are, so
+only the album credit changes; for a track the flag has no effect, the track is
+moved on its own anyway. An artist that the move leaves without any track is
+deleted with the link, like the cleanup after a merge.
+
+{{< danger >}}
+The removed links are gone. An artist that loses its last track disappears with
+the move, and with it its aliases and picture.
+{{< /danger >}}
+
+## Moving a track to another album
+
+A track that was imported under the wrong release moves with:
+
+```sh
+sudo -u raigeki raigeki move-to-album -track-id 944 -album-id 153
+Moved the track "Rebellion in Dreamland" (944) from the album "Power Plant" (12) to the album "Somewhere Out in Space" (153)
+```
+
+The track keeps its artists and its listens; the target album learns its artists
+as secondary credits. The command asks for the word `DELETE`, `-force` skips it.
+
+If the track was the last one of its album, that album is deleted with its name,
+its picture and its links; the track and its listens stay.
+
+{{< danger >}}
+The source album is gone when it had no other track. Its aliases and picture go
+with it.
+{{< /danger >}}
 
 ## Marking an album as a various artists release
 

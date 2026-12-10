@@ -13,6 +13,10 @@ import (
 type ArtistStore interface {
 	GetArtist(ctx context.Context, opts GetArtistOpts) (*models.Artist, error)
 	GetArtistsForAlbum(ctx context.Context, id int32) ([]*models.Artist, error)
+	// GetArtistsForAlbumTracks lists the artists the tracks of an album credit,
+	// without the album links: a move that takes the tracks along has to know
+	// them before it removes them.
+	GetArtistsForAlbumTracks(ctx context.Context, id int32) ([]*models.Artist, error)
 	GetArtistsForTrack(ctx context.Context, id int32) ([]*models.Artist, error)
 	GetTopArtistsPaginated(ctx context.Context, opts GetItemsOpts) (*PaginatedResponse[RankedItem[*models.Artist]], error)
 	GetAllArtistAliases(ctx context.Context, id int32) ([]models.Alias, error)
@@ -22,6 +26,13 @@ type ArtistStore interface {
 	SetPrimaryArtistAlias(ctx context.Context, id int32, alias string) error
 	SetPrimaryAlbumArtist(ctx context.Context, id int32, artistId int32, value bool) error
 	SetPrimaryTrackArtist(ctx context.Context, id int32, artistId int32, value bool) error
+	// The two Move methods make one artist the only credit of an album or a
+	// track and set it primary. MoveTrackToArtist also links the artist to the
+	// album of the track, so a track never credits somebody its album does not
+	// know. MoveAlbumToArtist takes every track of the album along unless
+	// withTracks is false.
+	MoveAlbumToArtist(ctx context.Context, id int32, artistId int32, withTracks bool) error
+	MoveTrackToArtist(ctx context.Context, id int32, artistId int32) error
 	DeleteArtist(ctx context.Context, id int32) error
 	DeleteArtistAlias(ctx context.Context, id int32, alias string) error
 	MergeArtists(ctx context.Context, fromId, toId int32, replaceImage bool) error
@@ -68,6 +79,10 @@ type AlbumStore interface {
 	DeleteAlbum(ctx context.Context, id int32) error
 	DeleteAlbumAlias(ctx context.Context, id int32, alias string) error
 	MergeAlbums(ctx context.Context, fromId, toId int32, replaceImage bool) error
+	// MoveTrackToAlbum moves one track to another album, links its artists to
+	// the target and cleans up the source album. A source album without a track
+	// left is deleted.
+	MoveTrackToAlbum(ctx context.Context, trackID, albumID int32) error
 	SearchAlbums(ctx context.Context, q string) ([]*models.Album, error)
 	CountAlbums(ctx context.Context, timeframe Timeframe) (int64, error)
 	CountNewAlbums(ctx context.Context, timeframe Timeframe) (int64, error)

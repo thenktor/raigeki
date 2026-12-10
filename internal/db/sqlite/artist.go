@@ -411,6 +411,37 @@ func (s *Sqlite) GetArtistsForAlbum(ctx context.Context, id int32) ([]*models.Ar
 	return artists, rows.Err()
 }
 
+// GetArtistsForAlbumTracks lists the artists credited by the tracks of an
+// album, without the album links. A move that takes the tracks along has to know
+// them before it removes their links.
+func (s *Sqlite) GetArtistsForAlbumTracks(ctx context.Context, id int32) ([]*models.Artist, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT DISTINCT a.id, awn.name, a.musicbrainz_id, a.image
+		FROM artist_tracks at2
+		JOIN tracks t ON t.id = at2.track_id
+		JOIN artists_with_name awn ON awn.id = at2.artist_id
+		JOIN artists a ON a.id = at2.artist_id
+		WHERE t.release_id = ?
+		ORDER BY awn.name`,
+		id)
+	if err != nil {
+		return nil, fmt.Errorf("GetArtistsForAlbumTracks: %w", err)
+	}
+	defer rows.Close()
+	var artists []*models.Artist
+	for rows.Next() {
+		var a models.Artist
+		var mbzID, image sql.NullString
+		if err := rows.Scan(&a.ID, &a.Name, &mbzID, &image); err != nil {
+			return nil, err
+		}
+		a.MbzID = parseNullableUUID(mbzID)
+		a.Image = catalog.BuildImageList(parseNullableUUID(image))
+		artists = append(artists, &a)
+	}
+	return artists, rows.Err()
+}
+
 func (s *Sqlite) GetArtistsForTrack(ctx context.Context, id int32) ([]*models.Artist, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT a.id, awn.name, a.musicbrainz_id, a.image, at2.is_primary
@@ -439,7 +470,6 @@ func (s *Sqlite) GetArtistsForTrack(ctx context.Context, id int32) ([]*models.Ar
 	}
 	return artists, rows.Err()
 }
-
 func (s *Sqlite) GetTopArtistsPaginated(ctx context.Context, opts db.GetItemsOpts) (*db.PaginatedResponse[db.RankedItem[*models.Artist]], error) {
 	if opts.Limit == 0 {
 		opts.Limit = defaultItemsPerPage
@@ -632,6 +662,212 @@ func (s *Sqlite) SetPrimaryTrackArtist(ctx context.Context, id int32, artistId i
 			primary, id); err != nil {
 			return fmt.Errorf("SetPrimaryTrackArtist: clear old: %w", err)
 		}
+	}
+	return tx.Commit()
+}
+
+// MoveAlbumToArtist makes artistId the only artist of the album and the primary
+// one. With withTracks every track of the album gets the same credit: the target
+// becomes its only artist and its primary one. Without it the tracks keep their
+// own credits, which is what -not-tracks asks for.
+func (s *Sqlite) MoveAlbumToArtist(ctx context.Context, id int32, artistId int32, withTracks bool) error {
+	if id == 0 {
+		return errors.New("MoveAlbumToArtist: album id not specified")
+	}
+	if artistId == 0 {
+		return errors.New("MoveAlbumToArtist: artist id not specified")
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("MoveAlbumToArtist: BeginTx: %w", err)
+	}
+	defer tx.Rollback()
+
+	var exists int
+	if err := tx.QueryRowContext(ctx, `SELECT 1 FROM releases WHERE id = ?`, id).Scan(&exists); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("MoveAlbumToArtist: %w", db.ErrNotFound)
+		}
+		return fmt.Errorf("MoveAlbumToArtist: read the album: %w", err)
+	}
+
+	// Collect every artist that loses a link before the links go, so the
+	// cleanup can decide about them once they are gone. The album links always
+	// go; the track links go when the tracks move with the album.
+	artistIDs := map[int32]struct{}{}
+	rows, err := tx.QueryContext(ctx,
+		`SELECT artist_id FROM artist_releases WHERE release_id = ?`, id)
+	if err != nil {
+		return fmt.Errorf("MoveAlbumToArtist: read the artists: %w", err)
+	}
+	for rows.Next() {
+		var artistID int32
+		if err := rows.Scan(&artistID); err != nil {
+			rows.Close()
+			return fmt.Errorf("MoveAlbumToArtist: scan artist: %w", err)
+		}
+		artistIDs[artistID] = struct{}{}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("MoveAlbumToArtist: read the artists: %w", err)
+	}
+	if withTracks {
+		rows, err = tx.QueryContext(ctx, `
+			SELECT DISTINCT at2.artist_id
+			FROM artist_tracks at2
+			JOIN tracks t ON t.id = at2.track_id
+			WHERE t.release_id = ?`, id)
+		if err != nil {
+			return fmt.Errorf("MoveAlbumToArtist: read the track artists: %w", err)
+		}
+		for rows.Next() {
+			var artistID int32
+			if err := rows.Scan(&artistID); err != nil {
+				rows.Close()
+				return fmt.Errorf("MoveAlbumToArtist: scan track artist: %w", err)
+			}
+			artistIDs[artistID] = struct{}{}
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return fmt.Errorf("MoveAlbumToArtist: read the track artists: %w", err)
+		}
+	}
+
+	// Write the new link first: the delete trigger removes a release whose last
+	// artist link goes, even when the statement that adds the new link would
+	// follow directly.
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO artist_releases (artist_id, release_id, is_primary) VALUES (?,?,1)
+		ON CONFLICT (artist_id, release_id) DO UPDATE SET is_primary = 1`,
+		artistId, id); err != nil {
+		return fmt.Errorf("MoveAlbumToArtist: link the artist: %w", err)
+	}
+	if withTracks {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT OR IGNORE INTO artist_tracks (artist_id, track_id, is_primary)
+			SELECT ?, id, 1 FROM tracks WHERE release_id = ?`,
+			artistId, id); err != nil {
+			return fmt.Errorf("MoveAlbumToArtist: link the artist to the tracks: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE artist_tracks SET is_primary = 1
+			WHERE artist_id = ?
+			  AND track_id IN (SELECT id FROM tracks WHERE release_id = ?)`,
+			artistId, id); err != nil {
+			return fmt.Errorf("MoveAlbumToArtist: make the artist primary on the tracks: %w", err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM artist_releases WHERE release_id = ? AND artist_id != ?`,
+		id, artistId); err != nil {
+		return fmt.Errorf("MoveAlbumToArtist: remove the other album artists: %w", err)
+	}
+	if withTracks {
+		if _, err := tx.ExecContext(ctx, `
+			DELETE FROM artist_tracks
+			WHERE artist_id != ?
+			  AND track_id IN (SELECT id FROM tracks WHERE release_id = ?)`,
+			artistId, id); err != nil {
+			return fmt.Errorf("MoveAlbumToArtist: remove the other track artists: %w", err)
+		}
+	}
+	for artistID := range artistIDs {
+		if artistID == artistId {
+			continue
+		}
+		if err := cleanArtist(ctx, tx, artistID); err != nil {
+			return fmt.Errorf("MoveAlbumToArtist: %w", err)
+		}
+	}
+	return tx.Commit()
+}
+
+// MoveTrackToArtist makes artistId the only artist of the track and the primary
+// one. The track keeps the album in step: the artist is linked to the album as
+// well, and an album that the move left without a primary artist gets this one
+// as its primary.
+func (s *Sqlite) MoveTrackToArtist(ctx context.Context, id int32, artistId int32) error {
+	if id == 0 {
+		return errors.New("MoveTrackToArtist: track id not specified")
+	}
+	if artistId == 0 {
+		return errors.New("MoveTrackToArtist: artist id not specified")
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("MoveTrackToArtist: BeginTx: %w", err)
+	}
+	defer tx.Rollback()
+
+	var releaseID int32
+	if err := tx.QueryRowContext(ctx,
+		`SELECT release_id FROM tracks WHERE id = ?`, id).Scan(&releaseID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("MoveTrackToArtist: %w", db.ErrNotFound)
+		}
+		return fmt.Errorf("MoveTrackToArtist: read the release: %w", err)
+	}
+
+	rows, err := tx.QueryContext(ctx,
+		`SELECT artist_id FROM artist_tracks WHERE track_id = ?`, id)
+	if err != nil {
+		return fmt.Errorf("MoveTrackToArtist: read the artists: %w", err)
+	}
+	var artistIDs []int32
+	for rows.Next() {
+		var artistID int32
+		if err := rows.Scan(&artistID); err != nil {
+			rows.Close()
+			return fmt.Errorf("MoveTrackToArtist: scan artist: %w", err)
+		}
+		artistIDs = append(artistIDs, artistID)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("MoveTrackToArtist: read the artists: %w", err)
+	}
+
+	// The track link only changes its flag, the album link is added without
+	// taking the primary place from an artist that already has it.
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO artist_tracks (artist_id, track_id, is_primary) VALUES (?,?,1)
+		ON CONFLICT (artist_id, track_id) DO UPDATE SET is_primary = 1`,
+		artistId, id); err != nil {
+		return fmt.Errorf("MoveTrackToArtist: link the artist to the track: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO artist_releases (artist_id, release_id, is_primary) VALUES (?,?,0)
+		ON CONFLICT (artist_id, release_id) DO NOTHING`,
+		artistId, releaseID); err != nil {
+		return fmt.Errorf("MoveTrackToArtist: link the artist to the album: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM artist_tracks WHERE track_id = ? AND artist_id != ?`,
+		id, artistId); err != nil {
+		return fmt.Errorf("MoveTrackToArtist: remove the other artists: %w", err)
+	}
+	for _, artistID := range artistIDs {
+		if artistID == artistId {
+			continue
+		}
+		if err := cleanArtist(ctx, tx, artistID); err != nil {
+			return fmt.Errorf("MoveTrackToArtist: %w", err)
+		}
+	}
+	// The old album links of the artists that lost their last track go with the
+	// cleanup, and the album takes the new artist as its primary when the move
+	// took the old one away.
+	if err := cleanRelease(ctx, tx, releaseID); err != nil {
+		return fmt.Errorf("MoveTrackToArtist: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE artist_releases SET is_primary = 1
+		WHERE artist_id = ? AND release_id = ?
+		  AND NOT EXISTS (SELECT 1 FROM artist_releases WHERE release_id = ? AND is_primary = 1)`,
+		artistId, releaseID, releaseID); err != nil {
+		return fmt.Errorf("MoveTrackToArtist: make the artist primary on the album: %w", err)
 	}
 	return tx.Commit()
 }

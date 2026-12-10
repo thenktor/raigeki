@@ -138,12 +138,14 @@ commands:
 
   add-track-artist      link artists to a track, and to its album
   set-primary-artist    credit an artist first on a track or an album
+  move-to-artist        move a track or an album to one artist
   remove-track-artist   take one artist off a track
   remove-album-artist   take one artist off an album and its tracks
 
   set-duration          overwrite the duration of a track
   set-mbid              set the MusicBrainz ID of an artist, album or track
   set-various-artists   mark an album as a various artists release
+  move-to-album         move a track to another album
 
   add-listen            add one listen, needs -track-id and -timestamp
   delete-listen         delete one listen, needs -track-id and -timestamp
