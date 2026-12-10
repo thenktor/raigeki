@@ -647,7 +647,6 @@ func (s *Sqlite) GetTopAlbumsPaginated(ctx context.Context, opts db.GetItemsOpts
 	if err != nil {
 		return nil, fmt.Errorf("GetTopAlbumsPaginated: %w", err)
 	}
-	defer rows.Close()
 
 	// Pre-allocate slice
 	albums := make([]db.RankedItem[*models.Album], 0, opts.Limit)
@@ -667,19 +666,26 @@ func (s *Sqlite) GetTopAlbumsPaginated(ctx context.Context, opts db.GetItemsOpts
 		a.Image = catalog.BuildImageList(parseNullableUUID(image))
 		a.VariousArtists = variousArtists == 1
 
-		// Fetch artists for the release (Note: This is still an N+1 query.
-		// If performance allows in the future, consider batching this or using JSON_GROUP_ARRAY in SQL).
-		a.Artists, err = s.artistsForRelease(ctx, a.ID)
-		if err != nil {
-			return nil, err
-		}
-
 		item.Item = &a
 		albums = append(albums, item)
 	}
 
 	if err := rows.Err(); err != nil {
 		return nil, err
+	}
+	// The rows must be closed before the per-item lookups: an open result set
+	// holds a connection, and with the single connection of the in-memory store
+	// the N+1 query below would wait for it forever.
+	rows.Close()
+
+	// Fetch artists per release (still an N+1 query; batching via
+	// JSON_GROUP_ARRAY in SQL would be the next step).
+	for _, item := range albums {
+		var err error
+		item.Item.Artists, err = s.artistsForRelease(ctx, item.Item.ID)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	return &db.PaginatedResponse[db.RankedItem[*models.Album]]{

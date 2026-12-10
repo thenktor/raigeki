@@ -666,7 +666,6 @@ func (s *Sqlite) GetTopTracksPaginated(ctx context.Context, opts db.GetItemsOpts
 	if err != nil {
 		return nil, fmt.Errorf("GetTopTracksPaginated: %w", err)
 	}
-	defer rows.Close()
 
 	// Pre-allocate slice
 	tracks := make([]db.RankedItem[*models.Track], 0, opts.Limit)
@@ -686,18 +685,25 @@ func (s *Sqlite) GetTopTracksPaginated(ctx context.Context, opts db.GetItemsOpts
 		t.MbzID = parseNullableUUID(mbzID)
 		t.Image = catalog.BuildImageList(parseNullableUUID(image))
 
-		// N+1 Query (acceptable if volume is low, otherwise consider batching)
-		t.Artists, err = s.artistsForTrack(ctx, t.ID)
-		if err != nil {
-			return nil, err
-		}
-
 		item.Item = &t
 		tracks = append(tracks, item)
 	}
 
 	if err := rows.Err(); err != nil {
 		return nil, err
+	}
+	// The rows must be closed before the per-item lookups: an open result set
+	// holds a connection, and with the single connection of the in-memory store
+	// the N+1 query below would wait for it forever.
+	rows.Close()
+
+	// N+1 query (acceptable if volume is low, otherwise consider batching)
+	for _, item := range tracks {
+		var err error
+		item.Item.Artists, err = s.artistsForTrack(ctx, item.Item.ID)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	return &db.PaginatedResponse[db.RankedItem[*models.Track]]{
