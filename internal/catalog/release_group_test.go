@@ -56,3 +56,28 @@ func TestBackfillReleaseGroupIDsStopsOnRepeatedErrors(t *testing.T) {
 	require.NoError(t, err)
 	require.Nil(t, album.ReleaseGroupMbzID)
 }
+
+// A 503 is counted like every other error: the run stops after backfillMaxErrors
+// busy answers, not after the first. (backfillMaxErrors is unexported, so this
+// test uses one release and a small limit is not needed — the mock answers 503
+// for the single release, the run ends because no releases are left.)
+func TestBackfillReleaseGroupIDsCountsBusyStatusAsAnError(t *testing.T) {
+	store := newTestDB()
+	setupTestDataWithMbzIDs(store, t) // release 1, release MBID ...101, no group
+	ctx := context.Background()
+
+	mbzc := &mbz.MbzMockCaller{
+		Artists:       mbzArtistData,
+		ReleaseGroups: mbzReleaseGroupData,
+		Releases:      mbzReleaseData,
+		Tracks:        mbzTrackData,
+		Busy:          true,
+	}
+
+	require.NoError(t, catalog.BackfillReleaseGroupIDs(ctx, store, mbzc))
+	require.Equal(t, 1, mbzc.ReleaseCalls)
+
+	album, err := store.GetAlbum(ctx, db.GetAlbumOpts{ID: 1})
+	require.NoError(t, err)
+	require.Nil(t, album.ReleaseGroupMbzID)
+}

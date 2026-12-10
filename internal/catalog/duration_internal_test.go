@@ -52,7 +52,9 @@ func newDurationStoreStub(n int) *durationStoreStub {
 func (s *durationStoreStub) GetTracksWithNoDuration(ctx context.Context, from int32) ([]*models.Track, error) {
 	var out []*models.Track
 	for _, track := range s.tracks {
-		if track.ID > from {
+		// like the real store: a track that got a duration drops out of the
+		// candidate set, so phase 2 sees only the remainder
+		if _, filled := s.written[track.ID]; track.ID > from && !filled {
 			out = append(out, track)
 		}
 	}
@@ -82,10 +84,9 @@ func (s *durationStoreStub) GetAlbum(ctx context.Context, opts db.GetAlbumOpts) 
 	return &models.Album{Title: "Somewhere Out In Space"}, nil
 }
 
-// A music server that does not answer used to be logged at debug, track by track, and
-// the run went on asking it about every track of a library that had thousands. It is
-// an error now, like a failing MusicBrainz call, and a run of them stops that lookup
-// so MusicBrainz can fill what it knows.
+// A music server that does not answer is an error, like a failing MusicBrainz
+// call, and a run of them ends phase 1 — phase 2 then fills what MusicBrainz
+// knows from the remainder.
 func TestBackfillTrackDurationsSurvivesTheMusicServer(t *testing.T) {
 	const tracks = backfillMaxErrors + 2
 	store := newDurationStoreStub(tracks)
@@ -107,24 +108,19 @@ func TestBackfillTrackDurationsSurvivesTheMusicServer(t *testing.T) {
 	require.NoError(t, BackfillTrackDurations(logger.NewContext(&l), store, &mbz.MbzMockCaller{Tracks: known}))
 
 	out := logs.String()
-	assert.Equal(t, backfillMaxErrors, asked, "the server was asked until the limit was reached")
-	assert.Equal(t, backfillMaxErrors, strings.Count(out, "failed to ask the music server"),
-		"the failures are not logged per request")
+	assert.Equal(t, backfillMaxErrors, asked, "phase 1 asks the server until the limit is reached, then gives up")
 	assert.Equal(t, 1, strings.Count(out, "the music server keeps failing"),
-		"the run does not say that it stopped asking the server")
-	assert.Contains(t, out, "MusicBrainz answers the rest")
-
-	// what MusicBrainz knows is still filled, and the closing line adds it up
+		"the run says once that it stopped asking the server")
+	assert.Equal(t, tracks, len(store.written), "phase 2 fills everything MusicBrainz knows")
 	assert.Equal(t, tracks, strings.Count(out, "duration filled"))
 	assert.Contains(t, out, fmt.Sprintf(
-		"Backfill complete: %d checked, 0 filled from the music server, %d from MusicBrainz", tracks, tracks))
+		"music server %d checked, 0 filled; MusicBrainz %d checked, %d filled", backfillMaxErrors, tracks, tracks))
 	assert.Contains(t, out, "0 tracks still have no duration")
-	assert.Len(t, store.written, tracks)
 	assert.EqualValues(t, 200000/1000, store.written[1])
 }
 
-// noMusicServer is a configured server that knows no track: the run has to fall
-// through to MusicBrainz for every candidate.
+// noMusicServer is a configured server that knows no track: phase 1 finds no
+// hit, phase 2 asks MusicBrainz about every candidate.
 func noMusicServer(t *testing.T) {
 	t.Helper()
 	old := backfillDurations
@@ -140,7 +136,7 @@ func TestBackfillTrackDurationsSummarisesWhatItLeft(t *testing.T) {
 	const tracks = 3
 	store := newDurationStoreStub(tracks)
 	noMusicServer(t)
-	// the mock knows no tracks, so every MusicBrainz lookup fails
+	// the mock knows no tracks, so every MusicBrainz lookup fails (plain errors)
 	mbzc := &mbz.MbzMockCaller{Tracks: map[uuid.UUID]*mbz.MusicBrainzTrack{}}
 
 	var logs bytes.Buffer
@@ -148,15 +144,15 @@ func TestBackfillTrackDurationsSummarisesWhatItLeft(t *testing.T) {
 	require.NoError(t, BackfillTrackDurations(logger.NewContext(&l), store, mbzc))
 
 	assert.Contains(t, logs.String(), fmt.Sprintf(
-		"Backfill complete: %d checked, 0 filled from the music server, 0 from MusicBrainz", tracks))
+		"Backfill complete: music server %d checked, 0 filled; MusicBrainz %d checked, 0 filled", tracks, tracks))
 	assert.Contains(t, logs.String(), fmt.Sprintf("%d tracks still have no duration", tracks))
 	assert.Empty(t, store.written)
 }
 
-// MusicBrainz failing does not end the run: the music server is still asked, because
-// it answers more tracks than MusicBrainz ever will. MusicBrainz is dropped after ten
-// failures in a row and the pass finishes.
-func TestBackfillTrackDurationsDropsMusicBrainzAndKeepsTheMusicServer(t *testing.T) {
+// MusicBrainz failing with plain per-track errors is counted up to the limit in
+// phase 2 — a 404-style miss is not a server outage. The music server was asked
+// about every candidate in phase 1 before that.
+func TestBackfillTrackDurationsDropsMusicBrainzInPhaseTwo(t *testing.T) {
 	const tracks = backfillMaxErrors + 2
 	store := newDurationStoreStub(tracks)
 	mbzc := &mbz.MbzMockCaller{Tracks: map[uuid.UUID]*mbz.MusicBrainzTrack{}}
@@ -173,17 +169,17 @@ func TestBackfillTrackDurationsDropsMusicBrainzAndKeepsTheMusicServer(t *testing
 	l := zerolog.New(&logs)
 	require.NoError(t, BackfillTrackDurations(logger.NewContext(&l), store, mbzc))
 
-	assert.Equal(t, backfillMaxErrors, mbzc.TrackCalls, "MusicBrainz was asked again after the failures reached the limit")
-	assert.Equal(t, tracks, asked, "the music server was dropped along with MusicBrainz")
+	assert.Equal(t, tracks, asked, "phase 1 asks the music server about every candidate")
+	assert.Equal(t, backfillMaxErrors, mbzc.TrackCalls, "plain errors count up to the limit, not stop immediately")
 	assert.Contains(t, logs.String(), "MusicBrainz keeps failing, not asking it again")
 	assert.Contains(t, logs.String(), fmt.Sprintf(
-		"Backfill complete: %d checked, 0 filled from the music server, 0 from MusicBrainz", tracks))
+		"music server %d checked, 0 filled; MusicBrainz %d checked, 0 filled", tracks, backfillMaxErrors))
 	assert.Contains(t, logs.String(), fmt.Sprintf("%d tracks still have no duration", tracks))
 	assert.Empty(t, store.written)
 }
 
-// When neither source answers any more, the rest of the walk is rows nothing can fill:
-// the run says so and stops instead of walking the library.
+// When both phases give their source up, the run says so and stops instead of
+// walking the library to the end.
 func TestBackfillTrackDurationsStopsWhenBothSourcesFail(t *testing.T) {
 	const tracks = backfillMaxErrors + 2
 	store := newDurationStoreStub(tracks)
@@ -191,7 +187,9 @@ func TestBackfillTrackDurationsStopsWhenBothSourcesFail(t *testing.T) {
 
 	old := backfillDurations
 	t.Cleanup(func() { backfillDurations = old })
+	asked := 0
 	backfillDurations = func(ctx context.Context, store durationStore, track *models.Track) (int32, bool, error) {
+		asked++
 		return 0, false, errors.New("connection refused")
 	}
 
@@ -199,11 +197,14 @@ func TestBackfillTrackDurationsStopsWhenBothSourcesFail(t *testing.T) {
 	l := zerolog.New(&logs)
 	require.NoError(t, BackfillTrackDurations(logger.NewContext(&l), store, mbzc))
 
+	assert.Equal(t, backfillMaxErrors, asked)
 	assert.Equal(t, backfillMaxErrors, mbzc.TrackCalls)
-	assert.Contains(t, logs.String(), "no source is left that could answer, stopping")
+	assert.Contains(t, logs.String(), "the music server keeps failing")
+	assert.Contains(t, logs.String(), "MusicBrainz keeps failing")
+	assert.Contains(t, logs.String(), "stopped early, a source gave up")
 	assert.Contains(t, logs.String(), fmt.Sprintf(
-		"stopped, no source left: %d checked, 0 filled from the music server, 0 from MusicBrainz", backfillMaxErrors))
-	// the count is the library, not the run: ten were checked, all twelve are left
+		"music server %d checked, 0 filled; MusicBrainz %d checked, 0 filled", backfillMaxErrors, backfillMaxErrors))
+	// the count is the library, not the runs: 30 were checked per phase, all are left
 	assert.Contains(t, logs.String(), fmt.Sprintf("%d tracks still have no duration", tracks))
 	assert.Empty(t, store.written)
 }
@@ -218,11 +219,11 @@ func TestBackfillTrackDurationsWithoutCandidates(t *testing.T) {
 	require.NoError(t, BackfillTrackDurations(logger.NewContext(&l), store, &mbz.MbzMockCaller{}))
 
 	assert.Contains(t, logs.String(), "No tracks need updating. Skipping backfill...")
-	assert.NotContains(t, logs.String(), "Backfill complete: ")
+	assert.NotContains(t, logs.String(), "Backfill complete")
 }
 
-// The summary names a track as filled from the music server when the server answered,
-// and does not ask MusicBrainz about it.
+// Phase 1 fills what the music server knows; phase 2 never asks MusicBrainz about
+// those tracks again — the candidate query drops them.
 func TestBackfillTrackDurationsFillsFromTheMusicServer(t *testing.T) {
 	const tracks = 2
 	store := newDurationStoreStub(tracks)
@@ -239,15 +240,49 @@ func TestBackfillTrackDurationsFillsFromTheMusicServer(t *testing.T) {
 	require.NoError(t, BackfillTrackDurations(logger.NewContext(&l), store, mbzc))
 
 	assert.Contains(t, logs.String(), fmt.Sprintf(
-		"Backfill complete: %d checked, %d filled from the music server, 0 from MusicBrainz", tracks, tracks))
+		"Backfill complete: music server %d checked, %d filled; MusicBrainz 0 checked, 0 filled", tracks, tracks))
 	assert.Contains(t, logs.String(), "0 tracks still have no duration")
-	assert.Zero(t, mbzc.TrackCalls, "a track the music server knew was asked about twice")
+	assert.Zero(t, mbzc.TrackCalls, "a track the music server filled is not asked of MusicBrainz in phase 2")
 	assert.EqualValues(t, 187, store.written[1])
+}
+
+// Phase 2 asks MusicBrainz only about the tracks phase 1 did not fill.
+func TestBackfillTrackDurationsPhaseTwoOnlyAsksTheRemainder(t *testing.T) {
+	const tracks = 3
+	store := newDurationStoreStub(tracks)
+	// the mock knows only tracks 2 and 3 — if phase 2 asked about track 1, the
+	// lookup would fail and show up in the log
+	known := map[uuid.UUID]*mbz.MusicBrainzTrack{}
+	for _, track := range store.tracks[1:] {
+		known[*track.MbzID] = &mbz.MusicBrainzTrack{LengthMs: 200000}
+	}
+	mbzc := &mbz.MbzMockCaller{Tracks: known}
+
+	old := backfillDurations
+	t.Cleanup(func() { backfillDurations = old })
+	backfillDurations = func(ctx context.Context, store durationStore, track *models.Track) (int32, bool, error) {
+		if track.ID == 1 {
+			return 100, true, nil // the music server knows track 1
+		}
+		return 0, false, nil
+	}
+
+	var logs bytes.Buffer
+	l := zerolog.New(&logs)
+	require.NoError(t, BackfillTrackDurations(logger.NewContext(&l), store, mbzc))
+
+	out := logs.String()
+	assert.EqualValues(t, 100, store.written[1], "track 1 got its duration from the music server")
+	assert.Equal(t, tracks-1, mbzc.TrackCalls, "phase 2 asks MusicBrainz only about the remainder")
+	assert.NotContains(t, out, "failed to ask MusicBrainz")
+	assert.Contains(t, out, fmt.Sprintf(
+		"music server %d checked, 1 filled; MusicBrainz %d checked, %d filled", tracks, tracks-1, tracks-1))
+	assert.Contains(t, out, "0 tracks still have no duration")
 }
 
 // A hit without a length must not be counted as filled: duration 0 is "unknown" in
 // the schema, the write would be skipped, and the summary would still say the server
-// filled the track. It is no hit — MusicBrainz is asked instead.
+// filled the track. It is no hit — phase 2 asks MusicBrainz instead.
 func TestBackfillTrackDurationsTreatsAZeroLengthHitAsNoHit(t *testing.T) {
 	const tracks = 3
 	store := newDurationStoreStub(tracks)
@@ -270,9 +305,9 @@ func TestBackfillTrackDurationsTreatsAZeroLengthHitAsNoHit(t *testing.T) {
 	require.NoError(t, BackfillTrackDurations(logger.NewContext(&l), store, mbzc))
 
 	assert.Equal(t, tracks, asked)
-	assert.Equal(t, tracks, mbzc.TrackCalls, "a zero-length hit must not stop the MusicBrainz lookup")
+	assert.Equal(t, tracks, mbzc.TrackCalls, "a zero-length hit does not stop the MusicBrainz phase")
 	assert.Contains(t, logs.String(), fmt.Sprintf(
-		"Backfill complete: %d checked, 0 filled from the music server, %d from MusicBrainz", tracks, tracks))
+		"music server %d checked, 0 filled; MusicBrainz %d checked, %d filled", tracks, tracks, tracks))
 	assert.EqualValues(t, 200, store.written[1], "the duration comes from MusicBrainz, not from the empty hit")
 }
 
@@ -296,8 +331,29 @@ func TestBackfillTrackDurationsIgnoresASubSecondLength(t *testing.T) {
 	assert.Equal(t, tracks, mbzc.TrackCalls)
 	assert.Empty(t, store.written, "a sub-second length must not be written as a duration")
 	assert.Contains(t, logs.String(), fmt.Sprintf(
-		"Backfill complete: %d checked, 0 filled from the music server, 0 from MusicBrainz", tracks))
+		"music server %d checked, 0 filled; MusicBrainz %d checked, 0 filled", tracks, tracks))
 	assert.Contains(t, logs.String(), fmt.Sprintf("%d tracks still have no duration", tracks))
+}
+
+// A busy status (503/429/502/504) is counted like every other error: the source
+// is dropped after backfillMaxErrors of them, not earlier — with phase 1 running
+// to completion first, an early abort would gain nothing.
+func TestBackfillTrackDurationsCountsBusyStatusTowardTheLimit(t *testing.T) {
+	const tracks = backfillMaxErrors + 2
+	store := newDurationStoreStub(tracks)
+	noMusicServer(t)
+	mbzc := &mbz.MbzMockCaller{Tracks: map[uuid.UUID]*mbz.MusicBrainzTrack{}, Busy: true}
+
+	var logs bytes.Buffer
+	l := zerolog.New(&logs)
+	require.NoError(t, BackfillTrackDurations(logger.NewContext(&l), store, mbzc))
+
+	out := logs.String()
+	assert.Equal(t, backfillMaxErrors, mbzc.TrackCalls, "a 503 counts toward the limit like any other error")
+	assert.Contains(t, out, "MusicBrainz keeps failing, not asking it again")
+	assert.Contains(t, out, "stopped early, a source gave up")
+	assert.Contains(t, out, fmt.Sprintf("MusicBrainz %d checked, 0 filled", backfillMaxErrors))
+	assert.Empty(t, store.written)
 }
 
 // The server starts one pass at startup and the importer another one after an
