@@ -23,7 +23,9 @@ const trackListensCTE = `
 
 // periodAggCTE aggregates TrackListens per item: keyExpr is selected and grouped
 // by, tail carries the variant's extra joins and optional WHERE filter (its
-// placeholders bind after t1, t2). Appended after trackListensCTE.
+// placeholders bind after t1, t2). tail starts with a space (" JOIN …",
+// " WHERE …") — it is appended directly after the tracks join. Appended after
+// trackListensCTE.
 func periodAggCTE(name, keyExpr, tail string) string {
 	return fmt.Sprintf(`,
 		%s AS (
