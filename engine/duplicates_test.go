@@ -60,25 +60,58 @@ func TestFindDuplicatesData(t *testing.T) {
 	require.NoError(t, err)
 	saveAlbumWithTrack(third.ID, "Heresy", "Heresy")
 
+	// one kind per run: the flag is required, so the test asks three times. wantErr
+	// is what the exit code reports; empty means the kind found nothing.
 	var out bytes.Buffer
-	require.ErrorContains(t, findDuplicatesData(logCtx, &l, store, &out, nil, "", looseNone, "", false, false), "groups, see above")
-
-	report := out.String()
-	assert.Contains(t, report, "Artists, spelling differs (1 group)")
-	assert.Contains(t, report, "StormWarrior")
-	assert.Contains(t, report, "Stormwarrior")
-	assert.Contains(t, report, "Albums, same spelling (1 group)")
-	// "Heresy" by Paradox and "Heresy" by Cover Band share title and album name
-	// but not the artist, so no track group may contain both
-	for _, line := range strings.Split(report, "\n") {
-		if strings.Contains(line, "Heresy") && strings.Contains(line, "Cover Band") {
-			t.Fatalf("tracks of different artists were grouped: %s", line)
+	report := func(kind, wantErr string) string {
+		t.Helper()
+		out.Reset()
+		err := findDuplicatesData(logCtx, &l, store, &out, nil, kind, looseNone, "", false, false)
+		if wantErr == "" {
+			require.NoError(t, err)
+		} else {
+			require.ErrorContains(t, err, wantErr)
 		}
+		return out.String()
 	}
-	assert.Contains(t, report, "Albums, spelling differs (1 group)")
-	assert.Contains(t, report, "Collision Course")
-	assert.Contains(t, report, "3 groups in total.")
-	assert.Contains(t, report, "merge-artist -into-id", "the report says how to resolve a group")
+
+	artists := report("artist", "1 group, see above")
+	assert.Contains(t, artists, "Artists, spelling differs (1 group)")
+	assert.Contains(t, artists, "StormWarrior")
+	assert.Contains(t, artists, "Stormwarrior")
+	assert.NotContains(t, artists, "Albums")
+	assert.Contains(t, artists, "1 group in total.")
+	assert.Contains(t, artists, "merge-artist -into-id", "the report says how to resolve a group")
+
+	albums := report("album", "2 groups, see above")
+	assert.Contains(t, albums, "Albums, same spelling (1 group)")
+	assert.Contains(t, albums, "Albums, spelling differs (1 group)")
+	assert.Contains(t, albums, "Collision Course")
+	assert.NotContains(t, albums, "Artists")
+	assert.Contains(t, albums, "2 groups in total.")
+
+	// "Heresy" by Paradox and "Heresy" by Cover Band share title and album name
+	// but not the artist, so they are no track group — and the two tracks of
+	// Paradox differ in their title.
+	tracks := report("track", "")
+	assert.Contains(t, tracks, "No entries differ only in spelling.")
+	assert.NotContains(t, tracks, "Heresy")
+}
+
+// -kind is required: a merge resolves one kind, so a report over three of them would
+// ask for a single word over three different commands.
+func TestFindDuplicatesNeedsAKind(t *testing.T) {
+	l := zerolog.Nop()
+	logCtx := logger.NewContext(&l)
+	store, err := sqlite.NewInMemory()
+	require.NoError(t, err)
+
+	var out bytes.Buffer
+	require.ErrorContains(t, findDuplicatesData(logCtx, &l, store, &out, nil, "", looseNone, "", false, false),
+		`unknown kind "", use one of artist, album, track`)
+	require.ErrorContains(t, findDuplicatesData(logCtx, &l, store, &out, nil, "release", looseNone, "", false, false),
+		`unknown kind "release"`)
+	assert.Empty(t, out.String(), "the run reported something before it refused the kind")
 }
 
 // The report answers with an exit code, like check; a clean library is not an error.
@@ -97,7 +130,7 @@ func TestFindDuplicatesClean(t *testing.T) {
 	require.NoError(t, err)
 
 	var out bytes.Buffer
-	require.NoError(t, findDuplicatesData(logCtx, &l, store, &out, nil, "", looseNone, "", false, false))
+	require.NoError(t, findDuplicatesData(logCtx, &l, store, &out, nil, "artist", looseNone, "", false, false))
 	assert.Contains(t, out.String(), "No entries differ only in spelling.")
 }
 
@@ -170,7 +203,7 @@ func TestFindDuplicatesUnknownLooseLevel(t *testing.T) {
 	require.NoError(t, err)
 
 	var out bytes.Buffer
-	err = findDuplicatesData(logger.NewContext(&l), &l, store, &out, nil, "", 3, "", false, false)
+	err = findDuplicatesData(logger.NewContext(&l), &l, store, &out, nil, "artist", 3, "", false, false)
 	require.ErrorContains(t, err, "unknown loose level 3")
 }
 

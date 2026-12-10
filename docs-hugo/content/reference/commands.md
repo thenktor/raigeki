@@ -144,10 +144,11 @@ artist is a leftover, and nothing removes it on its own.
 
 Two spellings of one band are two artists in the database, because a listen matches
 an artist by its name: "StormWarrior" and "Stormwarrior" are separate rows, and their
-albums and listens are separate too. `find-duplicates` reports the groups:
+albums and listens are separate too. `find-duplicates` reports the groups, one kind
+per run:
 
 ```sh
-sudo -u raigeki raigeki find-duplicates
+sudo -u raigeki raigeki find-duplicates -kind artist
 Artists, spelling differs (14 groups)
 ID    NAME             MBID  LISTENS
 2558  VAST             yes       459
@@ -156,16 +157,14 @@ ID    NAME             MBID  LISTENS
 282   StormWarrior     yes       418
 283   Stormwarrior     -          16
 
-Albums, same spelling (557 groups)
-...
-
-Tracks, same spelling (19 groups)
-ID     NAME              ALBUM              ARTIST           MBID  LISTENS
-21733  Monoten + Minimal Der Sinn des Lebens Welle: Erdball   -         30
-31003  Monoten + Minimal Der Sinn des Lebens Welle: Erdball   -         17
-
-655 groups in total. Nothing was changed.
+14 groups in total.
 ```
+
+`-kind` is required. A group is resolved by `merge-artist`, `merge-album` or
+`merge-track`, so a report over all three would ask for one word over three
+different commands and three different cascades. What a run reports is the same
+either way: the production library's 655 groups are 14 artists and 621 albums at
+`-loose 0`, the rest tracks.
 
 Two kinds of group, because they need different confidence: **same spelling** is a
 duplicate for sure, **spelling differs** is a case or space difference that a human
@@ -197,15 +196,14 @@ brings the case that makes that necessary: `In the Flesh` and `In the Flesh?` ar
 different songs on *The Wall*, and they land in the same group at level 1. Merge
 nothing without looking.
 
-`-kind artist|album|track` narrows it down; without it all three are reported. The
-command exits `1` when it found a group, like `check`.
+The command exits `1` when it found a group, like `check`.
 
 ### Resolving groups automatically
 
 `-fix-by` merges the groups on the way, with two methods:
 
 ```sh
-sudo -u raigeki raigeki find-duplicates -loose 1 -fix-by mbid
+sudo -u raigeki raigeki find-duplicates -kind artist -loose 1 -fix-by mbid
 ```
 
 | `-fix-by` | keeps | refuses when |

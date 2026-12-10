@@ -54,7 +54,7 @@ func FindDuplicates(getenv func(string) string, w io.Writer, confirm io.Reader, 
 	if fix != "" && !isFixMethod(fix) {
 		return fmt.Errorf("FindDuplicates: unknown fix method %q, use one of %s", fix, strings.Join(fixMethods, ", "))
 	}
-	if kind != "" && !isDuplicateKind(kind) {
+	if !isDuplicateKind(kind) {
 		return fmt.Errorf("FindDuplicates: unknown kind %q, use one of %s", kind, strings.Join(duplicateKinds, ", "))
 	}
 
@@ -100,6 +100,11 @@ func findDuplicatesData(ctx context.Context, l *zerolog.Logger, store db.DB, w i
 	if loose < looseNone || loose > looseDiacritics {
 		return fmt.Errorf("unknown loose level %d, use one of %d, %d, %d", loose, looseNone, loosePunctuation, looseDiacritics)
 	}
+	// One kind per run: a merge resolves one kind, so a report about three of them
+	// would ask for one word over three different commands.
+	if !isDuplicateKind(kind) {
+		return fmt.Errorf("unknown kind %q, use one of %s", kind, strings.Join(duplicateKinds, ", "))
+	}
 	fmt.Fprintf(w, "Comparing at loose level %d: %s\n\n", loose, looseDescription(loose))
 	loaders := []struct {
 		kind string
@@ -119,7 +124,7 @@ func findDuplicatesData(ctx context.Context, l *zerolog.Logger, store db.DB, w i
 	var planned []mergePlan
 	found, skipped := 0, 0
 	for _, loader := range loaders {
-		if kind != "" && kind != loader.kind {
+		if kind != loader.kind {
 			continue
 		}
 		items, err := loader.load(ctx, store)
