@@ -58,17 +58,18 @@ func TestBackfillReleaseGroupIDsStopsOnRepeatedErrors(t *testing.T) {
 	require.Nil(t, album.ReleaseGroupMbzID)
 }
 
-// A 503 is counted like every other error: the run stops after the error limit,
-// not after the first busy answer. backfillMaxErrors is unexported (= 30), so the
-// expected call count is spelled out. With a single release both behaviours look
-// the same, so this needs more releases than the limit.
+// A 503 is counted like every other error: the run stops after the MusicBrainz
+// error limit, not after the first busy answer. The limit is unexported (= 10,
+// because each error may cost up to 3 internal attempts), so the expected call
+// count is spelled out. With a single release both behaviours look the same, so
+// this needs more releases than the limit.
 func TestBackfillReleaseGroupIDsCountsBusyStatusTowardTheLimit(t *testing.T) {
 	store := newTestDB()
 	setupTestDataWithMbzIDs(store, t) // release 1, release MBID ...101, no group
 	ctx := context.Background()
 
-	// 31 more releases without a group, so the limit is reachable at all
-	for i := 2; i <= 32; i++ {
+	// 11 more releases without a group, so the limit of 10 is reachable at all
+	for i := 2; i <= 12; i++ {
 		require.NoError(t, store.Exec(
 			`INSERT INTO releases (musicbrainz_id) VALUES (?)`,
 			fmt.Sprintf("00000000-0000-0000-0000-%012d", 1000+i)))
@@ -83,7 +84,7 @@ func TestBackfillReleaseGroupIDsCountsBusyStatusTowardTheLimit(t *testing.T) {
 	}
 
 	require.NoError(t, catalog.BackfillReleaseGroupIDs(ctx, store, mbzc))
-	require.Equal(t, 30, mbzc.ReleaseCalls, "a busy status counts toward the limit (30), it does not stop the run after one answer")
+	require.Equal(t, 10, mbzc.ReleaseCalls, "a busy status counts toward the limit (10), it does not stop the run after one answer")
 
 	album, err := store.GetAlbum(ctx, db.GetAlbumOpts{ID: 1})
 	require.NoError(t, err)

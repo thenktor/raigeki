@@ -147,7 +147,7 @@ func BackfillTrackDurations(
 	}
 
 	// Phase 1: the music server over all candidates.
-	runBackfillPhase(ctx, l, store, "the music server", askMusicServer, st, &st.server)
+	runBackfillPhase(ctx, l, store, "the music server", askMusicServer, st, &st.server, backfillMaxErrors)
 	if st.fetchErr != nil {
 		return st.fetchErr
 	}
@@ -158,7 +158,7 @@ func BackfillTrackDurations(
 
 	// Phase 2: MusicBrainz over the remainder. The cursor restarts at 0; the
 	// tracks filled in phase 1 are no longer candidates.
-	runBackfillPhase(ctx, l, store, "MusicBrainz", askMusicBrainz, st, &st.mb)
+	runBackfillPhase(ctx, l, store, "MusicBrainz", askMusicBrainz, st, &st.mb, mbzBackfillMaxErrors)
 	if st.fetchErr != nil {
 		return st.fetchErr
 	}
@@ -205,8 +205,8 @@ type backfillAsk func(ctx context.Context, store durationStore, track *models.Tr
 
 // runBackfillPhase pages through the tracks without a duration (cursor from 0)
 // and asks the phase's lookup for each of them. A source that keeps failing —
-// backfillMaxErrors consecutive errors, busy statuses (503/429/502/504) included
-// — ends the phase early with a warning; the remaining tracks are retried on the
+// maxErrs consecutive errors, busy statuses (503/429/502/504) included — ends
+// the phase early with a warning; the remaining tracks are retried on the
 // next start. On shutdown the context ends the phase silently; the caller decides
 // what to log.
 func runBackfillPhase(
@@ -217,6 +217,7 @@ func runBackfillPhase(
 	ask backfillAsk,
 	st *backfillRun,
 	pc *phaseCounters,
+	maxErrs int,
 ) {
 	var from int32
 	var errs int
@@ -267,7 +268,7 @@ func runBackfillPhase(
 				errs++
 				l.Err(err).Int32("track_id", track.ID).Str("title", track.Title).
 					Msgf("BackfillTrackDurations: failed to ask %s", source)
-				if errs >= backfillMaxErrors {
+				if errs >= maxErrs {
 					l.Warn().Msgf("BackfillTrackDurations: %s keeps failing, not asking it again this pass; the remaining tracks are retried on the next start", source)
 					pc.down = true
 					return

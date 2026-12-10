@@ -170,10 +170,10 @@ func TestBackfillTrackDurationsDropsMusicBrainzInPhaseTwo(t *testing.T) {
 	require.NoError(t, BackfillTrackDurations(logger.NewContext(&l), store, mbzc))
 
 	assert.Equal(t, tracks, asked, "phase 1 asks the music server about every candidate")
-	assert.Equal(t, backfillMaxErrors, mbzc.TrackCalls, "plain errors count up to the limit, not stop immediately")
+	assert.Equal(t, mbzBackfillMaxErrors, mbzc.TrackCalls, "plain errors count up to the MusicBrainz limit, not stop immediately")
 	assert.Contains(t, logs.String(), "MusicBrainz keeps failing, not asking it again")
 	assert.Contains(t, logs.String(), fmt.Sprintf(
-		"music server %d checked, 0 filled; MusicBrainz %d checked, 0 filled", tracks, backfillMaxErrors))
+		"music server %d checked, 0 filled; MusicBrainz %d checked, 0 filled", tracks, mbzBackfillMaxErrors))
 	assert.Contains(t, logs.String(), fmt.Sprintf("%d tracks still have no duration", tracks))
 	assert.Empty(t, store.written)
 }
@@ -198,12 +198,12 @@ func TestBackfillTrackDurationsStopsWhenBothSourcesFail(t *testing.T) {
 	require.NoError(t, BackfillTrackDurations(logger.NewContext(&l), store, mbzc))
 
 	assert.Equal(t, backfillMaxErrors, asked)
-	assert.Equal(t, backfillMaxErrors, mbzc.TrackCalls)
+	assert.Equal(t, mbzBackfillMaxErrors, mbzc.TrackCalls)
 	assert.Contains(t, logs.String(), "the music server keeps failing")
 	assert.Contains(t, logs.String(), "MusicBrainz keeps failing")
 	assert.Contains(t, logs.String(), "stopped early, a source gave up")
 	assert.Contains(t, logs.String(), fmt.Sprintf(
-		"music server %d checked, 0 filled; MusicBrainz %d checked, 0 filled", backfillMaxErrors, backfillMaxErrors))
+		"music server %d checked, 0 filled; MusicBrainz %d checked, 0 filled", backfillMaxErrors, mbzBackfillMaxErrors))
 	// the count is the library, not the runs: 30 were checked per phase, all are left
 	assert.Contains(t, logs.String(), fmt.Sprintf("%d tracks still have no duration", tracks))
 	assert.Empty(t, store.written)
@@ -349,10 +349,10 @@ func TestBackfillTrackDurationsCountsBusyStatusTowardTheLimit(t *testing.T) {
 	require.NoError(t, BackfillTrackDurations(logger.NewContext(&l), store, mbzc))
 
 	out := logs.String()
-	assert.Equal(t, backfillMaxErrors, mbzc.TrackCalls, "a 503 counts toward the limit like any other error")
+	assert.Equal(t, mbzBackfillMaxErrors, mbzc.TrackCalls, "a 503 counts toward the MusicBrainz limit like any other error")
 	assert.Contains(t, out, "MusicBrainz keeps failing, not asking it again")
 	assert.Contains(t, out, "stopped early, a source gave up")
-	assert.Contains(t, out, fmt.Sprintf("MusicBrainz %d checked, 0 filled", backfillMaxErrors))
+	assert.Contains(t, out, fmt.Sprintf("MusicBrainz %d checked, 0 filled", mbzBackfillMaxErrors))
 	assert.Empty(t, store.written)
 }
 

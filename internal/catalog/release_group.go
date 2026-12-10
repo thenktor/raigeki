@@ -15,9 +15,14 @@ const (
 	releaseGroupBackfillBatch = 100
 	// backfillMaxErrors stops a backfill whose source keeps failing instead of
 	// asking once per entity and flooding the log with errors. Thirty, not ten:
-	// a short outage of the music server or of MusicBrainz must not end the pass,
-	// the tracks are retried on the next start anyway.
+	// a short outage of the music server must not end the pass, the tracks are
+	// retried on the next start anyway. One music server error is one request.
 	backfillMaxErrors = 30
+	// mbzBackfillMaxErrors is the same limit for MusicBrainz, which retries every
+	// busy answer internally (maxAttempts = 3): one counted error can cost up to
+	// three requests plus the cooldown wait, so ten counted errors are the same
+	// effective load as thirty music server errors.
+	mbzBackfillMaxErrors = 10
 )
 
 // BackfillReleaseGroupIDs resolves the MusicBrainz release group of every
@@ -55,7 +60,7 @@ func BackfillReleaseGroupIDs(ctx context.Context, store db.AlbumStore, mbzc mbz.
 			if err != nil {
 				consecutiveErrs++
 				l.Debug().Err(err).Msgf("BackfillReleaseGroupIDs: Skipping release %d", a.ID)
-				if consecutiveErrs >= backfillMaxErrors {
+				if consecutiveErrs >= mbzBackfillMaxErrors {
 					l.Warn().Msg("BackfillReleaseGroupIDs: MusicBrainz keeps failing, stopping; the remaining releases are retried on the next start")
 					return nil
 				}
