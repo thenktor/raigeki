@@ -2,6 +2,6 @@
 	compress
 	maxage 365
 	rotate 7
-	size 1024k
+	size 10000k
 	missingok
 }
