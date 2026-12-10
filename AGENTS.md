@@ -76,12 +76,17 @@ ships the old assets without a word.
 
 ## Gotchas that cost time
 
-* `sqlite.NewInMemory()` uses `SetMaxOpenConns(1)`. A store method that reads through
-  `s.db` while one of its own transactions is open deadlocks, because the transaction
-  holds the only connection. Inside a transaction, use `tx` for every statement;
-  tests that call `MergeAlbums` or `UpdateTrack` use a file database instead.
-* `cfg.Load` is backed by a `sync.Once`: the server loads it in `engine.Run`, the CLI
-  in `initLogger`, the tests in `TestMain`. Do not add a second loader, and keep
+* `sqlite.NewInMemory()` uses `SetMaxOpenConns(1)`. A store method that reads or
+  writes through `s.db` while its own transaction is open deadlocks, because the
+  transaction holds the only connection; on a file database the same code fails
+  with `SQLITE_BUSY` after the 5 s `busy_timeout` as soon as the transaction has
+  written. Inside a transaction, use `tx` for every statement. `MergeAlbums` still
+  reads the artists through `s.db`, so the merge path of `fix-album-titles` runs
+  against a file database (`long_test.go`, `TestFixAlbumTitlesMerges`); `UpdateTrack`
+  writes the artist links with its transaction and is covered in memory
+  (`internal/db/sqlite/track_test.go`).
+* `cfg.Load` is backed by a `sync.Once`: `engine.Run` and every CLI command reach it
+  through `initLogger`, the tests in `TestMain`. Do not add a second loader, and keep
   helpers that tests need free of configuration reads.
 * The `db.DB` interface in `internal/db/db.go` is the seam for tests; a new store
   method belongs there, in `internal/db/sqlite`, and not as a package-level function.
@@ -91,6 +96,8 @@ ships the old assets without a word.
 
 ## Tests
 
+* A test database lies in `test_db_dir/`, its environment variables in `test.env`.
+  If either is missing, ask for it instead of building a substitute.
 * `internal/db/sqlite/*_test.go` — in-memory database, one test per behaviour; the
   table of the store is the thing under test.
 * `engine/*_test.go` — two kinds: unit tests that call the `…Data` function with an
