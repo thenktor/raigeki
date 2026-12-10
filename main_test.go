@@ -110,6 +110,7 @@ func TestRunLaterRequiredFlagPrintsTheCommandHelp(t *testing.T) {
 		{[]string{"add-track-artist", "-track-id", "5"}, "needs -artist-id"},
 		{[]string{"delete-listen-range", "-track-id", "5"}, "needs -after"},
 		{[]string{"delete-listen-range", "-track-id", "5", "-after", "2026-01-01"}, "needs -before"},
+		{[]string{"fix-album-titles", "-fix-it"}, "needs -source"},
 	} {
 		var out bytes.Buffer
 		err := run(tc.args, &out, "v0.4.0", "1b2c3d4")

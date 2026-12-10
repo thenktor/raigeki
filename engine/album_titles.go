@@ -45,13 +45,31 @@ const (
 	outcomeNoAlbumTag albumTitleOutcome = "no album tag"
 )
 
-// albumTitleSource names where the corrected name came from.
+// albumTitleSource names where the corrected name came from, and is what -source
+// accepts: the flag and the note in the report cannot drift apart this way.
 type albumTitleSource string
 
 const (
 	sourceMusicBrainz albumTitleSource = "musicbrainz"
 	sourceSubsonic    albumTitleSource = "subsonic"
 )
+
+// AlbumTitleSources lists what -source accepts, for the help text.
+func AlbumTitleSources() string {
+	return string(sourceMusicBrainz) + ", " + string(sourceSubsonic)
+}
+
+// albumTitleSourceUse answers whether the source is the music server, and refuses a
+// value that is neither of the two.
+func albumTitleSourceUse(source string) (useSubsonic bool, err error) {
+	switch albumTitleSource(source) {
+	case sourceMusicBrainz:
+		return false, nil
+	case sourceSubsonic:
+		return true, nil
+	}
+	return false, fmt.Errorf("unknown source %q, use one of %s", source, AlbumTitleSources())
+}
 
 // albumTitleCheck is one row of the report.
 type albumTitleCheck struct {
@@ -65,7 +83,12 @@ type albumTitleCheck struct {
 
 // FixAlbumTitles looks up the albums that an import named after their only track
 // and corrects the name from MusicBrainz. Without fixIt it only reports.
-func FixAlbumTitles(getenv func(string) string, w io.Writer, confirm io.Reader, version, commit string, fixIt, merge, useSubsonic, force, showAll bool, limit int32) error {
+func FixAlbumTitles(getenv func(string) string, w io.Writer, confirm io.Reader, version, commit string, fixIt, merge bool, source string, force, showAll bool, limit int32) error {
+	useSubsonic, err := albumTitleSourceUse(source)
+	if err != nil {
+		return fmt.Errorf("FixAlbumTitles: %w", err)
+	}
+
 	l, ctx, err := initLogger(getenv, version, commit, w)
 	if err != nil {
 		return fmt.Errorf("FixAlbumTitles: %w", err)
@@ -92,7 +115,7 @@ func FixAlbumTitles(getenv func(string) string, w io.Writer, confirm io.Reader, 
 	}
 	defer store.Close(ctx)
 
-	if err := fixAlbumTitlesData(ctx, l, store, w, confirm, mbz.NewMusicBrainzClient(), fixIt, merge, useSubsonic, force, showAll, limit); err != nil {
+	if err := fixAlbumTitlesData(ctx, l, store, w, confirm, mbz.NewMusicBrainzClient(), fixIt, merge, source, force, showAll, limit); err != nil {
 		return fmt.Errorf("FixAlbumTitles: %w", err)
 	}
 	return nil
@@ -101,7 +124,7 @@ func FixAlbumTitles(getenv func(string) string, w io.Writer, confirm io.Reader, 
 // FixAlbumTitlesData exposes the deciding part for tests that need the file
 // database, where MergeAlbums can do its work.
 func FixAlbumTitlesData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, confirm io.Reader, mbzc mbz.MusicBrainzCaller, fixIt, merge bool) error {
-	return fixAlbumTitlesData(ctx, l, store, w, confirm, mbzc, fixIt, merge, false, false, false, 0)
+	return fixAlbumTitlesData(ctx, l, store, w, confirm, mbzc, fixIt, merge, string(sourceMusicBrainz), false, false, 0)
 }
 
 // writeAlbumTitleConfig prints what the run uses before it starts. The credentials
@@ -151,7 +174,12 @@ func firstRunes(s string, n int) string {
 
 // fixAlbumTitlesData is the part that decides and writes, separated so a test can
 // hand in its own store and caller.
-func fixAlbumTitlesData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, confirm io.Reader, mbzc mbz.MusicBrainzCaller, fixIt, merge, useSubsonic, force, showAll bool, limit int32) error {
+func fixAlbumTitlesData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, confirm io.Reader, mbzc mbz.MusicBrainzCaller, fixIt, merge bool, source string, force, showAll bool, limit int32) error {
+	useSubsonic, err := albumTitleSourceUse(source)
+	if err != nil {
+		return err
+	}
+
 	albums, err := store.AlbumsNamedAfterTheirTrack(ctx, limit, !useSubsonic)
 	if err != nil {
 		return err

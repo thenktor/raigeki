@@ -625,7 +625,7 @@ is an "album" called like one song, and both MusicBrainz and the music server us
 know better:
 
 ```sh
-sudo -u raigeki raigeki fix-album-titles
+sudo -u raigeki raigeki fix-album-titles -source musicbrainz
 Source                          MusicBrainz
 RAIGEKI_MUSICBRAINZ_RATE_LIMIT  0.5/s
 
@@ -644,11 +644,16 @@ Skipped (9)
 12 checked: 2 to rename, 7 already correct, 1 with an existing target, 0 suspicious, 0 without an album name, 0 not found, 0 failed
 ```
 
+`-source` says where the name comes from and has to be given: `musicbrainz` looks up
+the albums that carry a release ID, `subsonic` asks the music server about the ones
+that do not. Without the flag the command prints its own help and exits `2`, so a run
+cannot pick a source by accident.
+
 Before it starts, the command prints what it will use — the source and its rate
-limit. With `-subsonic` that is `RAIGEKI_SUBSONIC_URL`, `RAIGEKI_SUBSONIC_PARAMS` and
-`RAIGEKI_SUBSONIC_RATE_LIMIT`; the credentials are masked, only the name of the
-authentication parameter survives. During a run it says every five seconds how far it
-is, because a thousand albums take a minute.
+limit. With `-source subsonic` that is `RAIGEKI_SUBSONIC_URL`,
+`RAIGEKI_SUBSONIC_PARAMS` and `RAIGEKI_SUBSONIC_RATE_LIMIT`; the credentials are
+masked, only the name of the authentication parameter survives. During a run it says
+every five seconds how far it is, because a thousand albums take a minute.
 
 The report has a table per outcome: what can be renamed, what would be a merge, and
 what is skipped — with the reason in the last column. Without `-fix-it` that is the
@@ -688,14 +693,14 @@ cannot help there, but the music server can, since it knows which album each of 
 files belongs to:
 
 ```sh
-sudo -u raigeki raigeki fix-album-titles -subsonic
+sudo -u raigeki raigeki fix-album-titles -source subsonic
 ID     NOW                        FOUND          ARTIST          LISTENS  RESULT
 6083   Love to blame (DJ Lee …)   Cambodia       Apoptygma Ber…       28  rename
 5044   Bierstein                                 Katzenpisse          99  the source has no album for the track
 6184   StarLight                                4tune8               27  the source does not know the track
 ```
 
-`-subsonic` switches source and selection: albums *without* a MusicBrainz ID. The
+`-source subsonic` switches source and selection: albums *without* a MusicBrainz ID. The
 track is looked up by its recording ID when it has one, otherwise by title and artist
 with the album as tie-breaker — the same rules as for durations — and the album name
 of the hit is what counts. `the source has no album for the track` means the file
