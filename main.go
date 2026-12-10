@@ -300,7 +300,8 @@ func run(args []string, out io.Writer, version, commit string) error {
 			fs.IntVar(&limit, "limit", 0, help)
 		}
 		if cmd.maxListens {
-			fs.Int64Var(&f.maxListens, "max-listens", 1, "look at the artists with at most this many listens")
+			// -kind decides which kind is looked at, so the text names none of them.
+			fs.Int64Var(&f.maxListens, "max-listens", 1, "look at the entries with at most this many listens")
 		}
 		if cmd.verbose {
 			fs.BoolVar(&f.verbose, "verbose", false, "list the rows the report counted")
