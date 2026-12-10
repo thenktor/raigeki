@@ -447,16 +447,25 @@ func (s *Sqlite) GetTopArtistsPaginated(ctx context.Context, opts db.GetItemsOpt
 	offset := (opts.Page - 1) * opts.Limit
 	t1, t2 := db.TimeframeToTimeRange(opts.Timeframe)
 
-	// Unified query using CTEs, deferred joins, and a total_count window function
+	// Unified query using CTEs, deferred joins, and a total_count window function.
+	// The listens are grouped per track first (the covering index
+	// idx_listens_listened_at_track_id serves that without touching the table),
+	// and the joins to tracks and artist_tracks run once per track group instead
+	// of once per listen: at all time that is 49k rows instead of 354k.
 	query := `
-		WITH ArtistCounts AS (
+		WITH TrackListens AS (
+			SELECT track_id, COUNT(*) AS listen_count
+			FROM listens
+			WHERE listened_at BETWEEN ? AND ?
+			GROUP BY track_id
+		),
+		ArtistCounts AS (
 			SELECT at2.artist_id,
-			       COUNT(*) AS listen_count,
-			       COALESCE(SUM(t.duration), 0) AS time_listened
-			FROM listens l
-			JOIN artist_tracks at2 ON l.track_id = at2.track_id
-			JOIN tracks t ON t.id = l.track_id
-			WHERE l.listened_at BETWEEN ? AND ?
+			       SUM(tl.listen_count) AS listen_count,
+			       COALESCE(SUM(tl.listen_count * t.duration), 0) AS time_listened
+			FROM TrackListens tl
+			JOIN tracks t ON t.id = tl.track_id
+			JOIN artist_tracks at2 ON at2.track_id = t.id
 			GROUP BY at2.artist_id
 		),
 		RankedArtists AS (

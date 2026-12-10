@@ -524,90 +524,145 @@ func (s *Sqlite) GetTopTracksPaginated(ctx context.Context, opts db.GetItemsOpts
 	var rows *sql.Rows
 	var err error
 
+	// The final SELECT is the same for every variant: ranked rows joined to the
+	// track title and the release image.
+	const finalSelect = `
+		SELECT r.track_id, twt.title, twt.musicbrainz_id, twt.release_id, rls.image, r.listen_count, r.time_listened, r.rank, r.total_count
+		FROM RankedTracks r
+		JOIN tracks_with_title twt ON twt.id = r.track_id
+		JOIN releases rls ON twt.release_id = rls.id
+		ORDER BY r.rank, r.track_id`
+
+	// At all time the per-track listen counter answers directly and the listens
+	// table is not scanned at all. For a period the listens are grouped per track
+	// first — the covering index idx_listens_listened_at_track_id serves that
+	// without touching the table — so the joins run once per track group instead
+	// of once per listen row.
+	allTime := isAllTime(opts.Timeframe)
+
+	var query string
+	var args []any
 	switch {
 	case opts.AlbumID > 0:
-		query := `
-			WITH TrackCounts AS (
-				SELECT l.track_id,
-					   COUNT(*) AS listen_count,
-					   COALESCE(SUM(t.duration), 0) AS time_listened
-				FROM listens l
-				JOIN tracks t ON l.track_id = t.id
-				WHERE l.listened_at BETWEEN ? AND ? AND t.release_id = ?
-				GROUP BY l.track_id
-			),
-			RankedTracks AS (
-				SELECT track_id, listen_count, time_listened,
-					   RANK() OVER (ORDER BY listen_count DESC) AS rank,
-					   COUNT(*) OVER () AS total_count
-				FROM TrackCounts
-				ORDER BY listen_count DESC, track_id
-				LIMIT ? OFFSET ?
-			)
-			SELECT r.track_id, twt.title, twt.musicbrainz_id, twt.release_id, rls.image, r.listen_count, r.time_listened, r.rank, r.total_count
-			FROM RankedTracks r
-			JOIN tracks_with_title twt ON twt.id = r.track_id
-			JOIN releases rls ON twt.release_id = rls.id
-			ORDER BY r.rank, r.track_id`
-
-		rows, err = s.db.QueryContext(ctx, query, t1.Unix(), t2.Unix(), opts.AlbumID, opts.Limit, offset)
+		if allTime {
+			query = `
+				WITH RankedTracks AS (
+					SELECT id AS track_id, listen_count, listen_count * duration AS time_listened,
+						   RANK() OVER (ORDER BY listen_count DESC) AS rank,
+						   COUNT(*) OVER () AS total_count
+					FROM tracks
+					WHERE release_id = ? AND listen_count > 0
+					ORDER BY listen_count DESC, id
+					LIMIT ? OFFSET ?
+				)` + finalSelect
+			args = []any{opts.AlbumID, opts.Limit, offset}
+		} else {
+			query = `
+				WITH TrackListens AS (
+					SELECT track_id, COUNT(*) AS listen_count
+					FROM listens
+					WHERE listened_at BETWEEN ? AND ?
+					GROUP BY track_id
+				),
+				TrackCounts AS (
+					SELECT tl.track_id, tl.listen_count, tl.listen_count * t.duration AS time_listened
+					FROM TrackListens tl
+					JOIN tracks t ON t.id = tl.track_id
+					WHERE t.release_id = ?
+					GROUP BY tl.track_id
+				),
+				RankedTracks AS (
+					SELECT track_id, listen_count, time_listened,
+						   RANK() OVER (ORDER BY listen_count DESC) AS rank,
+						   COUNT(*) OVER () AS total_count
+					FROM TrackCounts
+					ORDER BY listen_count DESC, track_id
+					LIMIT ? OFFSET ?
+				)` + finalSelect
+			args = []any{t1.Unix(), t2.Unix(), opts.AlbumID, opts.Limit, offset}
+		}
 
 	case opts.ArtistID > 0:
-		query := `
-			WITH TrackCounts AS (
-				SELECT l.track_id,
-					   COUNT(*) AS listen_count,
-					   COALESCE(SUM(t.duration), 0) AS time_listened
-				FROM listens l
-				JOIN artist_tracks at2 ON l.track_id = at2.track_id
-				JOIN tracks t ON t.id = l.track_id
-				WHERE l.listened_at BETWEEN ? AND ? AND at2.artist_id = ?
-				GROUP BY l.track_id
-			),
-			RankedTracks AS (
-				SELECT track_id, listen_count, time_listened,
-					   RANK() OVER (ORDER BY listen_count DESC) AS rank,
-					   COUNT(*) OVER () AS total_count
-				FROM TrackCounts
-				ORDER BY listen_count DESC, track_id
-				LIMIT ? OFFSET ?
-			)
-			SELECT r.track_id, twt.title, twt.musicbrainz_id, twt.release_id, rls.image, r.listen_count, r.time_listened, r.rank, r.total_count
-			FROM RankedTracks r
-			JOIN tracks_with_title twt ON twt.id = r.track_id
-			JOIN releases rls ON twt.release_id = rls.id
-			ORDER BY r.rank, r.track_id`
-
-		rows, err = s.db.QueryContext(ctx, query, t1.Unix(), t2.Unix(), opts.ArtistID, opts.Limit, offset)
+		if allTime {
+			query = `
+				WITH RankedTracks AS (
+					SELECT t.id AS track_id, t.listen_count, t.listen_count * t.duration AS time_listened,
+						   RANK() OVER (ORDER BY t.listen_count DESC) AS rank,
+						   COUNT(*) OVER () AS total_count
+					FROM tracks t
+					JOIN artist_tracks at2 ON at2.track_id = t.id
+					WHERE at2.artist_id = ? AND t.listen_count > 0
+					ORDER BY t.listen_count DESC, t.id
+					LIMIT ? OFFSET ?
+				)` + finalSelect
+			args = []any{opts.ArtistID, opts.Limit, offset}
+		} else {
+			query = `
+				WITH TrackListens AS (
+					SELECT track_id, COUNT(*) AS listen_count
+					FROM listens
+					WHERE listened_at BETWEEN ? AND ?
+					GROUP BY track_id
+				),
+				TrackCounts AS (
+					SELECT tl.track_id, tl.listen_count, tl.listen_count * t.duration AS time_listened
+					FROM TrackListens tl
+					JOIN tracks t ON t.id = tl.track_id
+					JOIN artist_tracks at2 ON at2.track_id = t.id
+					WHERE at2.artist_id = ?
+					GROUP BY tl.track_id
+				),
+				RankedTracks AS (
+					SELECT track_id, listen_count, time_listened,
+						   RANK() OVER (ORDER BY listen_count DESC) AS rank,
+						   COUNT(*) OVER () AS total_count
+					FROM TrackCounts
+					ORDER BY listen_count DESC, track_id
+					LIMIT ? OFFSET ?
+				)` + finalSelect
+			args = []any{t1.Unix(), t2.Unix(), opts.ArtistID, opts.Limit, offset}
+		}
 
 	default:
-		query := `
-			WITH TrackCounts AS (
-				SELECT l.track_id,
-					   COUNT(*) AS listen_count,
-					   COALESCE(SUM(t.duration), 0) AS time_listened
-				FROM listens l
-				JOIN tracks t ON t.id = l.track_id
-				WHERE l.listened_at BETWEEN ? AND ?
-				GROUP BY l.track_id
-			),
-			RankedTracks AS (
-				SELECT track_id, listen_count, time_listened,
-					   RANK() OVER (ORDER BY listen_count DESC) AS rank,
-					   COUNT(*) OVER () AS total_count
-				FROM TrackCounts
-				ORDER BY listen_count DESC, track_id
-				LIMIT ? OFFSET ?
-			)
-			SELECT r.track_id, twt.title, twt.musicbrainz_id, twt.release_id, rls.image, r.listen_count, r.time_listened, r.rank, r.total_count
-			FROM RankedTracks r
-			JOIN tracks_with_title twt ON twt.id = r.track_id
-			JOIN releases rls ON twt.release_id = rls.id
-			ORDER BY r.rank, r.track_id`
-
-		rows, err = s.db.QueryContext(ctx, query, t1.Unix(), t2.Unix(), opts.Limit, offset)
+		if allTime {
+			query = `
+				WITH RankedTracks AS (
+					SELECT id AS track_id, listen_count, listen_count * duration AS time_listened,
+						   RANK() OVER (ORDER BY listen_count DESC) AS rank,
+						   COUNT(*) OVER () AS total_count
+					FROM tracks
+					WHERE listen_count > 0
+					ORDER BY listen_count DESC, id
+					LIMIT ? OFFSET ?
+				)` + finalSelect
+			args = []any{opts.Limit, offset}
+		} else {
+			query = `
+				WITH TrackListens AS (
+					SELECT track_id, COUNT(*) AS listen_count
+					FROM listens
+					WHERE listened_at BETWEEN ? AND ?
+					GROUP BY track_id
+				),
+				TrackCounts AS (
+					SELECT tl.track_id, tl.listen_count, tl.listen_count * t.duration AS time_listened
+					FROM TrackListens tl
+					JOIN tracks t ON t.id = tl.track_id
+					GROUP BY tl.track_id
+				),
+				RankedTracks AS (
+					SELECT track_id, listen_count, time_listened,
+						   RANK() OVER (ORDER BY listen_count DESC) AS rank,
+						   COUNT(*) OVER () AS total_count
+					FROM TrackCounts
+					ORDER BY listen_count DESC, track_id
+					LIMIT ? OFFSET ?
+				)` + finalSelect
+			args = []any{t1.Unix(), t2.Unix(), opts.Limit, offset}
+		}
 	}
 
+	rows, err = s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("GetTopTracksPaginated: %w", err)
 	}

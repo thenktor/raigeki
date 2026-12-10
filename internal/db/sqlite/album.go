@@ -536,15 +536,23 @@ func (s *Sqlite) GetTopAlbumsPaginated(ctx context.Context, opts db.GetItemsOpts
 	var err error
 
 	if opts.ArtistID != 0 {
+		// listens grouped per track first (covering index), joins once per track
+		// group instead of once per listen
 		query := `
-			WITH AlbumCounts AS (
+			WITH TrackListens AS (
+				SELECT track_id, COUNT(*) AS listen_count
+				FROM listens
+				WHERE listened_at BETWEEN ? AND ?
+				GROUP BY track_id
+			),
+			AlbumCounts AS (
 				SELECT t.release_id,
-					   COUNT(*) AS listen_count,
-					   COALESCE(SUM(t.duration), 0) AS time_listened
-				FROM listens l
-				JOIN tracks t ON l.track_id = t.id
-				JOIN artist_releases ar ON t.release_id = ar.release_id
-				WHERE ar.artist_id = ? AND l.listened_at BETWEEN ? AND ?
+					   SUM(tl.listen_count) AS listen_count,
+					   COALESCE(SUM(tl.listen_count * t.duration), 0) AS time_listened
+				FROM TrackListens tl
+				JOIN tracks t ON t.id = tl.track_id
+				JOIN artist_releases ar ON ar.release_id = t.release_id
+				WHERE ar.artist_id = ?
 				GROUP BY t.release_id
 			),
 			RankedAlbums AS (
@@ -560,16 +568,23 @@ func (s *Sqlite) GetTopAlbumsPaginated(ctx context.Context, opts db.GetItemsOpts
 			JOIN releases_with_title rwt ON rwt.id = r.release_id
 			ORDER BY r.rank, r.release_id`
 
-		rows, err = s.db.QueryContext(ctx, query, opts.ArtistID, t1.Unix(), t2.Unix(), opts.Limit, offset)
+		rows, err = s.db.QueryContext(ctx, query, t1.Unix(), t2.Unix(), opts.ArtistID, opts.Limit, offset)
 	} else {
+		// listens grouped per track first (covering index), join once per track
+		// group instead of once per listen
 		query := `
-			WITH AlbumCounts AS (
+			WITH TrackListens AS (
+				SELECT track_id, COUNT(*) AS listen_count
+				FROM listens
+				WHERE listened_at BETWEEN ? AND ?
+				GROUP BY track_id
+			),
+			AlbumCounts AS (
 				SELECT t.release_id,
-					   COUNT(*) AS listen_count,
-					   COALESCE(SUM(t.duration), 0) AS time_listened
-				FROM listens l
-				JOIN tracks t ON l.track_id = t.id
-				WHERE l.listened_at BETWEEN ? AND ?
+					   SUM(tl.listen_count) AS listen_count,
+					   COALESCE(SUM(tl.listen_count * t.duration), 0) AS time_listened
+				FROM TrackListens tl
+				JOIN tracks t ON t.id = tl.track_id
 				GROUP BY t.release_id
 			),
 			RankedAlbums AS (
