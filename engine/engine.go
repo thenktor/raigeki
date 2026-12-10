@@ -111,10 +111,34 @@ func Run(
 	version string,
 	commit string,
 ) error {
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, os.Interrupt, syscall.SIGINT, syscall.SIGTERM)
+	defer signal.Stop(quit)
+	return run(getenv, w, version, commit, quit)
+}
+
+// shutdownGrace is how long the HTTP server may take to finish open requests after
+// a shutdown signal.
+const shutdownGrace = 10 * time.Second
+
+// run is Run with the quit channel as a parameter, so a test can shut the engine
+// down without sending a signal to the test process.
+func run(
+	getenv func(string) string,
+	w io.Writer,
+	version string,
+	commit string,
+	quit <-chan os.Signal,
+) error {
 	l, ctx, err := initLogger(getenv, version, commit, w)
 	if err != nil {
 		log.Fatalf("Engine: %v", err)
 	}
+	// The background tasks run with a context that is canceled on shutdown, so
+	// they stop instead of firing requests into queues that Shutdown() has
+	// already stopped.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 
 	l.Debug().Msg("Engine: Starting application initialization")
 
@@ -274,17 +298,17 @@ func Run(
 	l.Debug().Msg("Engine: Checking import configuration")
 	if !cfg.SkipImport() {
 		safeGo(l, "importer", func() {
-			RunImporter(l, store, mbzC)
+			RunImporter(ctx, store, mbzC)
 		})
 	}
 
 	l.Info().Msg("Engine: Pruning orphaned images")
 	safeGo(l, "prune-orphaned-images", func() {
-		catalog.PruneOrphanedImages(logger.NewContext(l), store)
+		catalog.PruneOrphanedImages(ctx, store)
 	})
 	l.Info().Msg("Engine: Checking image cache migration status")
 	safeGo(l, "migrate-image-cache", func() {
-		catalog.MigrateImageCache(logger.NewContext(l), store)
+		catalog.MigrateImageCache(ctx, store)
 	})
 	l.Info().Msg("Engine: Running duration backfill task")
 	safeGo(l, "backfill-track-durations", func() {
@@ -304,12 +328,20 @@ func Run(
 	}
 	l.Info().Msg("Engine: Validating the listen counters")
 	safeGo(l, "validate-listen-counts", func() {
-		if err := catalog.ValidateListenCounts(logger.NewContext(l), store); err != nil {
+		if err := catalog.ValidateListenCounts(ctx, store); err != nil {
 			l.Err(err).Msg("Engine: Listen count validation failed")
 		}
-		for range time.NewTicker(listenCountCheckInterval).C {
-			if err := catalog.ValidateListenCounts(logger.NewContext(l), store); err != nil {
-				l.Err(err).Msg("Engine: Listen count validation failed")
+		ticker := time.NewTicker(listenCountCheckInterval)
+		defer ticker.Stop()
+		for {
+			// the ticker alone would run forever, the context ends it on shutdown
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if err := catalog.ValidateListenCounts(ctx, store); err != nil {
+					l.Err(err).Msg("Engine: Listen count validation failed")
+				}
 			}
 		}
 	})
@@ -323,17 +355,18 @@ func Run(
 	})
 
 	l.Info().Msg("Engine: Initialization finished")
-	quit := make(chan os.Signal, 1)
-	signal.Notify(quit, os.Interrupt, syscall.SIGINT, syscall.SIGTERM)
 	<-quit
 	l.Info().Msg("Engine: Received server shutdown notice")
+	cancel()
 
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
+	// The HTTP shutdown must not derive from the canceled background context, or
+	// it would return immediately with a context error instead of draining.
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), shutdownGrace)
+	defer shutdownCancel()
 	l.Info().Msg("Engine: Waiting for all processes to finish")
 	mbzC.Shutdown()
 	images.Shutdown()
-	if err := httpServer.Shutdown(ctx); err != nil {
+	if err := httpServer.Shutdown(shutdownCtx); err != nil {
 		l.Fatal().Err(err).Msg("Engine: Error during server shutdown")
 		return err
 	}
@@ -355,7 +388,10 @@ func safeGo(l *zerolog.Logger, task string, fn func()) {
 	}()
 }
 
-func RunImporter(l *zerolog.Logger, store db.DB, mbzc mbz.MusicBrainzCaller) {
+// RunImporter takes the engine's context, which also carries the logger: on
+// shutdown it is canceled, and the backfill it runs at the end must see that.
+func RunImporter(ctx context.Context, store db.DB, mbzc mbz.MusicBrainzCaller) {
+	l := logger.FromContext(ctx)
 	l.Debug().Msg("Importer: Checking for import files...")
 	files, err := os.ReadDir(path.Join(cfg.DBDir(), "import"))
 	if err != nil {
@@ -380,32 +416,32 @@ func RunImporter(l *zerolog.Logger, store db.DB, mbzc mbz.MusicBrainzCaller) {
 		}
 		if strings.Contains(file.Name(), "Streaming_History_Audio") {
 			l.Info().Msgf("Importer: Import file %s detecting as being Spotify export", file.Name())
-			err := importer.ImportSpotifyFile(logger.NewContext(l), store, mbzc, file.Name())
+			err := importer.ImportSpotifyFile(ctx, store, mbzc, file.Name())
 			if err != nil {
 				l.Err(err).Msgf("Importer: Failed to import file: %s", file.Name())
 			}
 		} else if strings.Contains(file.Name(), "maloja") {
 			l.Info().Msgf("Importer: Import file %s detecting as being Maloja export", file.Name())
-			err := importer.ImportMalojaFile(logger.NewContext(l), store, mbzc, file.Name())
+			err := importer.ImportMalojaFile(ctx, store, mbzc, file.Name())
 			if err != nil {
 				l.Err(err).Msgf("Importer: Failed to import file: %s", file.Name())
 			}
 		} else if strings.Contains(file.Name(), "recenttracks") {
 			l.Info().Msgf("Importer: Import file %s detecting as being ghan.nl LastFM export", file.Name())
-			err := importer.ImportLastFMFile(logger.NewContext(l), store, mbzc, file.Name())
+			err := importer.ImportLastFMFile(ctx, store, mbzc, file.Name())
 			if err != nil {
 				l.Err(err).Msgf("Importer: Failed to import file: %s", file.Name())
 			}
 		} else if strings.Contains(file.Name(), "listenbrainz") {
 			l.Info().Msgf("Importer: Import file %s detecting as being ListenBrainz export", file.Name())
-			err := importer.ImportListenBrainzExport(logger.NewContext(l), store, mbzc, file.Name())
+			err := importer.ImportListenBrainzExport(ctx, store, mbzc, file.Name())
 			if err != nil {
 				l.Err(err).Msgf("Importer: Failed to import file: %s", file.Name())
 			}
 		} else if strings.Contains(file.Name(), "raigeki") || strings.Contains(file.Name(), "koito") {
 			// files exported by the previous name still have "koito" in the name
 			l.Info().Msgf("Importer: Import file %s detecting as being Raigeki export", file.Name())
-			err := importer.ImportRaigekiFile(logger.NewContext(l), store, file.Name())
+			err := importer.ImportRaigekiFile(ctx, store, file.Name())
 			if err != nil {
 				l.Err(err).Msgf("Importer: Failed to import file: %s", file.Name())
 			}
@@ -417,7 +453,7 @@ func RunImporter(l *zerolog.Logger, store db.DB, mbzc mbz.MusicBrainzCaller) {
 	// Importers skip the per-listen duration lookup to save one MusicBrainz
 	// request per track; fill the gaps afterwards in a single pass.
 	l.Info().Msg("Importer: Filling in missing track durations")
-	if err := catalog.BackfillTrackDurations(logger.NewContext(l), store, mbzc); err != nil {
+	if err := catalog.BackfillTrackDurations(ctx, store, mbzc); err != nil {
 		l.Err(err).Msg("Importer: Failed to backfill track durations")
 	}
 }
