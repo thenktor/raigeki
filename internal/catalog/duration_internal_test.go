@@ -224,3 +224,58 @@ func TestBackfillTrackDurationsFillsFromTheMusicServer(t *testing.T) {
 	assert.Zero(t, mbzc.TrackCalls, "a track the music server knew was asked about twice")
 	assert.EqualValues(t, 187, store.written[1])
 }
+
+// A hit without a length must not be counted as filled: duration 0 is "unknown" in
+// the schema, the write would be skipped, and the summary would still say the server
+// filled the track. It is no hit — MusicBrainz is asked instead.
+func TestBackfillTrackDurationsTreatsAZeroLengthHitAsNoHit(t *testing.T) {
+	const tracks = 3
+	store := newDurationStoreStub(tracks)
+	known := map[uuid.UUID]*mbz.MusicBrainzTrack{}
+	for _, track := range store.tracks {
+		known[*track.MbzID] = &mbz.MusicBrainzTrack{LengthMs: 200000}
+	}
+	mbzc := &mbz.MbzMockCaller{Tracks: known}
+
+	old := backfillDurations
+	t.Cleanup(func() { backfillDurations = old })
+	asked := 0
+	backfillDurations = func(ctx context.Context, store durationStore, track *models.Track) (int32, bool, error) {
+		asked++
+		return 0, true, nil // a hit that carries no length
+	}
+
+	var logs bytes.Buffer
+	l := zerolog.New(&logs)
+	require.NoError(t, BackfillTrackDurations(logger.NewContext(&l), store, mbzc))
+
+	assert.Equal(t, tracks, asked)
+	assert.Equal(t, tracks, mbzc.TrackCalls, "a zero-length hit must not stop the MusicBrainz lookup")
+	assert.Contains(t, logs.String(), fmt.Sprintf(
+		"Backfill complete: %d checked, 0 filled from the music server, %d from MusicBrainz", tracks, tracks))
+	assert.EqualValues(t, 200, store.written[1], "the duration comes from MusicBrainz, not from the empty hit")
+}
+
+// A MusicBrainz length under a second truncates to zero, and zero is "no duration":
+// the track must not be written and not counted as filled, otherwise it is asked
+// again on every start while the log says it was.
+func TestBackfillTrackDurationsIgnoresASubSecondLength(t *testing.T) {
+	const tracks = 3
+	store := newDurationStoreStub(tracks)
+	noMusicServer(t)
+	short := map[uuid.UUID]*mbz.MusicBrainzTrack{}
+	for _, track := range store.tracks {
+		short[*track.MbzID] = &mbz.MusicBrainzTrack{LengthMs: 500}
+	}
+	mbzc := &mbz.MbzMockCaller{Tracks: short}
+
+	var logs bytes.Buffer
+	l := zerolog.New(&logs)
+	require.NoError(t, BackfillTrackDurations(logger.NewContext(&l), store, mbzc))
+
+	assert.Equal(t, tracks, mbzc.TrackCalls)
+	assert.Empty(t, store.written, "a sub-second length must not be written as a duration")
+	assert.Contains(t, logs.String(), fmt.Sprintf(
+		"Backfill complete: %d checked, 0 filled from the music server, 0 from MusicBrainz", tracks))
+	assert.Contains(t, logs.String(), fmt.Sprintf("%d tracks still have no duration", tracks))
+}

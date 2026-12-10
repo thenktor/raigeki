@@ -84,6 +84,9 @@ func BackfillTrackDurations(
 		}
 
 		for _, track := range tracks {
+			// The cursor moves past every track of the page, filled or not: a track
+			// that stays without a duration is not asked again in this pass, it is
+			// a candidate again on the next start.
 			from = track.ID
 			checked++
 
@@ -117,7 +120,11 @@ func BackfillTrackDurations(
 							return nil
 						}
 					}
-				case ok:
+				// A hit without a length is no hit: duration 0 is "unknown" in the
+				// schema and UpdateTrack would write nothing, while the run would
+				// still count the track as filled. The default branch treats it as
+				// "no hit" and MusicBrainz is asked.
+				case ok && seconds > 0:
 					serverErrs = 0
 					if err := store.UpdateTrack(ctx, db.UpdateTrackOpts{
 						ID:             track.ID,
@@ -170,7 +177,10 @@ func BackfillTrackDurations(
 			}
 			mbErrs = 0
 
-			if mbzTrack.LengthMs <= 0 {
+			// Under a second truncates to 0, and 0 is "no duration" in the schema:
+			// the write would be skipped but the track counted as filled, so it
+			// would be asked again on every start while the log says it was not.
+			if mbzTrack.LengthMs < 1000 {
 				l.Debug().
 					Int32("track_id", track.ID).
 					Str("title", track.Title).
