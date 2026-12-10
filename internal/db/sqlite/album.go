@@ -540,110 +540,39 @@ func (s *Sqlite) GetTopAlbumsPaginated(ctx context.Context, opts db.GetItemsOpts
 
 	var rows *sql.Rows
 	var err error
+	var query string
+	var args []any
 
 	if opts.ArtistID != 0 {
-		var query string
-		var args []any
 		if isAllTime(opts.Timeframe) {
 			// at all time the per-track listen counter answers directly, the
 			// listens table is not scanned at all
-			query = `
-				WITH RankedAlbums AS (
-					SELECT t.release_id AS release_id,
-						   SUM(t.listen_count) AS listen_count,
-						   COALESCE(SUM(t.listen_count * t.duration), 0) AS time_listened,
-						   RANK() OVER (ORDER BY SUM(t.listen_count) DESC) AS rank,
-						   COUNT(*) OVER () AS total_count
-					FROM tracks t
-					JOIN artist_releases ar ON ar.release_id = t.release_id
-					WHERE ar.artist_id = ? AND t.listen_count > 0
-					GROUP BY t.release_id
-					ORDER BY listen_count DESC, release_id
-					LIMIT ? OFFSET ?
-				)` + finalSelect
+			query = counterGroupedCTE("RankedAlbums",
+				"tracks t JOIN artist_releases ar ON ar.release_id = t.release_id",
+				"ar.artist_id = ? AND t.listen_count > 0", "t.release_id", "release_id") + finalSelect
 			args = []any{opts.ArtistID, opts.Limit, offset}
 		} else {
-			// listens grouped per track first (covering index), joins once per
-			// track group instead of once per listen
-			query = `
-				WITH TrackListens AS (
-					SELECT track_id, COUNT(*) AS listen_count
-					FROM listens
-					WHERE listened_at BETWEEN ? AND ?
-					GROUP BY track_id
-				),
-				AlbumCounts AS (
-					SELECT t.release_id,
-						   SUM(tl.listen_count) AS listen_count,
-						   COALESCE(SUM(tl.listen_count * t.duration), 0) AS time_listened
-					FROM TrackListens tl
-					JOIN tracks t ON t.id = tl.track_id
-					JOIN artist_releases ar ON ar.release_id = t.release_id
-					WHERE ar.artist_id = ?
-					GROUP BY t.release_id
-				),
-				RankedAlbums AS (
-					SELECT release_id, listen_count, time_listened,
-						   RANK() OVER (ORDER BY listen_count DESC) AS rank,
-						   COUNT(*) OVER () AS total_count
-					FROM AlbumCounts
-					ORDER BY listen_count DESC, release_id
-					LIMIT ? OFFSET ?
-				)` + finalSelect
+			query = trackListensCTE +
+				periodAggCTE("AlbumCounts", "t.release_id", " JOIN artist_releases ar ON ar.release_id = t.release_id WHERE ar.artist_id = ?") +
+				rankedPeriodCTE("AlbumCounts", "RankedAlbums", "release_id") +
+				finalSelect
 			args = []any{t1.Unix(), t2.Unix(), opts.ArtistID, opts.Limit, offset}
 		}
-		rows, err = s.db.QueryContext(ctx, query, args...)
 	} else {
-		var query string
-		var args []any
 		if isAllTime(opts.Timeframe) {
-			// at all time the per-track listen counter answers directly, the
-			// listens table is not scanned at all
-			query = `
-				WITH RankedAlbums AS (
-					SELECT t.release_id AS release_id,
-						   SUM(t.listen_count) AS listen_count,
-						   COALESCE(SUM(t.listen_count * t.duration), 0) AS time_listened,
-						   RANK() OVER (ORDER BY SUM(t.listen_count) DESC) AS rank,
-						   COUNT(*) OVER () AS total_count
-					FROM tracks t
-					WHERE t.listen_count > 0
-					GROUP BY t.release_id
-					ORDER BY listen_count DESC, release_id
-					LIMIT ? OFFSET ?
-				)` + finalSelect
+			query = counterGroupedCTE("RankedAlbums",
+				"tracks t", "t.listen_count > 0", "t.release_id", "release_id") + finalSelect
 			args = []any{opts.Limit, offset}
 		} else {
-			// listens grouped per track first (covering index), join once per
-			// track group instead of once per listen
-			query = `
-				WITH TrackListens AS (
-					SELECT track_id, COUNT(*) AS listen_count
-					FROM listens
-					WHERE listened_at BETWEEN ? AND ?
-					GROUP BY track_id
-				),
-				AlbumCounts AS (
-					SELECT t.release_id,
-						   SUM(tl.listen_count) AS listen_count,
-						   COALESCE(SUM(tl.listen_count * t.duration), 0) AS time_listened
-					FROM TrackListens tl
-					JOIN tracks t ON t.id = tl.track_id
-					GROUP BY t.release_id
-				),
-				RankedAlbums AS (
-					SELECT release_id, listen_count, time_listened,
-						   RANK() OVER (ORDER BY listen_count DESC) AS rank,
-						   COUNT(*) OVER () AS total_count
-					FROM AlbumCounts
-					ORDER BY listen_count DESC, release_id
-					LIMIT ? OFFSET ?
-				)` + finalSelect
+			query = trackListensCTE +
+				periodAggCTE("AlbumCounts", "t.release_id", "") +
+				rankedPeriodCTE("AlbumCounts", "RankedAlbums", "release_id") +
+				finalSelect
 			args = []any{t1.Unix(), t2.Unix(), opts.Limit, offset}
 		}
-		rows, err = s.db.QueryContext(ctx, query, args...)
 	}
 
+	rows, err = s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("GetTopAlbumsPaginated: %w", err)
 	}

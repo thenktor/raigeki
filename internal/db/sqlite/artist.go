@@ -459,51 +459,17 @@ func (s *Sqlite) GetTopArtistsPaginated(ctx context.Context, opts db.GetItemsOpt
 	var query string
 	var args []any
 	if isAllTime(opts.Timeframe) {
-		// At all time the per-track listen counter answers directly and the
-		// listens table is not scanned at all.
-		query = `
-			WITH RankedArtists AS (
-				SELECT at2.artist_id AS artist_id,
-					   SUM(t.listen_count) AS listen_count,
-					   COALESCE(SUM(t.listen_count * t.duration), 0) AS time_listened,
-					   RANK() OVER (ORDER BY SUM(t.listen_count) DESC) AS rank,
-					   COUNT(*) OVER () AS total_count
-				FROM artist_tracks at2
-				JOIN tracks t ON t.id = at2.track_id
-				WHERE t.listen_count > 0
-				GROUP BY at2.artist_id
-				ORDER BY listen_count DESC, artist_id
-				LIMIT ? OFFSET ?
-			)` + finalSelect
+		// at all time the per-track listen counter answers directly, the
+		// listens table is not scanned at all
+		query = counterGroupedCTE("RankedArtists",
+			"artist_tracks at2 JOIN tracks t ON t.id = at2.track_id",
+			"t.listen_count > 0", "at2.artist_id", "artist_id") + finalSelect
 		args = []any{opts.Limit, offset}
 	} else {
-		// For a period the listens are grouped per track first (the covering index
-		// idx_listens_listened_at_track_id serves that without touching the table),
-		// and the joins run once per track group instead of once per listen row.
-		query = `
-			WITH TrackListens AS (
-				SELECT track_id, COUNT(*) AS listen_count
-				FROM listens
-				WHERE listened_at BETWEEN ? AND ?
-				GROUP BY track_id
-			),
-			ArtistCounts AS (
-				SELECT at2.artist_id,
-					   SUM(tl.listen_count) AS listen_count,
-					   COALESCE(SUM(tl.listen_count * t.duration), 0) AS time_listened
-				FROM TrackListens tl
-				JOIN tracks t ON t.id = tl.track_id
-				JOIN artist_tracks at2 ON at2.track_id = t.id
-				GROUP BY at2.artist_id
-			),
-			RankedArtists AS (
-				SELECT artist_id, listen_count, time_listened,
-					   RANK() OVER (ORDER BY listen_count DESC) AS rank,
-					   COUNT(*) OVER () AS total_count
-				FROM ArtistCounts
-				ORDER BY listen_count DESC, artist_id
-				LIMIT ? OFFSET ?
-			)` + finalSelect
+		query = trackListensCTE +
+			periodAggCTE("ArtistCounts", "at2.artist_id", " JOIN artist_tracks at2 ON at2.track_id = t.id") +
+			rankedPeriodCTE("ArtistCounts", "RankedArtists", "artist_id") +
+			finalSelect
 		args = []any{t1.Unix(), t2.Unix(), opts.Limit, offset}
 	}
 
