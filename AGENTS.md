@@ -49,6 +49,9 @@ ships the old assets without a word.
   `SET`, `FIX`, `DESTROY_AND_RESTORE`; `cleanup-by-subsonic` asks for
   `DELETE_MORE_THAN_10` above ten listens) and `-force` skips the question. New
   commands that delete follow that pattern instead of inventing their own.
+* A command that touches many rows shows only what it changes in the summary before
+  the confirmation: what it leaves alone is counted. `-show-all` brings those entries
+  back, so the question stays about the change and the whole picture stays reachable.
 * A new command needs four places: an entry in `commands()` in `main.go`, a line in
   the overview in `README.md`, a row in the table at the top of
   `docs-hugo/content/reference/commands.md`, and a section explaining it further down
