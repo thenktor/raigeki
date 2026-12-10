@@ -44,14 +44,14 @@ func SearchSongs(ctx context.Context, query string) ([]Song, error) {
 	if query == "" {
 		return nil, fmt.Errorf("SearchSongs: empty query")
 	}
-	if !imgsrc.subsonicEnabled {
+	if !src.subsonicEnabled {
 		return nil, fmt.Errorf("SearchSongs: subsonic is not configured")
 	}
 	l := logger.FromContext(ctx)
 	resp := new(subsonicSongResponse)
 	// the client carries the auth parameters of the instance
-	endpoint := fmt.Sprintf(subsonicSongSearchFmtStr, imgsrc.subsonicC.authParams, url.QueryEscape(query))
-	if err := imgsrc.subsonicC.getEntity(ctx, endpoint, resp); err != nil {
+	endpoint := fmt.Sprintf(subsonicSongSearchFmtStr, src.subsonicC.authParams, url.QueryEscape(query))
+	if err := src.subsonicC.getEntity(ctx, endpoint, resp); err != nil {
 		return nil, fmt.Errorf("SearchSongs: %w", err)
 	}
 	// A failed status is an answer without songs, and it used to look like one: a

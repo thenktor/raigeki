@@ -30,11 +30,11 @@ func withSongs(t *testing.T, songs []Song) {
 	}))
 	t.Cleanup(srv.Close)
 
-	oldEnabled, oldC := imgsrc.subsonicEnabled, imgsrc.subsonicC
-	imgsrc.subsonicEnabled = true
-	imgsrc.subsonicC = &SubsonicClient{url: srv.URL, authParams: "u=test", requestQueue: queue.NewRequestQueue(5, 5)}
+	oldEnabled, oldC := src.subsonicEnabled, src.subsonicC
+	src.subsonicEnabled = true
+	src.subsonicC = &SubsonicClient{url: srv.URL, authParams: "u=test", requestQueue: queue.NewRequestQueue(5, 5)}
 	t.Cleanup(func() {
-		imgsrc.subsonicEnabled, imgsrc.subsonicC = oldEnabled, oldC
+		src.subsonicEnabled, src.subsonicC = oldEnabled, oldC
 	})
 }
 
@@ -154,11 +154,11 @@ func TestSearchSongsReportsAFailedStatus(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	oldEnabled, oldC := imgsrc.subsonicEnabled, imgsrc.subsonicC
-	imgsrc.subsonicEnabled = true
-	imgsrc.subsonicC = &SubsonicClient{url: srv.URL, authParams: "u=test", requestQueue: queue.NewRequestQueue(5, 5)}
+	oldEnabled, oldC := src.subsonicEnabled, src.subsonicC
+	src.subsonicEnabled = true
+	src.subsonicC = &SubsonicClient{url: srv.URL, authParams: "u=test", requestQueue: queue.NewRequestQueue(5, 5)}
 	t.Cleanup(func() {
-		imgsrc.subsonicEnabled, imgsrc.subsonicC = oldEnabled, oldC
+		src.subsonicEnabled, src.subsonicC = oldEnabled, oldC
 	})
 
 	_, err := SearchSongs(context.Background(), "Creep")
@@ -181,11 +181,11 @@ func TestSongByTitleWithEmptyTitleIsNoHit(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	oldEnabled, oldC := imgsrc.subsonicEnabled, imgsrc.subsonicC
-	imgsrc.subsonicEnabled = true
-	imgsrc.subsonicC = &SubsonicClient{url: srv.URL, authParams: "u=test", requestQueue: queue.NewRequestQueue(5, 5)}
+	oldEnabled, oldC := src.subsonicEnabled, src.subsonicC
+	src.subsonicEnabled = true
+	src.subsonicC = &SubsonicClient{url: srv.URL, authParams: "u=test", requestQueue: queue.NewRequestQueue(5, 5)}
 	t.Cleanup(func() {
-		imgsrc.subsonicEnabled, imgsrc.subsonicC = oldEnabled, oldC
+		src.subsonicEnabled, src.subsonicC = oldEnabled, oldC
 	})
 
 	song, ok, err := SongByTitle(context.Background(), "  ", "Gamma Ray", "Somewhere Out In Space")

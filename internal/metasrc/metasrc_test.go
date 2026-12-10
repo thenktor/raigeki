@@ -77,7 +77,7 @@ func TestGetArtistImageWithoutAliasesDoesNotPanic(t *testing.T) {
 func TestGetAlbumImageWhenCoverArtArchiveFailsDoesNotPanic(t *testing.T) {
 	initProviders(t)
 
-	imgsrc.caaEnabled = true
+	src.caaEnabled = true
 	backup := caaBaseUrl
 	caaBaseUrl = "http://127.0.0.1:1" // nothing listens there
 	defer func() { caaBaseUrl = backup }()
@@ -112,7 +112,7 @@ func TestGetAlbumImageGivesUpOnASlowCoverArtArchive(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	imgsrc.caaEnabled = true
+	src.caaEnabled = true
 	backupUrl, backupTimeout := caaBaseUrl, caaClient.Timeout
 	caaBaseUrl, caaClient.Timeout = srv.URL, 100*time.Millisecond
 	defer func() { caaBaseUrl, caaClient.Timeout = backupUrl, backupTimeout }()
