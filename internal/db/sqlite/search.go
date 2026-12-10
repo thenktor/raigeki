@@ -76,12 +76,6 @@ func (s *Sqlite) SearchArtists(ctx context.Context, q string) ([]*models.Artist,
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	// The loop above ran the rows to exhaustion, which releases the connection;
-	// the explicit Close before the per-item lookups keeps that invariant visible
-	// even if the lookups ever move back into the loop (on the in-memory store
-	// with its single connection that would deadlock). The defer covers the
-	// error paths.
-	rows.Close()
 
 	top := sliceTopN(candidates, func(c candidate) float64 { return c.score }, 8)
 	out := make([]*models.Artist, len(top))
