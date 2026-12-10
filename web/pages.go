@@ -129,7 +129,7 @@ func (s *Server) activity(ctx context.Context, loc *time.Location, opts db.Liste
 }
 
 func (s *Server) topArtists(ctx context.Context, tf db.Timeframe, limit int) *itemList {
-	list := newItemList("top-artists", "Top artists", "/chart/top/artists?period="+string(tf.Period))
+	list := newItemList("top-artists", "Top Artists", "/chart/top/artists?period="+string(tf.Period))
 	res, err := s.store.GetTopArtistsPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: limit, Timeframe: tf})
 	if err != nil {
 		return list.finish()
@@ -139,7 +139,7 @@ func (s *Server) topArtists(ctx context.Context, tf db.Timeframe, limit int) *it
 }
 
 func (s *Server) topAlbums(ctx context.Context, tf db.Timeframe, limit int) *itemList {
-	list := newItemList("top-albums", "Top albums", "/chart/top/albums?period="+string(tf.Period))
+	list := newItemList("top-albums", "Top Albums", "/chart/top/albums?period="+string(tf.Period))
 	res, err := s.store.GetTopAlbumsPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: limit, Timeframe: tf})
 	if err != nil {
 		return list.finish()
@@ -149,7 +149,7 @@ func (s *Server) topAlbums(ctx context.Context, tf db.Timeframe, limit int) *ite
 }
 
 func (s *Server) topTracks(ctx context.Context, tf db.Timeframe, limit int) *itemList {
-	list := newItemList("top-tracks", "Top tracks", "/chart/top/tracks?period="+string(tf.Period))
+	list := newItemList("top-tracks", "Top Tracks", "/chart/top/tracks?period="+string(tf.Period))
 	res, err := s.store.GetTopTracksPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: limit, Timeframe: tf})
 	if err != nil {
 		return list.finish()
@@ -186,9 +186,9 @@ type chartsPage struct {
 }
 
 var chartKinds = map[string]string{
-	"albums":  "Top albums",
-	"artists": "Top artists",
-	"tracks":  "Top tracks",
+	"albums":  "Top Albums",
+	"artists": "Top Artists",
+	"tracks":  "Top Tracks",
 }
 
 func (s *Server) chartsPage(w http.ResponseWriter, r *http.Request) {
@@ -445,9 +445,9 @@ func (s *Server) rewindPage(w http.ResponseWriter, r *http.Request) {
 		Years:   rewindYears(years, year, month),
 		Months:  rewindMonths(year, month),
 		Summary: sm,
-		Artists: &itemList{Title: "Top artists", Items: artistRows(sm.TopArtists)},
-		Albums:  &itemList{Title: "Top albums", Items: albumRows(sm.TopAlbums)},
-		Tracks:  &itemList{Title: "Top tracks", Items: trackRows(sm.TopTracks)},
+		Artists: &itemList{Title: "Top Artists", Items: artistRows(sm.TopArtists)},
+		Albums:  &itemList{Title: "Top Albums", Items: albumRows(sm.TopAlbums)},
+		Tracks:  &itemList{Title: "Top Tracks", Items: trackRows(sm.TopTracks)},
 	}
 	page.Artists.finish()
 	page.Albums.finish()

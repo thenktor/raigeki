@@ -158,11 +158,12 @@ func TestPagesRender(t *testing.T) {
 		want []string
 	}{
 		// track and listen rows link the artist, album rows keep the plain name
-		{"/", []string{"Your Listening", "Test Artist", "Test Track", "Top Artists", `class="ph artist"`, `class="ph disc"`, artistSub, itemRank}},
+		// the list headings, by their markup: the navigation carries the same words
+		{"/", []string{"Your Listening", "Test Artist", "Test Track", "<h2>Top Artists</h2>", `class="ph artist"`, `class="ph disc"`, artistSub, itemRank}},
 		{"/listens", []string{"Listens", "Test Track", artistSub}},
-		{"/chart/top/artists", []string{"Top artists", "Test Artist", `class="ph artist"`, itemRank}},
-		{"/chart/top/albums", []string{"Top albums", "Test Album", artistSub, itemRank}},
-		{"/chart/top/tracks", []string{"Top tracks", "Test Track", artistSub, itemRank}},
+		{"/chart/top/artists", []string{"<h1>Top Artists</h1>", "Test Artist", `class="ph artist"`, itemRank}},
+		{"/chart/top/albums", []string{"<h1>Top Albums</h1>", "Test Album", artistSub, itemRank}},
+		{"/chart/top/tracks", []string{"<h1>Top Tracks</h1>", "Test Track", artistSub, itemRank}},
 		{"/rewind", []string{"Rewind"}},
 		{"/artist/1", []string{"Test Artist", "listens", `class="ph xl artist"`, `href="https://musicbrainz.org/artist/11111111-1111-1111-1111-111111111111"`}},
 		// albums and tracks without artwork fall back to the disc, artists to the silhouette
@@ -207,7 +208,7 @@ func TestHTMXReturnsFragment(t *testing.T) {
 	if strings.Contains(body, "<html") || strings.Contains(body, "<aside") {
 		t.Fatalf("expected a fragment, got a full page:\n%s", body)
 	}
-	if !strings.Contains(body, "Top artists") {
+	if !strings.Contains(body, "Top Artists") {
 		t.Fatalf("fragment missing content")
 	}
 }

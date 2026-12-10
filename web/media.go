@@ -96,12 +96,12 @@ func (s *Server) artistPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	tf := db.Timeframe{Period: db.PeriodAllTime, Timezone: loc}
-	page.TopAlbums = newItemList("artist-albums", "Top albums", "")
+	page.TopAlbums = newItemList("artist-albums", "Top Albums", "")
 	if res, err := s.store.GetTopAlbumsPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: 10, Timeframe: tf, ArtistID: int(id)}); err == nil {
 		page.TopAlbums.Items = albumRows(res.Items)
 	}
 	page.TopAlbums.finish()
-	page.TopTracks = newItemList("artist-tracks", "Top tracks", "")
+	page.TopTracks = newItemList("artist-tracks", "Top Tracks", "")
 	if res, err := s.store.GetTopTracksPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: 10, Timeframe: tf, ArtistID: int(id)}); err == nil {
 		page.TopTracks.Items = trackRows(res.Items)
 	}
