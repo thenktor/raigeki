@@ -28,6 +28,16 @@ type mergePlan struct {
 	keepID, dropID int32
 }
 
+// duplicateGroup is one group of entries that spell the same name, with the plan the
+// report made for it.
+type duplicateGroup struct {
+	members []db.DuplicateItem
+	keepID  int32
+	drop    []int32
+	// reason says why a group stays untouched; it is empty for a group that is merged.
+	reason string
+}
+
 // duplicateMergeSets resolve a group by kind, using the same store calls the
 // merge-artist/-album/-track commands use.
 var duplicateMergeSets = map[string]mergeSet{
@@ -40,7 +50,7 @@ var duplicateMergeSets = map[string]mergeSet{
 // letters, surrounding spaces. Those are candidates for a merge, not necessarily
 // the same thing — "WIZO" and "Wizo" usually are, "Oomph!" and "OOMPH!" too, but a
 // human has to look at every group.
-func FindDuplicates(getenv func(string) string, w io.Writer, confirm io.Reader, version, commit, kind string, loose int, fix string, force bool) error {
+func FindDuplicates(getenv func(string) string, w io.Writer, confirm io.Reader, version, commit, kind string, loose int, fix string, force, showAll bool) error {
 	if fix != "" && !isFixMethod(fix) {
 		return fmt.Errorf("FindDuplicates: unknown fix method %q, use one of %s", fix, strings.Join(fixMethods, ", "))
 	}
@@ -60,7 +70,7 @@ func FindDuplicates(getenv func(string) string, w io.Writer, confirm io.Reader, 
 	}
 	defer store.Close(ctx)
 
-	if err := findDuplicatesData(ctx, l, store, w, confirm, kind, loose, fix, force); err != nil {
+	if err := findDuplicatesData(ctx, l, store, w, confirm, kind, loose, fix, force, showAll); err != nil {
 		return fmt.Errorf("FindDuplicates: %w", err)
 	}
 	return nil
@@ -86,7 +96,7 @@ func isDuplicateKind(kind string) bool {
 
 // findDuplicatesData is the part that reads and groups, separated so a test can hand
 // in its own store.
-func findDuplicatesData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, confirm io.Reader, kind string, loose int, fix string, force bool) error {
+func findDuplicatesData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, confirm io.Reader, kind string, loose int, fix string, force, showAll bool) error {
 	if loose < looseNone || loose > looseDiacritics {
 		return fmt.Errorf("unknown loose level %d, use one of %d, %d, %d", loose, looseNone, loosePunctuation, looseDiacritics)
 	}
@@ -107,8 +117,7 @@ func findDuplicatesData(ctx context.Context, l *zerolog.Logger, store db.DB, w i
 	}
 
 	var planned []mergePlan
-	skipped := 0
-	groups := 0
+	found, skipped := 0, 0
 	for _, loader := range loaders {
 		if kind != "" && kind != loader.kind {
 			continue
@@ -125,31 +134,44 @@ func findDuplicatesData(ctx context.Context, l *zerolog.Logger, store db.DB, w i
 			if len(section.items) == 0 {
 				continue
 			}
-			groups += len(section.items)
-			writeDuplicateGroups(w, loader.kind, section.what, section.items, fix, &planned, &skipped)
+			found += len(section.items)
+			groups, groupSkipped := planDuplicateGroups(section.items, fix, showAll)
+			skipped += groupSkipped
+			if len(groups) == 0 {
+				continue
+			}
+			writeDuplicateGroups(w, loader.kind, section.what, groups, fix, &planned)
 		}
 	}
 
-	if groups == 0 {
+	if found == 0 {
 		fmt.Fprintln(w, "No entries differ only in spelling.")
 		return nil
 	}
 	fmt.Fprintln(w, "\"same spelling\" is a duplicate for sure; \"spelling differs\" needs an eye.")
-	fmt.Fprintf(w, "\n%s in total.\n", pluralGroups(groups))
+	fmt.Fprintf(w, "\n%s in total.\n", pluralGroups(found))
+	if skipped > 0 && !showAll {
+		// the list is short, say so and how to get the whole picture
+		if skipped == 1 {
+			fmt.Fprintln(w, "1 group is left alone and not listed; -show-all shows it.")
+		} else {
+			fmt.Fprintf(w, "%d groups are left alone and not listed; -show-all shows them.\n", skipped)
+		}
+	}
 
 	if fix == "" {
 		fmt.Fprintln(w, "The first line of a group has the most listens — that is the one to keep. When")
 		fmt.Fprintln(w, "you are sure, merge the others into it, for artists:")
 		fmt.Fprintln(w, "  raigeki merge-artist -into-id <keep> -from-id <remove>")
-		return fmt.Errorf("%s, see above", pluralGroups(groups))
+		return fmt.Errorf("%s, see above", pluralGroups(found))
 	}
 
 	if len(planned) == 0 {
-		fmt.Fprintf(w, "Nothing to merge by %s; %d groups have no clear winner.\n", fix, skipped)
-		return fmt.Errorf("%s, none of them by %s", pluralGroups(groups), fix)
+		fmt.Fprintf(w, "Nothing to merge by %s; no group has a clear winner.\n", fix)
+		return fmt.Errorf("%s, none of them by %s", pluralGroups(found), fix)
 	}
 
-	question := fmt.Sprintf("This merges %s by %s; %d groups have no clear winner and stay untouched.",
+	question := fmt.Sprintf("This applies %s by %s; groups without a clear winner stay untouched (%d).",
 		pluralMerges(len(planned)), fix, skipped)
 	ok, err := confirmed(w, confirm, force, question, "MERGE")
 	if err != nil {
@@ -346,8 +368,30 @@ func looseDescription(loose int) string {
 	}
 }
 
+// planDuplicateGroups annotates every group with what the run would do with it. The
+// groups that stay untouched are left out unless showAll asks for the whole picture:
+// the summary in front of the confirmation is what the run changes, not what it
+// looked at. The number of groups that were left out is returned, because the
+// question counts them.
+func planDuplicateGroups(groups [][]db.DuplicateItem, fix string, showAll bool) (planned []duplicateGroup, skipped int) {
+	for _, members := range groups {
+		group := duplicateGroup{members: members}
+		if fix != "" {
+			group.keepID, group.drop, group.reason = planGroupFix(members, fix)
+			if len(group.drop) == 0 {
+				skipped++
+				if !showAll {
+					continue
+				}
+			}
+		}
+		planned = append(planned, group)
+	}
+	return planned, skipped
+}
+
 // writeDuplicateGroups prints one block per group, annotations for -fix included.
-func writeDuplicateGroups(w io.Writer, kind, what string, groups [][]db.DuplicateItem, fix string, planned *[]mergePlan, skipped *int) {
+func writeDuplicateGroups(w io.Writer, kind, what string, groups []duplicateGroup, fix string, planned *[]mergePlan) {
 	title := strings.ToUpper(kind[:1]) + kind[1:] + "s, " + what
 	fmt.Fprintf(w, "%s (%s)\n", title, pluralGroups(len(groups)))
 
@@ -362,8 +406,8 @@ func writeDuplicateGroups(w io.Writer, kind, what string, groups [][]db.Duplicat
 		fmt.Fprint(table, "ARTIST\t")
 	}
 	fmt.Fprintln(table, "MBID\tLISTENS")
-	for _, members := range groups {
-		for _, item := range members {
+	for _, group := range groups {
+		for _, item := range group.members {
 			mbz := "-"
 			if item.HasMbz {
 				mbz = "yes"
@@ -378,14 +422,12 @@ func writeDuplicateGroups(w io.Writer, kind, what string, groups [][]db.Duplicat
 			fmt.Fprintf(table, "%s\t%d\n", mbz, item.Listens)
 		}
 		if fix != "" {
-			keepID, drop, reason := planGroupFix(members, fix)
-			if len(drop) == 0 {
-				*skipped++
-				fmt.Fprintf(table, "\t\t\tskipped: %s\n", reason)
+			if len(group.drop) == 0 {
+				fmt.Fprintf(table, "\t\t\tskipped: %s\n", group.reason)
 			} else {
-				fmt.Fprintf(table, "\t\t\tmerge %v into %d (%s)\n", drop, keepID, fix)
-				for _, dropID := range drop {
-					*planned = append(*planned, mergePlan{kind: kind, keepID: keepID, dropID: dropID})
+				fmt.Fprintf(table, "\t\t\tmerge %v into %d (%s)\n", group.drop, group.keepID, fix)
+				for _, dropID := range group.drop {
+					*planned = append(*planned, mergePlan{kind: kind, keepID: group.keepID, dropID: dropID})
 				}
 			}
 		}

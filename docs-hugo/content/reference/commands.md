@@ -223,8 +223,18 @@ Each group shows what would happen, or why not:
 
 Merging is not undoable, so the command asks for the word `MERGE` (`-force` skips it)
 and names how many merges it is about to do. Groups without a clear winner are left
-alone and counted in the summary; the command then exits `1`, because there is
-something left to decide by hand.
+alone: the summary counts them but does not list them, because they are not part of
+what the question is about. `-show-all` lists the whole report, with the reason a
+group stays untouched:
+
+```
+1 group is left alone and not listed; -show-all shows it.
+
+This applies 1 merge by listens; groups without a clear winner stay untouched (1).
+```
+
+The command exits `1` when something is left, because there is a decision to make by
+hand.
 
 Resolving a group is a merge, which is not undoable — for artists:
 
@@ -629,7 +639,22 @@ authentication parameter survives. During a run it says every five seconds how f
 is, because a thousand albums take a minute.
 
 The report has a table per outcome: what can be renamed, what would be a merge, and
-what is skipped — with the reason in the last column.
+what is skipped — with the reason in the last column. Without `-fix-it` that is the
+whole picture, because the report is all the command does.
+
+With `-fix-it` the summary in front of the question is what the run changes: the
+skipped rows are counted in the closing line but not listed, and the rows with an
+existing target stay out unless `-merge` is given. `-show-all` lists them anyway:
+
+```
+Skipped (9)
+  not listed, -show-all shows them
+
+12 checked: 2 to rename, 7 already correct, 1 with an existing target, 0 suspicious, 0 without an album name, 0 not found, 0 failed
+```
+
+The closing line always counts every outcome, so nothing that was looked at goes
+unmentioned.
 
 ### Albums with a MusicBrainz ID
 
@@ -887,7 +912,27 @@ can only keep an entry, never delete one — "Oomph!" and "Oomph" are the same a
 level `1`.
 
 What the server does not know is printed with its listen count and then deleted, with
-the cascade of the matching `delete-…` command. The command asks for `DELETE`, and
+the cascade of the matching `delete-…` command:
+
+```
+...
+LISTENS  ID     ARTIST
+     26  8190   Ghosts
+
+1 of 2 artists is unknown to the music server.
+```
+
+That list is the deletion list: the entries the server knows are counted, not printed.
+`-show-all` lists them too and adds a `STATE` column, `delete` for a leftover and
+`kept, the music server knows it` for the rest:
+
+```
+LISTENS  ID     ARTIST   STATE
+     26  8190   Ghosts   delete
+      3  9139   Ghost    kept, the music server knows it
+```
+
+The command asks for `DELETE`, and
 above ten listens for `DELETE_MORE_THAN_10`. `-force` skips the question. Five failed
 requests in a row stop the run before anything is deleted, so a server that is down
 cannot turn the library into candidates.

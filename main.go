@@ -104,6 +104,7 @@ type flags struct {
 	pidFile      string
 	limit        int32
 	maxListens   int64
+	showAll      bool
 	loose        int
 	fixBy        string
 	fixIt        bool
@@ -147,9 +148,11 @@ type command struct {
 	// markPrimary registers -primary with a default of false, for add-alias.
 	markPrimary bool
 	// maxListens registers -max-listens, the listen count a cleanup uses as its
-	// threshold; verbose registers -verbose, which lists what a report counted.
+	// threshold; verbose registers -verbose, which lists what a report counted;
+	// showAll registers -show-all, which also lists what a run leaves untouched.
 	maxListens bool
 	verbose    bool
+	showAll    bool
 	// loose registers -loose, how much of a spelling is ignored; fixBy registers
 	// -fix-by, which method resolves a group on its own.
 	loose bool
@@ -294,6 +297,9 @@ func run(args []string, out io.Writer, version, commit string) error {
 		}
 		if cmd.verbose {
 			fs.BoolVar(&f.verbose, "verbose", false, "list the rows the report counted")
+		}
+		if cmd.showAll {
+			fs.BoolVar(&f.showAll, "show-all", false, "also list the entries the run leaves as they are")
 		}
 		if cmd.pidFile {
 			fs.StringVar(&f.pidFile, "pidfile", engine.DefaultPidFile,
@@ -695,8 +701,9 @@ func commands(version, commit string, out io.Writer) []command {
 			loose:        true,
 			fixBy:        true,
 			force:        true,
+			showAll:      true,
 			run: func(f flags) error {
-				return engine.FindDuplicates(readEnvOrFile, out, os.Stdin, version, commit, f.kind, f.loose, f.fixBy, f.force)
+				return engine.FindDuplicates(readEnvOrFile, out, os.Stdin, version, commit, f.kind, f.loose, f.fixBy, f.force, f.showAll)
 			},
 		},
 		{
@@ -708,8 +715,9 @@ func commands(version, commit string, out io.Writer) []command {
 			albumMerge:  true,
 			useSubsonic: true,
 			limit:       true,
+			showAll:     true,
 			run: func(f flags) error {
-				return engine.FixAlbumTitles(readEnvOrFile, out, os.Stdin, version, commit, f.fixIt, f.albumMerge, f.useSubsonic, f.force, f.limit)
+				return engine.FixAlbumTitles(readEnvOrFile, out, os.Stdin, version, commit, f.fixIt, f.albumMerge, f.useSubsonic, f.force, f.showAll, f.limit)
 			},
 		},
 		{
@@ -722,8 +730,9 @@ func commands(version, commit string, out io.Writer) []command {
 			kinds:        engine.CleanupKinds(),
 			maxListens:   true,
 			loose:        true,
+			showAll:      true,
 			run: func(f flags) error {
-				return engine.CleanupBySubsonic(readEnvOrFile, out, os.Stdin, version, commit, f.kind, f.maxListens, f.loose, f.force)
+				return engine.CleanupBySubsonic(readEnvOrFile, out, os.Stdin, version, commit, f.kind, f.maxListens, f.loose, f.force, f.showAll)
 			},
 		},
 		{

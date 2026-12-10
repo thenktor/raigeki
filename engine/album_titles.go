@@ -65,7 +65,7 @@ type albumTitleCheck struct {
 
 // FixAlbumTitles looks up the albums that an import named after their only track
 // and corrects the name from MusicBrainz. Without fixIt it only reports.
-func FixAlbumTitles(getenv func(string) string, w io.Writer, confirm io.Reader, version, commit string, fixIt, merge, useSubsonic, force bool, limit int32) error {
+func FixAlbumTitles(getenv func(string) string, w io.Writer, confirm io.Reader, version, commit string, fixIt, merge, useSubsonic, force, showAll bool, limit int32) error {
 	l, ctx, err := initLogger(getenv, version, commit, w)
 	if err != nil {
 		return fmt.Errorf("FixAlbumTitles: %w", err)
@@ -92,7 +92,7 @@ func FixAlbumTitles(getenv func(string) string, w io.Writer, confirm io.Reader, 
 	}
 	defer store.Close(ctx)
 
-	if err := fixAlbumTitlesData(ctx, l, store, w, confirm, mbz.NewMusicBrainzClient(), fixIt, merge, useSubsonic, force, limit); err != nil {
+	if err := fixAlbumTitlesData(ctx, l, store, w, confirm, mbz.NewMusicBrainzClient(), fixIt, merge, useSubsonic, force, showAll, limit); err != nil {
 		return fmt.Errorf("FixAlbumTitles: %w", err)
 	}
 	return nil
@@ -101,7 +101,7 @@ func FixAlbumTitles(getenv func(string) string, w io.Writer, confirm io.Reader, 
 // FixAlbumTitlesData exposes the deciding part for tests that need the file
 // database, where MergeAlbums can do its work.
 func FixAlbumTitlesData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, confirm io.Reader, mbzc mbz.MusicBrainzCaller, fixIt, merge bool) error {
-	return fixAlbumTitlesData(ctx, l, store, w, confirm, mbzc, fixIt, merge, false, false, 0)
+	return fixAlbumTitlesData(ctx, l, store, w, confirm, mbzc, fixIt, merge, false, false, false, 0)
 }
 
 // writeAlbumTitleConfig prints what the run uses before it starts. The credentials
@@ -151,7 +151,7 @@ func firstRunes(s string, n int) string {
 
 // fixAlbumTitlesData is the part that decides and writes, separated so a test can
 // hand in its own store and caller.
-func fixAlbumTitlesData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, confirm io.Reader, mbzc mbz.MusicBrainzCaller, fixIt, merge, useSubsonic, force bool, limit int32) error {
+func fixAlbumTitlesData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, confirm io.Reader, mbzc mbz.MusicBrainzCaller, fixIt, merge, useSubsonic, force, showAll bool, limit int32) error {
 	albums, err := store.AlbumsNamedAfterTheirTrack(ctx, limit, !useSubsonic)
 	if err != nil {
 		return err
@@ -211,7 +211,11 @@ func fixAlbumTitlesData(ctx context.Context, l *zerolog.Logger, store db.DB, w i
 		checks = append(checks, check)
 	}
 
-	writeAlbumTitleReport(w, checks)
+	// The report in front of the FIX question is what the run will change: the
+	// skipped rows and, without -merge, the rows with an existing target are left out
+	// unless -show-all asks for them. Without -fix-it the report is the whole point,
+	// so nothing is held back; the summary line counts every outcome either way.
+	writeAlbumTitleReport(w, checks, showAll || !fixIt, showAll || !fixIt || merge)
 
 	changes := 0
 	for _, c := range checks {
@@ -346,8 +350,9 @@ func renameAlbumTo(ctx context.Context, store db.DB, albumID int32, title string
 	return store.SetPrimaryAlbumAlias(ctx, albumID, title)
 }
 
-// writeAlbumTitleReport prints one line per album.
-func writeAlbumTitleReport(w io.Writer, checks []albumTitleCheck) {
+// writeAlbumTitleReport prints one line per album, or a note that a group of them is
+// not listed.
+func writeAlbumTitleReport(w io.Writer, checks []albumTitleCheck, showSkipped, showMerge bool) {
 	var rename, merge, skipped []albumTitleCheck
 	summary := map[albumTitleOutcome]int{}
 	for _, c := range checks {
@@ -363,12 +368,28 @@ func writeAlbumTitleReport(w io.Writer, checks []albumTitleCheck) {
 	}
 
 	writeCheckTable(w, "Rename", rename)
-	writeCheckTable(w, "Merge (needs -merge)", merge)
-	writeCheckTable(w, "Skipped", skipped)
+	writeHiddenCheckTable(w, "Merge (needs -merge)", merge, showMerge)
+	writeHiddenCheckTable(w, "Skipped", skipped, showSkipped)
 
 	fmt.Fprintf(w, "\n%d checked: %d to rename, %d already correct, %d with an existing target, %d suspicious, %d without an album name, %d not found, %d failed\n",
 		len(checks), summary[outcomeRename], summary[outcomeSame], summary[outcomeTwin],
 		summary[outcomeSuspicious], summary[outcomeNoAlbumTag], summary[outcomeNotFound], summary[outcomeFailed])
+}
+
+// writeHiddenCheckTable prints the count of one group and says it is not listed, so
+// the reader still sees that the run looked at those albums.
+func writeHiddenCheckTable(w io.Writer, title string, checks []albumTitleCheck, show bool) {
+	if show {
+		writeCheckTable(w, title, checks)
+		return
+	}
+	fmt.Fprintf(w, "%s (%d)\n", title, len(checks))
+	if len(checks) == 0 {
+		fmt.Fprintln(w, "  none")
+	} else {
+		fmt.Fprintln(w, "  not listed, -show-all shows them")
+	}
+	fmt.Fprintln(w)
 }
 
 // writeCheckTable prints one group of the report, so the three outcomes do not have

@@ -101,7 +101,7 @@ func (f *fixture) run(t *testing.T, kind, answer string, stub *serverStub, maxLi
 	set := cleanupKinds[kind]
 	var out bytes.Buffer
 	l := zerolog.Nop()
-	err := cleanupBySubsonicData(logger.NewContext(&l), &l, f.store, &out, strings.NewReader(answer), stub, kind, set, maxListens, loose, false)
+	err := cleanupBySubsonicData(logger.NewContext(&l), &l, f.store, &out, strings.NewReader(answer), stub, kind, set, maxListens, loose, false, false)
 	return out.String(), err
 }
 
@@ -267,12 +267,42 @@ func TestCleanupBySubsonicWithNothingToDo(t *testing.T) {
 func TestCleanupBySubsonicRejectsUnknownSettings(t *testing.T) {
 	noop := func(string) string { return "" }
 	require.ErrorContains(t,
-		CleanupBySubsonic(noop, io.Discard, strings.NewReader(""), "v", "c", "release", 1, 0, false),
+		CleanupBySubsonic(noop, io.Discard, strings.NewReader(""), "v", "c", "release", 1, 0, false, false),
 		`unknown kind "release"`)
 	require.ErrorContains(t,
-		CleanupBySubsonic(noop, io.Discard, strings.NewReader(""), "v", "c", "artist", 1, 3, false),
+		CleanupBySubsonic(noop, io.Discard, strings.NewReader(""), "v", "c", "artist", 1, 3, false, false),
 		"unknown loose level 3")
 	require.ErrorContains(t,
-		CleanupBySubsonic(noop, io.Discard, strings.NewReader(""), "v", "c", "artist", -1, 0, false),
+		CleanupBySubsonic(noop, io.Discard, strings.NewReader(""), "v", "c", "artist", -1, 0, false, false),
 		"negative number of listens")
+}
+
+// -show-all lists what the run keeps as well, so the reader can see what the music
+// server answered for the entries that stay. Without it the report is the deletion
+// list.
+func TestCleanupBySubsonicShowAll(t *testing.T) {
+	run := func(t *testing.T, showAll bool) string {
+		t.Helper()
+		f := newFixture(t, "Kept Artist", "Gone Artist")
+		stub := &serverStub{artists: map[string][]string{"Kept Artist": {"Kept Artist"}}}
+
+		set := cleanupKinds["artist"]
+		var out bytes.Buffer
+		l := zerolog.Nop()
+		err := cleanupBySubsonicData(logger.NewContext(&l), &l, f.store, &out, strings.NewReader("DELETE\n"), stub, "artist", set, 1, 0, false, showAll)
+		require.NoError(t, err)
+		return out.String()
+	}
+
+	report := run(t, false)
+	assert.Contains(t, report, "Gone Artist")
+	assert.NotContains(t, report, "Kept Artist", "the deletion list holds only what goes")
+	assert.NotContains(t, report, "STATE")
+
+	report = run(t, true)
+	assert.Contains(t, report, "Kept Artist")
+	assert.Contains(t, report, "Gone Artist")
+	assert.Contains(t, report, "STATE")
+	assert.Contains(t, report, "delete")
+	assert.Contains(t, report, "kept, the music server knows it")
 }

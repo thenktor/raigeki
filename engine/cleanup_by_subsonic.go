@@ -152,7 +152,7 @@ func CleanupKinds() string {
 // CleanupBySubsonic deletes the entries that have hardly any listens and that the
 // music server does not know: the leftovers of a wrong scrobble, or of an import
 // that brought names the library never had.
-func CleanupBySubsonic(getenv func(string) string, w io.Writer, confirm io.Reader, version, commit, kind string, maxListens int64, loose int, force bool) error {
+func CleanupBySubsonic(getenv func(string) string, w io.Writer, confirm io.Reader, version, commit, kind string, maxListens int64, loose int, force, showAll bool) error {
 	if maxListens < 0 {
 		return fmt.Errorf("CleanupBySubsonic: a negative number of listens is no threshold")
 	}
@@ -190,7 +190,7 @@ func CleanupBySubsonic(getenv func(string) string, w io.Writer, confirm io.Reade
 	}
 	defer store.Close(ctx)
 
-	if err := cleanupBySubsonicData(ctx, l, store, w, confirm, client, kind, set, maxListens, loose, force); err != nil {
+	if err := cleanupBySubsonicData(ctx, l, store, w, confirm, client, kind, set, maxListens, loose, force, showAll); err != nil {
 		return fmt.Errorf("CleanupBySubsonic: %w", err)
 	}
 	return nil
@@ -198,7 +198,7 @@ func CleanupBySubsonic(getenv func(string) string, w io.Writer, confirm io.Reade
 
 // cleanupBySubsonicData is the part that asks and deletes, separated so a test can
 // hand in its own store and its own music server.
-func cleanupBySubsonicData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, confirm io.Reader, lookup MusicServerLookup, kind string, set cleanupKind, maxListens int64, loose int, force bool) error {
+func cleanupBySubsonicData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, confirm io.Reader, lookup MusicServerLookup, kind string, set cleanupKind, maxListens int64, loose int, force, showAll bool) error {
 	candidates, err := set.candidates(ctx, store, maxListens)
 	if err != nil {
 		return err
@@ -219,16 +219,22 @@ func cleanupBySubsonicData(ctx context.Context, l *zerolog.Logger, store db.DB, 
 	}
 	fmt.Fprintf(w, "\nAsking the music server about %s.\n\n", counted(len(candidates), set.noun, set.pluralNoun))
 
-	unknown, err := unknownCandidates(ctx, l, lookup, set, candidates, loose)
+	decisions, err := checkCandidates(ctx, l, lookup, set, candidates, loose)
 	if err != nil {
 		return err
+	}
+	var unknown []db.CleanupCandidate
+	for _, d := range decisions {
+		if !d.known {
+			unknown = append(unknown, d.candidate)
+		}
 	}
 	if len(unknown) == 0 {
 		fmt.Fprintf(w, "The music server knows all of them (%s).\n", counted(len(candidates), set.noun, set.pluralNoun))
 		return nil
 	}
 
-	writeCleanupCandidates(w, set, unknown)
+	writeCleanupCandidates(w, set, decisions, showAll)
 
 	fmt.Fprintf(w, "\n%d of %s %s unknown to the music server.\n",
 		len(unknown), counted(len(candidates), set.noun, set.pluralNoun), isAre(len(unknown)))
@@ -267,11 +273,17 @@ func cleanupBySubsonicData(ctx context.Context, l *zerolog.Logger, store db.DB, 
 	return nil
 }
 
-// unknownCandidates asks the music server about every entry and returns the ones it
-// does not have. A run of failures ends the whole thing: after a broken server every
-// remaining entry would look unknown.
-func unknownCandidates(ctx context.Context, l *zerolog.Logger, lookup MusicServerLookup, set cleanupKind, candidates []db.CleanupCandidate, loose int) ([]db.CleanupCandidate, error) {
-	var unknown []db.CleanupCandidate
+// cleanupDecision is one candidate and what the music server said about it.
+type cleanupDecision struct {
+	candidate db.CleanupCandidate
+	known     bool
+}
+
+// checkCandidates asks the music server about every entry and returns what it said,
+// in the order it was asked. A run of failures ends the whole thing: after a broken
+// server every remaining entry would look unknown.
+func checkCandidates(ctx context.Context, l *zerolog.Logger, lookup MusicServerLookup, set cleanupKind, candidates []db.CleanupCandidate, loose int) ([]cleanupDecision, error) {
+	var decisions []cleanupDecision
 	consecutiveErrs := 0
 	started, lastLog := time.Now(), time.Now()
 	for i, c := range candidates {
@@ -293,20 +305,35 @@ func unknownCandidates(ctx context.Context, l *zerolog.Logger, lookup MusicServe
 			continue
 		}
 		consecutiveErrs = 0
-		if !known {
-			unknown = append(unknown, c)
-		}
+		decisions = append(decisions, cleanupDecision{candidate: c, known: known})
 	}
-	return unknown, nil
+	return decisions, nil
 }
 
 // writeCleanupCandidates prints what the run is about to delete, with the number that
-// decided: the listens it would take with it.
-func writeCleanupCandidates(w io.Writer, set cleanupKind, candidates []db.CleanupCandidate) {
+// decided: the listens it would take with it. With showAll it lists every candidate
+// and says which of them stay, so the reader can see what the server answered for the
+// ones that are kept.
+func writeCleanupCandidates(w io.Writer, set cleanupKind, decisions []cleanupDecision, showAll bool) {
 	table := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintf(table, "LISTENS\tID\t%s\n", set.column)
-	for _, c := range candidates {
-		fmt.Fprintln(table, set.line(c))
+	fmt.Fprintf(table, "LISTENS\tID\t%s", set.column)
+	if showAll {
+		fmt.Fprint(table, "\tSTATE")
+	}
+	fmt.Fprintln(table)
+	for _, d := range decisions {
+		if !showAll && d.known {
+			continue
+		}
+		fmt.Fprint(table, set.line(d.candidate))
+		if showAll {
+			state := "delete"
+			if d.known {
+				state = "kept, the music server knows it"
+			}
+			fmt.Fprintf(table, "\t%s", state)
+		}
+		fmt.Fprintln(table)
 	}
 	table.Flush()
 }

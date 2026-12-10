@@ -3,6 +3,7 @@ package engine
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -62,7 +63,7 @@ func TestFixAlbumTitlesReportAndFix(t *testing.T) {
 	}}
 
 	var out bytes.Buffer
-	err = fixAlbumTitlesData(logCtx, &l, store, &out, nil, mbzc, false, false, false, false, 0)
+	err = fixAlbumTitlesData(logCtx, &l, store, &out, nil, mbzc, false, false, false, false, false, 0)
 	require.ErrorContains(t, err, "1 album to fix", "the report alone has to say that something is to do")
 
 	report := out.String()
@@ -84,7 +85,7 @@ func TestFixAlbumTitlesReportAndFix(t *testing.T) {
 
 	// with -fix-it and the word
 	out.Reset()
-	require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, strings.NewReader("FIX\n"), mbzc, true, false, false, false, 0))
+	require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, strings.NewReader("FIX\n"), mbzc, true, false, false, false, false, 0))
 
 	album, err = store.GetAlbum(ctx, db.GetAlbumOpts{ID: wrong})
 	require.NoError(t, err)
@@ -132,7 +133,7 @@ func TestFixAlbumTitlesTargetExists(t *testing.T) {
 	// Without -merge there is nothing to do: the album is simply not renamed, and
 	// the report says why.
 	var out bytes.Buffer
-	require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, nil, mbzc, false, false, false, false, 0))
+	require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, nil, mbzc, false, false, false, false, false, 0))
 	assert.Contains(t, out.String(), "Merge (needs -merge) (1)")
 	assert.Contains(t, out.String(), "into id 2")
 
@@ -164,7 +165,7 @@ func TestFixAlbumTitlesArtistMismatch(t *testing.T) {
 	}}
 
 	var out bytes.Buffer
-	require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, strings.NewReader("FIX\n"), mbzc, true, false, false, true, 0))
+	require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, strings.NewReader("FIX\n"), mbzc, true, false, false, true, true, 0))
 	assert.Contains(t, out.String(), "another artist, not renamed")
 
 	album, err := store.GetAlbum(ctx, db.GetAlbumOpts{ID: albumID})
@@ -185,7 +186,7 @@ func TestFixAlbumTitlesStopsOnRepeatedErrors(t *testing.T) {
 
 	var out bytes.Buffer
 	counted := &countingErrorCaller{}
-	require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, nil, counted, false, false, false, true, 0))
+	require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, nil, counted, false, false, false, true, false, 0))
 	assert.LessOrEqual(t, counted.calls, albumTitleMaxErrors, "the run has to stop after repeated failures")
 	assert.Contains(t, out.String(), "lookup failed")
 }
@@ -239,4 +240,75 @@ func TestClassifyFoundAlbum(t *testing.T) {
 	assert.Equal(t, outcomeSuspicious, classifyFoundAlbum(ctx, store, item, "Pablo Honey", false), "another artist: ID probably wrong")
 	assert.Equal(t, outcomeTwin, classifyFoundAlbum(ctx, store, item, "Pablo Honey", true), "an album with that name exists")
 	assert.Equal(t, outcomeRename, classifyFoundAlbum(ctx, store, item, "A New Name", true))
+}
+
+// What the run will not change is counted but not listed in the summary that leads to
+// the FIX question; -show-all asks for the whole picture again. Without -fix-it the
+// report is the whole point, so nothing is held back.
+func TestFixAlbumTitlesShowsOnlyWhatChanges(t *testing.T) {
+	t.Run("skipped rows", func(t *testing.T) {
+		l := zerolog.Nop()
+		logCtx := logger.NewContext(&l)
+
+		store, err := sqlite.NewInMemory()
+		require.NoError(t, err)
+
+		mbzID := uuid.MustParse("66666666-6666-6666-6666-666666666666")
+		seedPseudoAlbum(t, store, "Dawnrider", "Assassin", mbzID)
+		// the release names another artist, so the ID on the album is a guess
+		mbzc := &mbz.MbzMockCaller{Releases: map[uuid.UUID]*mbz.MusicBrainzRelease{
+			mbzID: fakeRelease("Some Other Album", "Assassin"),
+		}}
+
+		var out bytes.Buffer
+		require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, strings.NewReader("FIX\n"), mbzc, true, false, false, true, false, 0))
+		assert.Contains(t, out.String(), "Skipped (1)")
+		assert.Contains(t, out.String(), "not listed, -show-all shows them")
+		assert.NotContains(t, out.String(), "another artist, not renamed", "the summary is what changes")
+		assert.Contains(t, out.String(), "1 suspicious", "the count still says what was looked at")
+
+		out.Reset()
+		require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, strings.NewReader("FIX\n"), mbzc, true, false, false, true, true, 0))
+		assert.Contains(t, out.String(), "another artist, not renamed")
+
+		out.Reset()
+		require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, nil, mbzc, false, false, false, false, false, 0))
+		assert.Contains(t, out.String(), "another artist, not renamed", "the report alone lists everything")
+	})
+
+	t.Run("rows with an existing target", func(t *testing.T) {
+		ctx := context.Background()
+		l := zerolog.Nop()
+		logCtx := logger.NewContext(&l)
+
+		store, err := sqlite.NewInMemory()
+		require.NoError(t, err)
+
+		artist, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Gamma Ray"})
+		require.NoError(t, err)
+		mbzID := uuid.MustParse("77777777-7777-7777-7777-777777777777")
+		pseudo, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "Rebellion", ArtistIDs: []int32{artist.ID}, MusicBrainzID: mbzID})
+		require.NoError(t, err)
+		_, err = store.SaveTrack(ctx, db.SaveTrackOpts{Title: "Rebellion", AlbumID: pseudo.ID, ArtistIDs: []int32{artist.ID}})
+		require.NoError(t, err)
+		real, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "Power Plant", ArtistIDs: []int32{artist.ID}})
+		require.NoError(t, err)
+		_, err = store.SaveTrack(ctx, db.SaveTrackOpts{Title: "Another", AlbumID: real.ID, ArtistIDs: []int32{artist.ID}})
+		require.NoError(t, err)
+
+		mbzc := &mbz.MbzMockCaller{Releases: map[uuid.UUID]*mbz.MusicBrainzRelease{
+			mbzID: fakeRelease("Power Plant", "Gamma Ray"),
+		}}
+
+		// without -merge the target rows are not touched, so the summary leaves them out
+		var out bytes.Buffer
+		require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, strings.NewReader("FIX\n"), mbzc, true, false, false, true, false, 0))
+		assert.Contains(t, out.String(), "Merge (needs -merge) (1)")
+		assert.Contains(t, out.String(), "not listed, -show-all shows them")
+		assert.NotContains(t, out.String(), "into id", "the target of a merge that does not happen is not printed")
+
+		out.Reset()
+		require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, strings.NewReader("FIX\n"), mbzc, true, false, false, true, true, 0))
+		assert.Contains(t, out.String(), fmt.Sprintf("into id %d", real.ID), "-show-all names the target")
+	})
 }
