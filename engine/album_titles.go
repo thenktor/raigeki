@@ -17,6 +17,27 @@ import (
 	"github.com/thenktor/raigeki/internal/mbz"
 )
 
+// songLookup is what the music server has to answer for one album: which album the
+// file behind its track is on. images.SongByMBID and images.SongByTitle are the real
+// thing — package functions over a client that is initialised once — so the command
+// takes the lookup as a parameter and a test can hand in its own.
+type songLookup interface {
+	ByMBID(ctx context.Context, mbid uuid.UUID) (images.Song, bool, error)
+	ByTitle(ctx context.Context, title, artist, album string) (images.Song, bool, error)
+}
+
+// imagesSongs is the lookup of the instance: the Subsonic client, reached through the
+// package functions the image sources use as well.
+type imagesSongs struct{}
+
+func (imagesSongs) ByMBID(ctx context.Context, mbid uuid.UUID) (images.Song, bool, error) {
+	return images.SongByMBID(ctx, mbid)
+}
+
+func (imagesSongs) ByTitle(ctx context.Context, title, artist, album string) (images.Song, bool, error) {
+	return images.SongByTitle(ctx, title, artist, album)
+}
+
 // albumTitleMaxErrors stops the run when MusicBrainz keeps failing, the same
 // threshold the backfills use.
 const albumTitleMaxErrors = 10
@@ -115,7 +136,7 @@ func FixAlbumTitles(getenv func(string) string, w io.Writer, confirm io.Reader, 
 	}
 	defer store.Close(ctx)
 
-	if err := fixAlbumTitlesData(ctx, l, store, w, confirm, mbz.NewMusicBrainzClient(), fixIt, merge, source, force, showAll, limit); err != nil {
+	if err := fixAlbumTitlesData(ctx, l, store, w, confirm, mbz.NewMusicBrainzClient(), imagesSongs{}, fixIt, merge, source, force, showAll, limit); err != nil {
 		return fmt.Errorf("FixAlbumTitles: %w", err)
 	}
 	return nil
@@ -124,7 +145,7 @@ func FixAlbumTitles(getenv func(string) string, w io.Writer, confirm io.Reader, 
 // FixAlbumTitlesData exposes the deciding part for tests that need the file
 // database, where MergeAlbums can do its work.
 func FixAlbumTitlesData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, confirm io.Reader, mbzc mbz.MusicBrainzCaller, fixIt, merge bool) error {
-	return fixAlbumTitlesData(ctx, l, store, w, confirm, mbzc, fixIt, merge, string(sourceMusicBrainz), false, false, 0)
+	return fixAlbumTitlesData(ctx, l, store, w, confirm, mbzc, imagesSongs{}, fixIt, merge, string(sourceMusicBrainz), false, false, 0)
 }
 
 // writeAlbumTitleConfig prints what the run uses before it starts. The credentials
@@ -174,7 +195,7 @@ func firstRunes(s string, n int) string {
 
 // fixAlbumTitlesData is the part that decides and writes, separated so a test can
 // hand in its own store and caller.
-func fixAlbumTitlesData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, confirm io.Reader, mbzc mbz.MusicBrainzCaller, fixIt, merge bool, source string, force, showAll bool, limit int32) error {
+func fixAlbumTitlesData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, confirm io.Reader, mbzc mbz.MusicBrainzCaller, songs songLookup, fixIt, merge bool, source string, force, showAll bool, limit int32) error {
 	useSubsonic, err := albumTitleSourceUse(source)
 	if err != nil {
 		return err
@@ -207,7 +228,7 @@ func fixAlbumTitlesData(ctx context.Context, l *zerolog.Logger, store db.DB, w i
 		}
 
 		if useSubsonic {
-			check := musicServerAlbumCheck(ctx, l, store, album)
+			check := musicServerAlbumCheck(ctx, l, store, album, songs)
 			if check.outcome == outcomeFailed {
 				consecutiveErrs++
 				if consecutiveErrs >= albumTitleMaxErrors {
@@ -274,7 +295,7 @@ func fixAlbumTitlesData(ctx context.Context, l *zerolog.Logger, store db.DB, w i
 	var renamed, merged int
 	for _, c := range checks {
 		if c.outcome == outcomeRename {
-			if err := renameAlbumTo(ctx, store, c.album.ID, c.found); err != nil {
+			if err := renameAlbumTo(ctx, store, c.album.ID, c.found, c.source); err != nil {
 				l.Err(err).Int32("album_id", c.album.ID).Msg("FixAlbumTitles: failed to rename")
 				continue
 			}
@@ -304,16 +325,16 @@ func fixAlbumTitlesData(ctx context.Context, l *zerolog.Logger, store db.DB, w i
 // single track is on. The recording ID is the strongest key and is matched exactly;
 // without one the track is looked up by title and artist, and only a single
 // unambiguous hit is taken.
-func musicServerAlbumCheck(ctx context.Context, l *zerolog.Logger, store db.DB, album db.AlbumNamedAfterTrack) albumTitleCheck {
+func musicServerAlbumCheck(ctx context.Context, l *zerolog.Logger, store db.DB, album db.AlbumNamedAfterTrack, songs songLookup) albumTitleCheck {
 	check := albumTitleCheck{album: album, source: sourceSubsonic}
 
 	var song images.Song
 	var ok bool
 	var err error
 	if album.TrackMbzID != nil && *album.TrackMbzID != uuid.Nil {
-		song, ok, err = images.SongByMBID(ctx, *album.TrackMbzID)
+		song, ok, err = songs.ByMBID(ctx, *album.TrackMbzID)
 	} else {
-		song, ok, err = images.SongByTitle(ctx, album.TrackTitle, album.Artist, album.Title)
+		song, ok, err = songs.ByTitle(ctx, album.TrackTitle, album.Artist, album.Title)
 	}
 	switch {
 	case err != nil:
@@ -370,12 +391,23 @@ func twinIDOf(ctx context.Context, store db.DB, album db.AlbumNamedAfterTrack, o
 
 // renameAlbumTo makes title the name that is shown, and keeps the old one as an
 // alias so a client that still sends it matches this album instead of creating a
-// second one.
-func renameAlbumTo(ctx context.Context, store db.DB, albumID int32, title string) error {
-	if err := store.SaveAlbumAliases(ctx, albumID, []string{title}, "MusicBrainz"); err != nil {
+// second one. The alias records where the name came from, so a row says whether a
+// human should look at it: MusicBrainz is a release, a music server is one file's tag.
+func renameAlbumTo(ctx context.Context, store db.DB, albumID int32, title string, source albumTitleSource) error {
+	if err := store.SaveAlbumAliases(ctx, albumID, []string{title}, aliasSourceOf(source)); err != nil {
 		return err
 	}
 	return store.SetPrimaryAlbumAlias(ctx, albumID, title)
+}
+
+// aliasSourceOf spells the source the way the album aliases carry it: the report says
+// "musicbrainz" and "subsonic", the catalogue has always written "MusicBrainz" for the
+// first, and the rows an earlier run wrote keep that spelling.
+func aliasSourceOf(source albumTitleSource) string {
+	if source == sourceSubsonic {
+		return string(sourceSubsonic)
+	}
+	return "MusicBrainz"
 }
 
 // writeAlbumTitleReport prints one line per album, or a note that a group of them is

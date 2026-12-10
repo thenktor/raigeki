@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/thenktor/raigeki/internal/db"
 	"github.com/thenktor/raigeki/internal/db/sqlite"
+	"github.com/thenktor/raigeki/internal/images"
 	"github.com/thenktor/raigeki/internal/logger"
 	"github.com/thenktor/raigeki/internal/mbz"
 	"github.com/thenktor/raigeki/internal/models"
@@ -63,7 +64,7 @@ func TestFixAlbumTitlesReportAndFix(t *testing.T) {
 	}}
 
 	var out bytes.Buffer
-	err = fixAlbumTitlesData(logCtx, &l, store, &out, nil, mbzc, false, false, string(sourceMusicBrainz), false, false, 0)
+	err = fixAlbumTitlesData(logCtx, &l, store, &out, nil, mbzc, imagesSongs{}, false, false, string(sourceMusicBrainz), false, false, 0)
 	require.ErrorContains(t, err, "1 album to fix", "the report alone has to say that something is to do")
 
 	report := out.String()
@@ -85,7 +86,7 @@ func TestFixAlbumTitlesReportAndFix(t *testing.T) {
 
 	// with -fix-it and the word
 	out.Reset()
-	require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, strings.NewReader("FIX\n"), mbzc, true, false, string(sourceMusicBrainz), false, false, 0))
+	require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, strings.NewReader("FIX\n"), mbzc, imagesSongs{}, true, false, string(sourceMusicBrainz), false, false, 0))
 
 	album, err = store.GetAlbum(ctx, db.GetAlbumOpts{ID: wrong})
 	require.NoError(t, err)
@@ -133,7 +134,7 @@ func TestFixAlbumTitlesTargetExists(t *testing.T) {
 	// Without -merge there is nothing to do: the album is simply not renamed, and
 	// the report says why.
 	var out bytes.Buffer
-	require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, nil, mbzc, false, false, string(sourceMusicBrainz), false, false, 0))
+	require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, nil, mbzc, imagesSongs{}, false, false, string(sourceMusicBrainz), false, false, 0))
 	assert.Contains(t, out.String(), "Merge (needs -merge) (1)")
 	assert.Contains(t, out.String(), "into id 2")
 
@@ -165,7 +166,7 @@ func TestFixAlbumTitlesArtistMismatch(t *testing.T) {
 	}}
 
 	var out bytes.Buffer
-	require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, strings.NewReader("FIX\n"), mbzc, true, false, string(sourceMusicBrainz), true, true, 0))
+	require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, strings.NewReader("FIX\n"), mbzc, imagesSongs{}, true, false, string(sourceMusicBrainz), true, true, 0))
 	assert.Contains(t, out.String(), "another artist, not renamed")
 
 	album, err := store.GetAlbum(ctx, db.GetAlbumOpts{ID: albumID})
@@ -186,7 +187,7 @@ func TestFixAlbumTitlesStopsOnRepeatedErrors(t *testing.T) {
 
 	var out bytes.Buffer
 	counted := &countingErrorCaller{}
-	require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, nil, counted, false, false, string(sourceMusicBrainz), true, false, 0))
+	require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, nil, counted, imagesSongs{}, false, false, string(sourceMusicBrainz), true, false, 0))
 	assert.LessOrEqual(t, counted.calls, albumTitleMaxErrors, "the run has to stop after repeated failures")
 	assert.Contains(t, out.String(), "lookup failed")
 }
@@ -261,18 +262,18 @@ func TestFixAlbumTitlesShowsOnlyWhatChanges(t *testing.T) {
 		}}
 
 		var out bytes.Buffer
-		require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, strings.NewReader("FIX\n"), mbzc, true, false, string(sourceMusicBrainz), true, false, 0))
+		require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, strings.NewReader("FIX\n"), mbzc, imagesSongs{}, true, false, string(sourceMusicBrainz), true, false, 0))
 		assert.Contains(t, out.String(), "Skipped (1)")
 		assert.Contains(t, out.String(), "not listed, -show-all shows them")
 		assert.NotContains(t, out.String(), "another artist, not renamed", "the summary is what changes")
 		assert.Contains(t, out.String(), "1 suspicious", "the count still says what was looked at")
 
 		out.Reset()
-		require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, strings.NewReader("FIX\n"), mbzc, true, false, string(sourceMusicBrainz), true, true, 0))
+		require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, strings.NewReader("FIX\n"), mbzc, imagesSongs{}, true, false, string(sourceMusicBrainz), true, true, 0))
 		assert.Contains(t, out.String(), "another artist, not renamed")
 
 		out.Reset()
-		require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, nil, mbzc, false, false, string(sourceMusicBrainz), false, false, 0))
+		require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, nil, mbzc, imagesSongs{}, false, false, string(sourceMusicBrainz), false, false, 0))
 		assert.Contains(t, out.String(), "another artist, not renamed", "the report alone lists everything")
 	})
 
@@ -302,13 +303,13 @@ func TestFixAlbumTitlesShowsOnlyWhatChanges(t *testing.T) {
 
 		// without -merge the target rows are not touched, so the summary leaves them out
 		var out bytes.Buffer
-		require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, strings.NewReader("FIX\n"), mbzc, true, false, string(sourceMusicBrainz), true, false, 0))
+		require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, strings.NewReader("FIX\n"), mbzc, imagesSongs{}, true, false, string(sourceMusicBrainz), true, false, 0))
 		assert.Contains(t, out.String(), "Merge (needs -merge) (1)")
 		assert.Contains(t, out.String(), "not listed, -show-all shows them")
 		assert.NotContains(t, out.String(), "into id", "the target of a merge that does not happen is not printed")
 
 		out.Reset()
-		require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, strings.NewReader("FIX\n"), mbzc, true, false, string(sourceMusicBrainz), true, true, 0))
+		require.NoError(t, fixAlbumTitlesData(logCtx, &l, store, &out, strings.NewReader("FIX\n"), mbzc, imagesSongs{}, true, false, string(sourceMusicBrainz), true, true, 0))
 		assert.Contains(t, out.String(), fmt.Sprintf("into id %d", real.ID), "-show-all names the target")
 	})
 }
@@ -323,7 +324,179 @@ func TestFixAlbumTitlesRejectsUnknownSource(t *testing.T) {
 	require.NoError(t, err)
 
 	var out bytes.Buffer
-	err = fixAlbumTitlesData(logCtx, &l, store, &out, nil, &mbz.MbzMockCaller{}, false, false, "mbid", false, false, 0)
+	err = fixAlbumTitlesData(logCtx, &l, store, &out, nil, &mbz.MbzMockCaller{}, imagesSongs{}, false, false, "mbid", false, false, 0)
 	require.ErrorContains(t, err, `unknown source "mbid", use one of musicbrainz, subsonic`)
 	assert.Empty(t, out.String(), "an unknown source does not reach the report")
+}
+
+// fakeSongLookup answers for the music server and remembers what it was asked, so a
+// test can tell the recording-ID path from the title path.
+type fakeSongLookup struct {
+	byMBID  map[uuid.UUID]images.Song
+	byTitle map[string]images.Song
+	err     error
+	asked   []string
+}
+
+func (f *fakeSongLookup) ByMBID(ctx context.Context, mbid uuid.UUID) (images.Song, bool, error) {
+	f.asked = append(f.asked, "mbid:"+mbid.String())
+	if f.err != nil {
+		return images.Song{}, false, f.err
+	}
+	song, ok := f.byMBID[mbid]
+	return song, ok, nil
+}
+
+func (f *fakeSongLookup) ByTitle(ctx context.Context, title, artist, album string) (images.Song, bool, error) {
+	f.asked = append(f.asked, "title:"+title)
+	if f.err != nil {
+		return images.Song{}, false, f.err
+	}
+	song, ok := f.byTitle[title]
+	return song, ok, nil
+}
+
+// The music server source: what it answers for the track of an album decides the
+// outcome, with the recording ID asked before the title when the track has one.
+func TestFixAlbumTitlesMusicServer(t *testing.T) {
+	ctx := context.Background()
+
+	// an album that is named after its only track and carries no MusicBrainz ID,
+	// which is what -source subsonic selects
+	seed := func(t *testing.T) (*sqlite.Sqlite, *models.Artist, int32) {
+		t.Helper()
+		store, err := sqlite.NewInMemory()
+		require.NoError(t, err)
+		artist, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Apoptygma Berzerk"})
+		require.NoError(t, err)
+		album, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "Love to blame", ArtistIDs: []int32{artist.ID}})
+		require.NoError(t, err)
+		_, err = store.SaveTrack(ctx, db.SaveTrackOpts{Title: "Love to blame", AlbumID: album.ID, ArtistIDs: []int32{artist.ID}})
+		require.NoError(t, err)
+		return store, artist, album.ID
+	}
+
+	// -show-all, because this test is about the answers of the server; what the
+	// summary holds back has its own test.
+	report := func(t *testing.T, store db.DB, songs songLookup, fixIt, force bool) (string, error) {
+		t.Helper()
+		l := zerolog.Nop()
+		var out bytes.Buffer
+		err := fixAlbumTitlesData(logger.NewContext(&l), &l, store, &out, strings.NewReader("FIX\n"), &mbz.MbzMockCaller{}, songs, fixIt, false, string(sourceSubsonic), force, true, 0)
+		return out.String(), err
+	}
+
+	t.Run("the server knows a different album", func(t *testing.T) {
+		store, _, albumID := seed(t)
+		songs := &fakeSongLookup{byTitle: map[string]images.Song{
+			"Love to blame": {Title: "Love to blame", Album: "Cambodia"},
+		}}
+
+		out, err := report(t, store, songs, false, false)
+		require.ErrorContains(t, err, "1 album to fix")
+		assert.Contains(t, out, "music server (Subsonic API)")
+		assert.Contains(t, out, "Cambodia")
+		assert.Equal(t, []string{"title:Love to blame"}, songs.asked)
+
+		album, err := store.GetAlbum(ctx, db.GetAlbumOpts{ID: albumID})
+		require.NoError(t, err)
+		assert.Equal(t, "Love to blame", album.Title, "the report alone renames nothing")
+
+		out, err = report(t, store, songs, true, true)
+		require.NoError(t, err)
+		assert.Contains(t, out, "Renamed 1, merged 0.")
+
+		album, err = store.GetAlbum(ctx, db.GetAlbumOpts{ID: albumID})
+		require.NoError(t, err)
+		assert.Equal(t, "Cambodia", album.Title)
+
+		// the old name stays an alias, with the source the name came from
+		aliases, err := store.GetAllAlbumAliases(ctx, albumID)
+		require.NoError(t, err)
+		byName := map[string]models.Alias{}
+		for _, a := range aliases {
+			byName[a.Alias] = a
+		}
+		assert.True(t, byName["Cambodia"].Primary)
+		assert.Equal(t, "subsonic", byName["Cambodia"].Source)
+		assert.False(t, byName["Love to blame"].Primary)
+	})
+
+	t.Run("the name is already right", func(t *testing.T) {
+		store, _, albumID := seed(t)
+		songs := &fakeSongLookup{byTitle: map[string]images.Song{
+			"Love to blame": {Title: "Love to blame", Album: "Love to blame"},
+		}}
+
+		out, err := report(t, store, songs, true, true)
+		require.NoError(t, err, "nothing to fix is not an error")
+		assert.Contains(t, out, "single, nothing to do")
+
+		album, err := store.GetAlbum(ctx, db.GetAlbumOpts{ID: albumID})
+		require.NoError(t, err)
+		assert.Equal(t, "Love to blame", album.Title)
+	})
+
+	t.Run("the corrected name already exists", func(t *testing.T) {
+		store, artist, _ := seed(t)
+		twin, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "Cambodia", ArtistIDs: []int32{artist.ID}})
+		require.NoError(t, err)
+		_, err = store.SaveTrack(ctx, db.SaveTrackOpts{Title: "Cambodia", AlbumID: twin.ID, ArtistIDs: []int32{artist.ID}})
+		require.NoError(t, err)
+
+		songs := &fakeSongLookup{byTitle: map[string]images.Song{
+			"Love to blame": {Album: "Cambodia"},
+		}}
+
+		out, _ := report(t, store, songs, false, false)
+		assert.Contains(t, out, "Merge (needs -merge) (1)")
+		assert.Contains(t, out, fmt.Sprintf("into id %d", twin.ID))
+	})
+
+	t.Run("the file carries no album name", func(t *testing.T) {
+		store, _, _ := seed(t)
+		songs := &fakeSongLookup{byTitle: map[string]images.Song{
+			"Love to blame": {Album: "[Unknown Album]"},
+		}}
+
+		out, err := report(t, store, songs, true, true)
+		require.NoError(t, err)
+		assert.Contains(t, out, "the source has no album for the track")
+	})
+
+	t.Run("the server does not know the track", func(t *testing.T) {
+		store, _, _ := seed(t)
+		songs := &fakeSongLookup{}
+
+		out, _ := report(t, store, songs, false, false)
+		assert.Contains(t, out, "the source does not know the track")
+	})
+
+	t.Run("a failing server is a failed lookup", func(t *testing.T) {
+		store, _, _ := seed(t)
+		songs := &fakeSongLookup{err: assert.AnError}
+
+		out, err := report(t, store, songs, true, true)
+		require.NoError(t, err)
+		assert.Contains(t, out, "lookup failed")
+	})
+
+	t.Run("the recording ID is asked before the title", func(t *testing.T) {
+		store, artist, _ := seed(t)
+		// an album whose track has a recording ID: the server matches it exactly
+		album, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "Bitch", ArtistIDs: []int32{artist.ID}})
+		require.NoError(t, err)
+		recording := uuid.MustParse("88888888-8888-8888-8888-888888888888")
+		_, err = store.SaveTrack(ctx, db.SaveTrackOpts{Title: "Bitch", AlbumID: album.ID, ArtistIDs: []int32{artist.ID}, RecordingMbzID: recording})
+		require.NoError(t, err)
+
+		songs := &fakeSongLookup{
+			byMBID:  map[uuid.UUID]images.Song{recording: {Album: "Sonic Diary"}},
+			byTitle: map[string]images.Song{"Bitch": {Album: "…"}},
+		}
+		out, _ := report(t, store, songs, false, false)
+		assert.Contains(t, out, "Sonic Diary")
+		assert.Contains(t, songs.asked, "mbid:"+recording.String())
+		assert.NotContains(t, songs.asked, "title:Bitch", "the title is only asked when there is no recording ID")
+	})
 }
