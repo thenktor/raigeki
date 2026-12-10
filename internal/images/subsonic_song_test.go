@@ -171,3 +171,25 @@ func TestSearchSongsReportsAFailedStatus(t *testing.T) {
 		}
 	}
 }
+
+// An empty title must not reach the server: SearchSongs rejects an empty query with
+// an error, which the duration backfill counts as a server failure — after ten of
+// them it drops a server that is perfectly healthy. No hit, no error, no request.
+func TestSongByTitleWithEmptyTitleIsNoHit(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("the server was asked about an empty title")
+	}))
+	t.Cleanup(srv.Close)
+
+	oldEnabled, oldC := imgsrc.subsonicEnabled, imgsrc.subsonicC
+	imgsrc.subsonicEnabled = true
+	imgsrc.subsonicC = &SubsonicClient{url: srv.URL, authParams: "u=test", requestQueue: queue.NewRequestQueue(5, 5)}
+	t.Cleanup(func() {
+		imgsrc.subsonicEnabled, imgsrc.subsonicC = oldEnabled, oldC
+	})
+
+	song, ok, err := SongByTitle(context.Background(), "  ", "Gamma Ray", "Somewhere Out In Space")
+	if err != nil || ok || song != (Song{}) {
+		t.Fatalf("got (%v, %v, %v), want no hit and no error", song, ok, err)
+	}
+}

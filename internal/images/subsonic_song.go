@@ -115,6 +115,12 @@ func SongDurationByTitle(ctx context.Context, title, artist, album string) (int3
 // answers with the whole song, so the caller can take the name of its album as
 // well as its length.
 func SongByTitle(ctx context.Context, title, artist, album string) (Song, bool, error) {
+	// An empty title is no query, not a failed one: SearchSongs rejects it with an
+	// error, which the duration backfill counts against the server — ten of them
+	// and a healthy server is dropped. Answer no hit here, the caller falls through.
+	if strings.TrimSpace(title) == "" {
+		return Song{}, false, nil
+	}
 	songs, err := SearchSongs(ctx, title)
 	if err != nil {
 		return Song{}, false, err
