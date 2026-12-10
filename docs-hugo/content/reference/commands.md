@@ -56,7 +56,7 @@ commands:
   restore               replace the database with a backup, needs -file
   purge-artist-images   forget the stored artist pictures
   purge-album-images    forget the stored album covers
-  cleanup-artists       delete artists without listens that the music server does not know
+  cleanup-by-subsonic   delete entries without listens that the music server does not know
   purge-database        delete all listening data, keep users and keys
 ```
 
@@ -845,40 +845,54 @@ from it. There is no undo; the only copy left is a backup or an export
 (see [Importing Data](/guides/importing#raigeki)).
 {{< /danger >}}
 
-## Deleting artists the music server does not know
+## Deleting what the music server does not know
 
 A wrong scrobble, a client that sends a mangled name, an import of a listening
-history that never had a library behind it: the result is artists with a listen or
-two that no file exists for. The music server is the instance's own library, so it
-can say which of those names are real:
+history that never had a library behind it: the leftovers are entries with a listen
+or two that no file exists for. The music server is the instance's own library, so it
+is the one place that can say whether a name is real:
 
 ```sh
-sudo -u raigeki raigeki cleanup-artists
+sudo -u raigeki raigeki cleanup-by-subsonic
 ```
 
-The default threshold is one listen. `-max-listens` changes it, `0` restricts the
-run to artists that have no listen at all:
+Without `-kind` the command cleans **artists**, where most of the leftovers are and
+where a name is the strongest evidence. `-kind album` and `-kind track` go one level
+down:
 
 ```sh
-sudo -u raigeki raigeki cleanup-artists -max-listens 3
+sudo -u raigeki raigeki cleanup-by-subsonic -kind album -max-listens 1
 ```
 
-Every artist under the threshold is looked up by name on the music server. The
-answer is a search, so the names are compared rather than taken as a hit: a server
-that knows "Nirvana UK" must not keep "Nirvana" alive. What is left is printed with
-its listen count and then deleted, together with its albums, tracks and those
-listens — the same cascade `delete-artist` uses.
+An album or track title alone says nothing — server searches for "Ghosts" or
+"Schatten" return a dozen hits from other artists — so the artist has to match as
+well. Compilations are the exception: Raigeki credits such an album to its many
+artists, the server to "Various Artists", so there the title decides alone. That can
+only keep an album, never delete one.
 
-The command asks for `DELETE`, and above ten listens for `DELETE_MORE_THAN_10`:
-the threshold is also the measure of what a mistake would cost. `-force` skips the
-question. A run of failed requests stops the whole thing before anything is
-deleted, so a server that is down cannot turn the library into candidates.
+`-max-listens` is the threshold, one by default; `0` keeps only entries without any
+listen. Every candidate costs one request, and the music server is asked at most 25
+times a second unless `RAIGEKI_SUBSONIC_RATE_LIMIT` says otherwise: a few hundred
+entries take seconds, ten thousand take minutes. The run reports where it is every
+five seconds.
+
+`-loose` decides how much of a spelling is ignored when the answer is compared, with
+the levels of [Finding duplicates](#finding-duplicates): `0` (the default) ignores
+case and surrounding spaces, `1` also punctuation, `2` also diacritics. Loosening it
+can only keep an entry, never delete one — "Oomph!" and "Oomph" are the same artist at
+level `1`.
+
+What the server does not know is printed with its listen count and then deleted, with
+the cascade of the matching `delete-…` command. The command asks for `DELETE`, and
+above ten listens for `DELETE_MORE_THAN_10`. `-force` skips the question. Five failed
+requests in a row stop the run before anything is deleted, so a server that is down
+cannot turn the library into candidates.
 
 {{< danger >}}
-The check is a name comparison, not a guarantee. An artist released under two
-spellings, or a server that lists the same band differently, can end up on the
-list — look at it before you confirm. The listens of the deleted artists go with
-them; run [check](#checking-the-library) afterwards if you want to know whether
+The check is a name comparison, not a guarantee. A band released under two spellings,
+a server that lists a compilation differently, or an artist that this history knows
+and the library does not, can all end up on the list — look at it before you confirm.
+The listens of what you delete go with it; run `check` afterwards to see whether
 something was left behind.
 {{< /danger >}}
 

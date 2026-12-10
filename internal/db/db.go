@@ -29,17 +29,26 @@ type ArtistStore interface {
 	CountArtists(ctx context.Context, timeframe Timeframe) (int64, error)
 	CountNewArtists(ctx context.Context, timeframe Timeframe) (int64, error)
 	ArtistsWithoutImages(ctx context.Context, from int32) ([]*models.Artist, error)
-	// ArtistsWithAtMostListens lists the artists the library credits with no more
-	// than max listens, fewest first: the ones a cleanup can look at without
-	// losing much.
-	ArtistsWithAtMostListens(ctx context.Context, max int64) ([]ArtistListens, error)
+	// The three WithAtMostListens lists answer the entries of one kind that the
+	// library credits with no more than max listens, fewest first: the ones a
+	// cleanup can look at without losing much. Albums and tracks carry the artist
+	// the comparison with the music server needs.
+	ArtistsWithAtMostListens(ctx context.Context, max int64) ([]CleanupCandidate, error)
+	AlbumsWithAtMostListens(ctx context.Context, max int64) ([]CleanupCandidate, error)
+	TracksWithAtMostListens(ctx context.Context, max int64) ([]CleanupCandidate, error)
 }
 
-// ArtistListens is one artist of that list, with the number that decides.
-type ArtistListens struct {
+// CleanupCandidate is one entry a cleanup looks at: what it is called, the artist it
+// is credited to (empty for an artist itself) and the listens that hang on it.
+type CleanupCandidate struct {
 	ID      int32
 	Name    string
+	Artist  string
 	Listens int64
+	// Compilation is set for albums that carry the various artists flag. Their
+	// artist list is the many artists of the compilation, while a music server
+	// credits the album to "Various Artists".
+	Compilation bool
 }
 
 type AlbumStore interface {

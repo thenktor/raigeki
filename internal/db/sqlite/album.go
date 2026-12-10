@@ -857,3 +857,47 @@ func (s *Sqlite) AlbumsWithoutReleaseGroupID(ctx context.Context, from int32) ([
 	}
 	return out, rows.Err()
 }
+
+// AlbumsWithAtMostListens counts the listens of each album from the listens table
+// and keeps the ones under the threshold. The artist is the one the album is
+// credited to; the music server comparison needs it, since album titles are rarely
+// unique.
+func (s *Sqlite) AlbumsWithAtMostListens(ctx context.Context, max int64) ([]db.CleanupCandidate, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, name, artist, listens, compilation FROM (
+			SELECT r.id AS id,
+			       rwt.title AS name,
+			       r.various_artists AS compilation,
+			       COALESCE((SELECT awn.name
+			                 FROM artist_releases ar
+			                 JOIN artists_with_name awn ON awn.id = ar.artist_id
+			                 WHERE ar.release_id = r.id
+			                 ORDER BY ar.is_primary DESC, awn.name
+			                 LIMIT 1), '') AS artist,
+			       (SELECT COUNT(*)
+			        FROM listens l
+			        JOIN tracks t ON t.id = l.track_id
+			        WHERE t.release_id = r.id) AS listens
+			FROM releases r
+			JOIN releases_with_title rwt ON rwt.id = r.id
+		) WHERE listens <= ?
+		ORDER BY listens, name`, max)
+	if err != nil {
+		return nil, fmt.Errorf("AlbumsWithAtMostListens: %w", err)
+	}
+	defer rows.Close()
+	var out []db.CleanupCandidate
+	for rows.Next() {
+		var a db.CleanupCandidate
+		var compilation int
+		if err := rows.Scan(&a.ID, &a.Name, &a.Artist, &a.Listens, &compilation); err != nil {
+			return nil, fmt.Errorf("AlbumsWithAtMostListens: %w", err)
+		}
+		a.Compilation = compilation == 1
+		out = append(out, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("AlbumsWithAtMostListens: %w", err)
+	}
+	return out, nil
+}

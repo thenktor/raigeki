@@ -49,7 +49,7 @@ type SubsonicArtistResponse struct {
 }
 
 // SubsonicArtistListResponse is the answer to a search that asks for artist names
-// only, which is what KnowsArtist needs.
+// only.
 type SubsonicArtistListResponse struct {
 	SubsonicResponse struct {
 		Status        string `json:"status"`
@@ -61,12 +61,47 @@ type SubsonicArtistListResponse struct {
 	} `json:"subsonic-response"`
 }
 
+// SubsonicAlbumListResponse is the answer to a search that asks for album names.
+type SubsonicAlbumListResponse struct {
+	SubsonicResponse struct {
+		Status        string `json:"status"`
+		SearchResult3 struct {
+			Album []struct {
+				Name   string `json:"name"`
+				Artist string `json:"artist"`
+			} `json:"album"`
+		} `json:"searchResult3"`
+	} `json:"subsonic-response"`
+}
+
+// SubsonicSongListResponse is the answer to a search that asks for song titles.
+type SubsonicSongListResponse struct {
+	SubsonicResponse struct {
+		Status        string `json:"status"`
+		SearchResult3 struct {
+			Song []struct {
+				Title  string `json:"title"`
+				Artist string `json:"artist"`
+			} `json:"song"`
+		} `json:"searchResult3"`
+	} `json:"subsonic-response"`
+}
+
+// SearchHit is one entry of a search answer: what it is called and the artist it is
+// credited to. Comparing it with what the library holds is the caller's business.
+type SearchHit struct {
+	Title  string
+	Artist string
+}
+
 const (
 	subsonicAlbumSearchFmtStr  = "/rest/search3?%s&f=json&query=%s&v=1.13.0&c=raigeki&artistCount=0&songCount=0&albumCount=10"
 	subsonicArtistSearchFmtStr = "/rest/search3?%s&f=json&query=%s&v=1.13.0&c=raigeki&artistCount=1&songCount=0&albumCount=0"
-	// A name search asks for more than one artist: the server matches loosely, so
-	// the answer has to be compared, not trusted.
+	// The three list searches ask for more than one hit: the server matches
+	// loosely, so the answer has to be compared, not trusted.
 	subsonicArtistListFmtStr = "/rest/search3?%s&f=json&query=%s&v=1.13.0&c=raigeki&artistCount=20&songCount=0&albumCount=0"
+	subsonicAlbumListFmtStr  = "/rest/search3?%s&f=json&query=%s&v=1.13.0&c=raigeki&artistCount=0&songCount=0&albumCount=20"
+	subsonicSongListFmtStr   = "/rest/search3?%s&f=json&query=%s&v=1.13.0&c=raigeki&artistCount=0&songCount=20&albumCount=0"
 	subsonicCoverArtFmtStr   = "/rest/getCoverArt?%s&id=%s&v=1.13.0&c=raigeki"
 )
 
@@ -92,25 +127,56 @@ func NewSubsonicClient() *SubsonicClient {
 	return ret
 }
 
-// KnowsArtist asks the music server whether it has an artist under exactly that
-// name. The search matches loosely — a query for "Nirvana" also finds "Nirvana
-// UK" — so the names in the answer are compared before the artist counts as
-// known: a wrong hit must not keep an artist alive.
-func (c *SubsonicClient) KnowsArtist(ctx context.Context, name string) (bool, error) {
+// ArtistNames searches the music server for artists and answers the names it found.
+// The search matches loosely — a query for "Nirvana" also finds "Nirvana UK" — so
+// the caller compares instead of trusting the first hit.
+func (c *SubsonicClient) ArtistNames(ctx context.Context, name string) ([]string, error) {
 	resp := new(SubsonicArtistListResponse)
 	if err := c.getEntity(ctx, fmt.Sprintf(subsonicArtistListFmtStr, c.authParams, url.QueryEscape(name)), resp); err != nil {
-		return false, err
+		return nil, err
 	}
 	if resp.SubsonicResponse.Status != "ok" {
-		return false, fmt.Errorf("KnowsArtist: the music server answered %q", resp.SubsonicResponse.Status)
+		return nil, fmt.Errorf("ArtistNames: the music server answered %q", resp.SubsonicResponse.Status)
 	}
-	want := strings.TrimSpace(name)
+	names := make([]string, 0, len(resp.SubsonicResponse.SearchResult3.Artist))
 	for _, a := range resp.SubsonicResponse.SearchResult3.Artist {
-		if strings.EqualFold(strings.TrimSpace(a.Name), want) {
-			return true, nil
-		}
+		names = append(names, a.Name)
 	}
-	return false, nil
+	return names, nil
+}
+
+// AlbumHits searches the music server for albums and answers title and artist of
+// each hit: an album title alone says little.
+func (c *SubsonicClient) AlbumHits(ctx context.Context, name string) ([]SearchHit, error) {
+	resp := new(SubsonicAlbumListResponse)
+	if err := c.getEntity(ctx, fmt.Sprintf(subsonicAlbumListFmtStr, c.authParams, url.QueryEscape(name)), resp); err != nil {
+		return nil, err
+	}
+	if resp.SubsonicResponse.Status != "ok" {
+		return nil, fmt.Errorf("AlbumHits: the music server answered %q", resp.SubsonicResponse.Status)
+	}
+	hits := make([]SearchHit, 0, len(resp.SubsonicResponse.SearchResult3.Album))
+	for _, a := range resp.SubsonicResponse.SearchResult3.Album {
+		hits = append(hits, SearchHit{Title: a.Name, Artist: a.Artist})
+	}
+	return hits, nil
+}
+
+// SongHits searches the music server for songs and answers title and artist of each
+// hit.
+func (c *SubsonicClient) SongHits(ctx context.Context, title string) ([]SearchHit, error) {
+	resp := new(SubsonicSongListResponse)
+	if err := c.getEntity(ctx, fmt.Sprintf(subsonicSongListFmtStr, c.authParams, url.QueryEscape(title)), resp); err != nil {
+		return nil, err
+	}
+	if resp.SubsonicResponse.Status != "ok" {
+		return nil, fmt.Errorf("SongHits: the music server answered %q", resp.SubsonicResponse.Status)
+	}
+	hits := make([]SearchHit, 0, len(resp.SubsonicResponse.SearchResult3.Song))
+	for _, s := range resp.SubsonicResponse.SearchResult3.Song {
+		hits = append(hits, SearchHit{Title: s.Title, Artist: s.Artist})
+	}
+	return hits, nil
 }
 
 func (c *SubsonicClient) queue(ctx context.Context, req *http.Request) ([]byte, error) {

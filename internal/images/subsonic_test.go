@@ -132,11 +132,12 @@ func TestSubsonicAlbumImageFallsBackToReleaseGroup(t *testing.T) {
 	}
 }
 
-// newSubsonicArtistStub answers every search with the given artist list.
-func newSubsonicArtistStub(t *testing.T, payload string) *SubsonicClient {
+// newSubsonicListStub answers every search with the given list under one key of
+// searchResult3: "artist", "album" or "song".
+func newSubsonicListStub(t *testing.T, key, payload string) *SubsonicClient {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, `{"subsonic-response":{"status":"ok","searchResult3":{"artist":`+payload+`}}}`)
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","searchResult3":{"`+key+`":`+payload+`}}}`)
 	}))
 	t.Cleanup(srv.Close)
 
@@ -149,32 +150,55 @@ func newSubsonicArtistStub(t *testing.T, payload string) *SubsonicClient {
 	return c
 }
 
-// The search matches loosely — a query for "Nirvana" also finds "Nirvana UK" — so
-// the answer is compared instead of trusted: a neighbouring band must not keep an
-// artist alive that the server does not have.
-func TestSubsonicKnowsArtistComparesNames(t *testing.T) {
-	tests := []struct {
-		name    string
-		payload string
-		want    bool
-	}{
-		{"exact", `[{"name":"Nirvana"}]`, true},
-		{"other case", `[{"name":"NIRVANA"}]`, true},
-		{"surrounding space", `[{"name":" Nirvana "}]`, true},
-		{"another band", `[{"name":"Nirvana UK"}]`, false},
-		{"only a prefix", `[{"name":"Nirvan"}]`, false},
-		{"nothing", `[]`, false},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			c := newSubsonicArtistStub(t, tc.payload)
-			got, err := c.KnowsArtist(context.Background(), "Nirvana")
-			if err != nil {
-				t.Fatalf("KnowsArtist: %v", err)
-			}
-			if got != tc.want {
-				t.Fatalf("KnowsArtist = %v, want %v", got, tc.want)
-			}
-		})
+// A search answers hits, and an album or a song hit carries the artist as well as
+// the name: comparing the name alone would keep an album alive that the server only
+// knows from somebody else.
+func TestSubsonicSearchAnswersHits(t *testing.T) {
+	t.Run("artists", func(t *testing.T) {
+		c := newSubsonicListStub(t, "artist", `[{"name":"Nirvana"},{"name":"Nirvana UK"}]`)
+		names, err := c.ArtistNames(context.Background(), "Nirvana")
+		if err != nil {
+			t.Fatalf("ArtistNames: %v", err)
+		}
+		if len(names) != 2 || names[0] != "Nirvana" || names[1] != "Nirvana UK" {
+			t.Fatalf("names are %v, want [Nirvana Nirvana UK]", names)
+		}
+	})
+
+	t.Run("albums", func(t *testing.T) {
+		c := newSubsonicListStub(t, "album", `[{"name":"Ghosts","artist":"Rage"},{"name":"Ghosts","artist":"Someone Else"}]`)
+		hits, err := c.AlbumHits(context.Background(), "Ghosts")
+		if err != nil {
+			t.Fatalf("AlbumHits: %v", err)
+		}
+		if len(hits) != 2 || hits[0].Title != "Ghosts" || hits[0].Artist != "Rage" {
+			t.Fatalf("hits are %+v, want the title with its artist", hits)
+		}
+	})
+
+	t.Run("songs", func(t *testing.T) {
+		c := newSubsonicListStub(t, "song", `[{"title":"Schatten","artist":"Weissglut"},{"title":"Schatten","artist":"Soifass"}]`)
+		hits, err := c.SongHits(context.Background(), "Schatten")
+		if err != nil {
+			t.Fatalf("SongHits: %v", err)
+		}
+		if len(hits) != 2 || hits[1].Title != "Schatten" || hits[1].Artist != "Soifass" {
+			t.Fatalf("hits are %+v, want the title with its artist", hits)
+		}
+	})
+}
+
+// A server that answers with a status other than "ok" is an error, not an empty hit
+// list: the cleanup stops on it instead of deleting everything.
+func TestSubsonicSearchReportsAFailedStatus(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"subsonic-response":{"status":"failed"}}`)
+	}))
+	t.Cleanup(srv.Close)
+	c := &SubsonicClient{url: srv.URL, authParams: "u=test&p=test", requestQueue: queue.NewRequestQueue(5, 5)}
+	t.Cleanup(c.Shutdown)
+
+	if _, err := c.ArtistNames(context.Background(), "Nirvana"); err == nil {
+		t.Fatal("ArtistNames answered nil for a failed status")
 	}
 }

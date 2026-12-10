@@ -161,7 +161,7 @@ commands:
   restore               replace the database with a backup, needs -file
   purge-artist-images   forget the stored artist pictures
   purge-album-images    forget the stored album covers
-  cleanup-artists       delete artists without listens that the music server does not know
+  cleanup-by-subsonic   delete entries without listens that the music server does not know
   purge-database        delete all listening data, keep users and keys
 ```
 

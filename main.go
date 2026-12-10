@@ -766,13 +766,17 @@ func commands(version, commit string, out io.Writer) []command {
 			},
 		},
 		{
-			section:    "purge",
-			name:       "cleanup-artists",
-			usage:      "delete artists without listens that the music server does not know",
-			force:      true,
-			maxListens: true,
+			section:      "purge",
+			name:         "cleanup-by-subsonic",
+			usage:        "delete entries without listens that the music server does not know",
+			force:        true,
+			kind:         true,
+			kindOptional: true,
+			kinds:        engine.CleanupKinds(),
+			maxListens:   true,
+			loose:        true,
 			run: func(f flags) error {
-				return engine.CleanupArtists(readEnvOrFile, out, os.Stdin, version, commit, f.maxListens, f.force)
+				return engine.CleanupBySubsonic(readEnvOrFile, out, os.Stdin, version, commit, f.kind, f.maxListens, f.loose, f.force)
 			},
 		},
 		{

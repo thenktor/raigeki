@@ -145,6 +145,21 @@ func TestRunRemoveAlbumArtistNeedsBothIDs(t *testing.T) {
 	}
 }
 
+// cleanup-by-subsonic refuses a kind it cannot clean, a loose level that does not
+// exist and a negative threshold — before it opens the database.
+func TestRunCleanupBySubsonicRejectsBadFlags(t *testing.T) {
+	for _, args := range [][]string{
+		{"cleanup-by-subsonic", "-kind", "release"},
+		{"cleanup-by-subsonic", "-loose", "3"},
+		{"cleanup-by-subsonic", "-max-listens", "-1"},
+	} {
+		var out bytes.Buffer
+		if err := run(args, &out, "v0.4.0", "1b2c3d4"); err == nil {
+			t.Errorf("%v: got no error", args)
+		}
+	}
+}
+
 // delete-listen needs the track and the timestamp.
 func TestRunDeleteListenNeedsBothFlags(t *testing.T) {
 	for _, args := range [][]string{

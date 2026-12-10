@@ -787,3 +787,37 @@ func (s *Sqlite) SearchTracks(ctx context.Context, q string) ([]*models.Track, e
 	}
 	return out, nil
 }
+
+// TracksWithAtMostListens reads the counter that migration 005 keeps, so it does not
+// have to count the listens table. The artist is the one the track is credited to.
+func (s *Sqlite) TracksWithAtMostListens(ctx context.Context, max int64) ([]db.CleanupCandidate, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT t.id, twt.title,
+		       COALESCE((SELECT awn.name
+		                 FROM artist_tracks at2
+		                 JOIN artists_with_name awn ON awn.id = at2.artist_id
+		                 WHERE at2.track_id = t.id
+		                 ORDER BY at2.is_primary DESC, awn.name
+		                 LIMIT 1), '') AS artist,
+		       t.listen_count
+		FROM tracks t
+		JOIN tracks_with_title twt ON twt.id = t.id
+		WHERE t.listen_count <= ?
+		ORDER BY t.listen_count, twt.title`, max)
+	if err != nil {
+		return nil, fmt.Errorf("TracksWithAtMostListens: %w", err)
+	}
+	defer rows.Close()
+	var out []db.CleanupCandidate
+	for rows.Next() {
+		var c db.CleanupCandidate
+		if err := rows.Scan(&c.ID, &c.Name, &c.Artist, &c.Listens); err != nil {
+			return nil, fmt.Errorf("TracksWithAtMostListens: %w", err)
+		}
+		out = append(out, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("TracksWithAtMostListens: %w", err)
+	}
+	return out, nil
+}

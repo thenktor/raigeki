@@ -513,7 +513,7 @@ func (s *Sqlite) GetTopArtistsPaginated(ctx context.Context, opts db.GetItemsOpt
 // ArtistsWithAtMostListens counts the listens per artist in one pass and keeps the
 // ones under the threshold. The left joins are what makes an artist without any
 // track or listen show up with 0 instead of disappearing.
-func (s *Sqlite) ArtistsWithAtMostListens(ctx context.Context, max int64) ([]db.ArtistListens, error) {
+func (s *Sqlite) ArtistsWithAtMostListens(ctx context.Context, max int64) ([]db.CleanupCandidate, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT a.id, awn.name, COUNT(l.track_id) AS listens
 		FROM artists a
@@ -527,9 +527,9 @@ func (s *Sqlite) ArtistsWithAtMostListens(ctx context.Context, max int64) ([]db.
 		return nil, fmt.Errorf("ArtistsWithAtMostListens: %w", err)
 	}
 	defer rows.Close()
-	var out []db.ArtistListens
+	var out []db.CleanupCandidate
 	for rows.Next() {
-		var a db.ArtistListens
+		var a db.CleanupCandidate
 		if err := rows.Scan(&a.ID, &a.Name, &a.Listens); err != nil {
 			return nil, fmt.Errorf("ArtistsWithAtMostListens: %w", err)
 		}

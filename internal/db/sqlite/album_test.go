@@ -3,8 +3,10 @@ package sqlite
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/thenktor/raigeki/internal/db"
+	"github.com/thenktor/raigeki/internal/models"
 )
 
 // An album whose name is only the name of its single track has no cover to find:
@@ -132,5 +134,106 @@ func requireCount(t *testing.T, got, want int, what string) {
 	t.Helper()
 	if got != want {
 		t.Fatalf("%s: got %d, want %d", what, got, want)
+	}
+}
+
+// The album list has to carry the album's artist, since a title alone says nothing,
+// and the listens counted from the listens table.
+func TestAlbumsWithAtMostListens(t *testing.T) {
+	ctx := context.Background()
+	store, err := NewInMemory()
+	if err != nil {
+		t.Fatalf("NewInMemory: %v", err)
+	}
+	if err := store.Exec(`INSERT INTO users (username, password) VALUES ('tester', 'x')`); err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+
+	artist, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Weissglut"})
+	if err != nil {
+		t.Fatalf("SaveArtist: %v", err)
+	}
+	once, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "One Listen", ArtistIDs: []int32{artist.ID}})
+	if err != nil {
+		t.Fatalf("SaveAlbum: %v", err)
+	}
+	twice, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "Two Listens", ArtistIDs: []int32{artist.ID}})
+	if err != nil {
+		t.Fatalf("SaveAlbum: %v", err)
+	}
+	for i, tc := range []struct {
+		album   *models.Album
+		listens int
+	}{{once, 1}, {twice, 2}} {
+		track, err := store.SaveTrack(ctx, db.SaveTrackOpts{Title: tc.album.Title + " Track", AlbumID: tc.album.ID, ArtistIDs: []int32{artist.ID}})
+		if err != nil {
+			t.Fatalf("SaveTrack: %v", err)
+		}
+		for n := 0; n < tc.listens; n++ {
+			if err := store.SaveListen(ctx, db.SaveListenOpts{TrackID: track.ID, Time: time.Unix(int64(1700000000+i*10+n), 0), UserID: 1}); err != nil {
+				t.Fatalf("SaveListen: %v", err)
+			}
+		}
+	}
+
+	got, err := store.AlbumsWithAtMostListens(ctx, 1)
+	if err != nil {
+		t.Fatalf("AlbumsWithAtMostListens: %v", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("got %d albums, want 1: %+v", len(got), got)
+	}
+	if got[0].ID != once.ID || got[0].Name != "One Listen" || got[0].Artist != "Weissglut" || got[0].Listens != 1 {
+		t.Fatalf("row is %+v, want the album with its artist and one listen", got[0])
+	}
+}
+
+// A track reads the counter migration 005 keeps, and carries its artist as well.
+func TestTracksWithAtMostListens(t *testing.T) {
+	ctx := context.Background()
+	store, err := NewInMemory()
+	if err != nil {
+		t.Fatalf("NewInMemory: %v", err)
+	}
+	if err := store.Exec(`INSERT INTO users (username, password) VALUES ('tester', 'x')`); err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+
+	artist, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Weissglut"})
+	if err != nil {
+		t.Fatalf("SaveArtist: %v", err)
+	}
+	album, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "Album", ArtistIDs: []int32{artist.ID}})
+	if err != nil {
+		t.Fatalf("SaveAlbum: %v", err)
+	}
+	rare, err := store.SaveTrack(ctx, db.SaveTrackOpts{Title: "Rare", AlbumID: album.ID, ArtistIDs: []int32{artist.ID}})
+	if err != nil {
+		t.Fatalf("SaveTrack: %v", err)
+	}
+	often, err := store.SaveTrack(ctx, db.SaveTrackOpts{Title: "Often", AlbumID: album.ID, ArtistIDs: []int32{artist.ID}})
+	if err != nil {
+		t.Fatalf("SaveTrack: %v", err)
+	}
+	for i, tc := range []struct {
+		track   *models.Track
+		listens int
+	}{{rare, 1}, {often, 3}} {
+		for n := 0; n < tc.listens; n++ {
+			if err := store.SaveListen(ctx, db.SaveListenOpts{TrackID: tc.track.ID, Time: time.Unix(int64(1700000000+i*10+n), 0), UserID: 1}); err != nil {
+				t.Fatalf("SaveListen: %v", err)
+			}
+		}
+	}
+
+	got, err := store.TracksWithAtMostListens(ctx, 1)
+	if err != nil {
+		t.Fatalf("TracksWithAtMostListens: %v", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("got %d tracks, want 1: %+v", len(got), got)
+	}
+	if got[0].ID != rare.ID || got[0].Name != "Rare" || got[0].Artist != "Weissglut" || got[0].Listens != 1 {
+		t.Fatalf("row is %+v, want the track with its artist and one listen", got[0])
 	}
 }
