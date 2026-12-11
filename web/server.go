@@ -26,6 +26,7 @@ import (
 	"github.com/thenktor/raigeki/internal/db"
 	"github.com/thenktor/raigeki/internal/logger"
 	"github.com/thenktor/raigeki/internal/models"
+	"github.com/thenktor/raigeki/internal/utils"
 )
 
 //go:embed templates/*.html
@@ -82,8 +83,9 @@ func New(store db.DB) http.Handler {
 	if cfg.RateLimitDisabled() {
 		r.Post("/login", s.loginSubmit)
 	} else {
-		// Ten attempts per minute, per client address.
-		r.With(httprate.Limit(10, time.Minute,
+		// Ten attempts per minute, per client address (see utils.ClientIP: the
+		// forwarded header behind a reverse proxy, RemoteAddr for direct peers).
+		r.With(httprate.Limit(10, time.Minute, httprate.WithKeyFuncs(utils.RateLimitKey),
 			httprate.WithLimitHandler(func(w http.ResponseWriter, r *http.Request) {
 				s.renderStatus(w, http.StatusTooManyRequests, "login", loginPage{
 					base:  s.newBase(r, "Login - Raigeki", ""),
