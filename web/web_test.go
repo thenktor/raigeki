@@ -879,6 +879,15 @@ func TestHomeShowsNowPlaying(t *testing.T) {
 	}
 }
 
+// The line under the title carries the totals next to the first listen, with
+// the noun agreeing with the number — the fixture has one artist.
+func TestHomeSubtitleCounts(t *testing.T) {
+	body := get(t, handlerFor(t), "/", nil).Body.String()
+	if !strings.Contains(body, "48 listens · 1 artist") {
+		t.Error("the line under the title is missing the totals or uses the wrong number of a noun")
+	}
+}
+
 // The unto-others theme is derived from an album cover: near-black green
 // backgrounds, blossom mauve as primary and a muted teal accent.
 func TestUntoOthersTheme(t *testing.T) {

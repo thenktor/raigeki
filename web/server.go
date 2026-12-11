@@ -384,6 +384,14 @@ var funcs = template.FuncMap{
 	"unixDate": fmtUnixDate,
 	"mins":     func(m int) string { return fmtDuration(int64(m) * 60) },
 	"initial":  initial,
+	// plural picks the right form of a noun for a count: one is one, everything
+	// else — including zero — takes the plural.
+	"plural": func(n int64, one, many string) string {
+		if n == 1 {
+			return one
+		}
+		return many
+	},
 }
 
 // initial returns the first rune of s, uppercased, for placeholder art.

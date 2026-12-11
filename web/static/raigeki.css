@@ -189,6 +189,10 @@ code {
 .page.center { min-height: 80vh; justify-content: center; align-items: center; }
 
 .page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; }
+/* A breath under the heading: the descender of the g in "Your Listening"
+   almost touches the line below. The margin lives on the h1 because adjacent
+   siblings collapse — a margin on the p would just lose against it. */
+.page-head h1 { margin-bottom: .45rem; }
 .page-head p { margin: 0; }
 .section-head h2 { color: var(--fg-2); text-transform: uppercase; font-size: .78rem; letter-spacing: .08em; }
 

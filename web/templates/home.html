@@ -5,7 +5,7 @@
   <header class="page-head">
     <div>
       <h1>Your Listening</h1>
-      {{if .FirstActivity}}<p class="muted">Tracking since <span class="mono">{{unixDate .FirstActivity .Loc}}</span></p>{{end}}
+      {{if .FirstActivity}}<p class="muted">Tracking since <span class="mono">{{unixDate .FirstActivity .Loc}}</span> · {{num .TotalListens}} {{plural .TotalListens "listen" "listens"}} · {{num .TotalArtists}} {{plural .TotalArtists "artist" "artists"}}</p>{{end}}
     </div>
   </header>
 

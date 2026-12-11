@@ -57,6 +57,8 @@ type listenList struct {
 type homePage struct {
 	base
 	FirstActivity int64
+	TotalListens  int64
+	TotalArtists  int64
 	NowPlaying    *nowPlayingView
 	Period        string
 	Periods       []periodLink
@@ -68,6 +70,7 @@ type homePage struct {
 
 func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
+	l := logger.FromContext(ctx)
 	loc := tz(r)
 	period := periodFromQuery(r)
 	tf := timeframe(r, period)
@@ -77,9 +80,18 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	lastPlayed, _ := s.lastPlayed(ctx, loc, db.GetItemsOpts{Page: 1, Limit: 10, Timeframe: allTime})
 	playing, _ := catalog.NowPlaying(ctx, s.store)
 
+	// two counters for the line under the title; both answer from tracks.listen_count
+	totalListens, err := s.store.CountListens(ctx, allTime)
+	if err != nil {
+		l.Err(err).Msg("web: home: count listens")
+	}
+	totalArtists, _ := s.store.CountArtists(ctx, allTime)
+
 	page := homePage{
 		base:          s.newBase(r, "Raigeki", "home"),
 		FirstActivity: first,
+		TotalListens:  totalListens,
+		TotalArtists:  totalArtists,
 		NowPlaying:    newNowPlayingView(playing),
 		Period:        period,
 		Periods:       periodLinks(r, period),
