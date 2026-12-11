@@ -218,8 +218,9 @@ code {
 .more { font-size: .85rem; color: var(--fg-3); }
 .more:hover { color: var(--primary); }
 
-/* the only card that changes without a reload */
-#now-playing .card-head h2 { color: var(--primary); }
+/* The playing row's label takes the place of a timestamp and is the only live
+   element on a page, so it wears the theme's colour. */
+.now-playing-state .listen-date { color: var(--primary); }
 
 /* Three bars that rise and fall while the card shows a playing track. Drawn
    with the theme's primary colour instead of an animated image: no asset, sharp

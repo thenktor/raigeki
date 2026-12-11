@@ -9,12 +9,11 @@
     </div>
   </header>
 
-  {{/* The card is server-rendered and then polled, so it is already there
-       before the first refresh and disappears on its own when the track ends. */}}
-  <div id="now-playing" hx-get="/_/now-playing" hx-trigger="every 20s" hx-swap="innerHTML">{{template "nowPlayingCard" .NowPlaying}}</div>
-
+  {{/* The recent list carries the poll: the playing track is its first row,
+       so the card asks for itself every few seconds and the row appears and
+       disappears without a reload. */}}
   <div class="grid">
-    {{template "listenList" .LastPlayed}}
+    {{template "listenList" .RecentTracks}}
   </div>
 
   <div class="section-head">

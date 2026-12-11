@@ -147,7 +147,9 @@ func rank(r int64) int64 {
 	return r
 }
 
-// listenRow is a single row of the listen feed.
+// listenRow is a single row of the listen feed. Now marks the row that is
+// playing at this moment: it shows the playing indicator where the timestamp
+// sits, and it only ever exists on the home page's recent list.
 type listenRow struct {
 	TrackID     int32
 	Track       string
@@ -156,6 +158,7 @@ type listenRow struct {
 	Placeholder string
 	When        time.Time
 	Loc         *time.Location
+	Now         bool
 }
 
 func listenRows(items []*models.Listen, loc *time.Location) []listenRow {
@@ -174,24 +177,14 @@ func listenRows(items []*models.Listen, loc *time.Location) []listenRow {
 	return out
 }
 
-// nowPlayingView is the card at the top of the home page. It is nil when
-// nothing is playing, and the card then renders to nothing at all.
-type nowPlayingView struct {
-	TrackID int32
-	Title   string
-	Artists []artistLink
-	Image   string
-}
-
-func newNowPlayingView(t *models.Track) *nowPlayingView {
-	if t == nil {
-		return nil
-	}
-	return &nowPlayingView{
-		TrackID: t.ID,
-		Title:   t.Title,
-		Artists: artistLinks(t.Artists),
-		Image:   imageURL(t.Image),
+func newRecentTracksRow(t *models.Track) listenRow {
+	return listenRow{
+		TrackID:     t.ID,
+		Track:       t.Title,
+		Artists:     artistLinks(t.Artists),
+		Image:       imageURL(t.Image),
+		Placeholder: "disc",
+		Now:         true,
 	}
 }
 

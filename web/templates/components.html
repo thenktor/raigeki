@@ -53,46 +53,24 @@
       <a class="listen-track" href="/track/{{.TrackID}}">{{.Track}}</a>
       <span class="item-sub">{{template "artistLinks" .Artists}}</span>
     </div>
+    {{if .Now}}
+    <span class="now-playing-state">
+      <span class="now-playing-bars" aria-hidden="true"><span></span><span></span><span></span></span>
+      <span class="listen-date"><span class="now-playing-long">Listening </span>now</span>
+    </span>
+    {{else}}
     <time class="listen-time" datetime="{{datetime .When .Loc}}" title="{{ago .When .Loc}}">
       <span class="listen-date">{{date .When .Loc}}</span>
       <span class="listen-clock">{{clock .When .Loc}}</span>
     </time>
+    {{end}}
   </li>
   {{end}}
 </ul>
 {{end}}
 
-{{define "nowPlayingCard"}}
-{{/* Renders to nothing while nothing is playing: the card is swapped into an
-     empty container and must not leave a blank box behind. */}}
-{{if .}}
-<section class="card" id="now-playing-card">
-  <header class="card-head">
-    <h2>Now playing</h2>
-  </header>
-  <ul class="listens">
-    <li class="listen">
-      <a class="art sm" href="/track/{{.TrackID}}">
-        <span class="ph sm disc" aria-hidden="true">{{initial .Title}}</span>
-        {{if .Image}}<img src="{{.Image}}" alt="" width="40" height="40">{{end}}
-      </a>
-      <div class="listen-body">
-        <a class="listen-track" href="/track/{{.TrackID}}">{{.Title}}</a>
-        <span class="item-sub">{{template "artistLinks" .Artists}}</span>
-      </div>
-      {{/* the slot the listen rows use for the timestamp */}}
-      <span class="now-playing-state">
-        <span class="now-playing-bars" aria-hidden="true"><span></span><span></span><span></span></span>
-        <span class="listen-date"><span class="now-playing-long">Listening </span>now</span>
-      </span>
-    </li>
-  </ul>
-</section>
-{{end}}
-{{end}}
-
 {{define "listenList"}}
-<section class="card" id="{{.ID}}">
+<section class="card" id="{{.ID}}"{{if .PollURL}} hx-get="{{.PollURL}}" hx-trigger="every 20s" hx-target="#{{.ID}}" hx-swap="outerHTML"{{end}}>
   <header class="card-head"><h2>{{.Title}}</h2></header>
   {{if .Rows}}{{template "listenRows" .Rows}}{{else}}<p class="empty">{{.Empty}}</p>{{end}}
   {{if .Pager}}{{template "pager" .Pager}}{{end}}

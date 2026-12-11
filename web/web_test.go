@@ -160,7 +160,7 @@ func TestPagesRender(t *testing.T) {
 	}{
 		// track and listen rows link the artist, album rows keep the plain name
 		// the list headings, by their markup: the navigation carries the same words
-		{"/", []string{"Your Listening", `<div id="now-playing"`, "Highlights", "<h2>Top Artists</h2>", "<h2>Recent tracks</h2>", `class="ph artist"`, `class="ph disc"`, artistSub, itemRank}},
+		{"/", []string{"Your Listening", `id="recent-tracks"`, "Highlights", "<h2>Top Artists</h2>", "<h2>Recent tracks</h2>", `class="ph artist"`, `class="ph disc"`, artistSub, itemRank}},
 		{"/statistics", []string{"<h1>Statistics</h1>", `<section class="stats">`, "<h2>Activity</h2>"}},
 		{"/listens", []string{"Listens", "Test Track", artistSub}},
 		{"/chart/top/artists", []string{"<h1>Top Artists</h1>", "Test Artist", `class="ph artist"`, itemRank}},
@@ -814,13 +814,14 @@ func TestListenRowsShowTime(t *testing.T) {
 	}
 }
 
-// The home page shows what is playing right now, in a card that HTMX keeps
-// fresh while the page is open. Nothing is rendered while nothing plays.
+// The playing track is the first row of the recent list, and the list asks the
+// server for itself while the page is open. Nothing is special when nothing
+// plays: the row is just not there.
 func TestHomeShowsNowPlaying(t *testing.T) {
 	h := handlerFor(t)
 
-	if body := get(t, h, "/", nil).Body.String(); strings.Contains(body, "Now playing") {
-		t.Fatal("home page shows a now playing card without a playing track")
+	if body := get(t, h, "/", nil).Body.String(); strings.Contains(body, "Listening now") {
+		t.Fatal("home page shows a playing row without a playing track")
 	}
 
 	var trackID int32
@@ -832,23 +833,27 @@ func TestHomeShowsNowPlaying(t *testing.T) {
 	t.Cleanup(func() { memkv.Store.Delete("1") })
 
 	body := get(t, h, "/", nil).Body.String()
-	if !strings.Contains(body, "Now playing") {
-		t.Fatal("home page does not show the playing track")
-	}
 	want := `<a class="listen-track" href="/track/` + strconv.Itoa(int(trackID)) + `">Test Track</a>`
 	if !strings.Contains(body, want) {
-		t.Errorf("now playing card is missing the track link, want %s", want)
+		t.Fatalf("recent list is missing the playing track, want %s", want)
 	}
-	if !strings.Contains(body, `hx-get="/_/now-playing"`) {
-		t.Error("now playing card is not refreshed while the page is open")
+	// first row of the list: the playing row sits before every dated one, and
+	// the dated rows stay — the list is a history, a track heard minutes ago
+	// shows twice, once live and once in its place
+	if i, j := strings.Index(body, `now-playing-state`), strings.Index(body, `<span class="listen-clock">`); i < 0 || j < 0 || i > j {
+		t.Error("the playing row is not the first row of the recent list")
+	}
+	if n := strings.Count(body, `<li class="listen">`); n != 11 {
+		t.Errorf("the recent list holds %d rows, want the playing row on top of the ten dated ones", n)
+	}
+	if !strings.Contains(body, `<span class="listen-date"><span class="now-playing-long">Listening </span>now</span>`) {
+		t.Error("the playing row does not say Listening now where a row has its timestamp")
+	}
+	if !strings.Contains(body, `id="recent-tracks" hx-get="/_/now-playing"`) {
+		t.Error("the recent list does not refresh itself while the page is open")
 	}
 	if !strings.Contains(body, `<span class="now-playing-bars" aria-hidden="true">`) {
-		t.Error("now playing card has no indicator next to its title")
-	}
-	// where a listen row carries its timestamp, the card says it is live — on a
-	// phone abbreviated to "now", which the stylesheet does by hiding the prefix
-	if !strings.Contains(body, `<span class="listen-date"><span class="now-playing-long">Listening </span>now</span>`) {
-		t.Error("now playing card does not say Listening now next to the indicator")
+		t.Error("the playing row has no indicator")
 	}
 
 	// the indicator is drawn by the stylesheet, in the theme's colour and off
@@ -860,22 +865,23 @@ func TestHomeShowsNowPlaying(t *testing.T) {
 		}
 	}
 
-	// the card is fetched on its own, without the page around it
+	// the list is fetched on its own, without the page around it
 	fragment := get(t, h, "/_/now-playing", map[string]string{"HX-Request": "true"}).Body.String()
 	if strings.Contains(fragment, "<html") {
-		t.Error("now playing answer contains a full document")
+		t.Error("recent list answer contains a full document")
 	}
 	if !strings.Contains(fragment, "Test Track") {
-		t.Error("now playing answer does not contain the playing track")
+		t.Error("recent list answer does not contain the playing track")
 	}
 
-	// playback over: both the page and the fragment drop the card
+	// playback over: the row drops out of the page and the fragment, and the
+	// most recent listen is back to being a dated row
 	memkv.Store.Delete("1")
-	if body := get(t, h, "/", nil).Body.String(); strings.Contains(body, "Now playing") {
-		t.Error("home page still shows a now playing card after playback stopped")
+	if body := get(t, h, "/", nil).Body.String(); strings.Contains(body, "Listening now") {
+		t.Error("home page still shows a playing row after playback stopped")
 	}
-	if fragment := get(t, h, "/_/now-playing", nil).Body.String(); strings.Contains(fragment, "Now playing") {
-		t.Error("now playing answer is not empty after playback stopped")
+	if fragment := get(t, h, "/_/now-playing", nil).Body.String(); strings.Contains(fragment, "Listening now") {
+		t.Error("recent list answer still shows a playing row after playback stopped")
 	}
 }
 

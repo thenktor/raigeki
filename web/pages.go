@@ -45,6 +45,10 @@ type listenList struct {
 	Title string
 	Rows  []listenRow
 	Empty string
+	// PollURL, when set, makes the card ask the server for itself every few
+	// seconds, so a playing track can appear in and vanish from the list
+	// without a reload. The home page's recent list is the only user.
+	PollURL string
 	// Pager is nil where the list is not paged (the home page, album and track
 	// pages show the most recent listens only).
 	Pager *pager
@@ -59,13 +63,30 @@ type homePage struct {
 	FirstActivity int64
 	TotalListens  int64
 	TotalArtists  int64
-	NowPlaying    *nowPlayingView
 	Period        string
 	Periods       []periodLink
 	Artists       *itemList
 	Albums        *itemList
 	Tracks        *itemList
-	LastPlayed    *listenList
+	RecentTracks  *listenList
+}
+
+// recentTracks builds the home page's recent list: the newest listens, and the
+// track that is playing right now as the first row when there is one. The
+// polling fragment for the card uses the same builder, so both agree.
+func (s *Server) recentTracks(ctx context.Context, loc *time.Location) *listenList {
+	list, _ := s.lastPlayed(ctx, loc, db.GetItemsOpts{Page: 1, Limit: 10, Timeframe: db.Timeframe{Period: db.PeriodAllTime, Timezone: loc}})
+	// the media pages keep "Last played"; the home page speaks of tracks
+	list.ID = "recent-tracks"
+	list.Title = "Recent tracks"
+	list.PollURL = "/_/now-playing"
+	if playing, ok := catalog.NowPlaying(ctx, s.store); ok {
+		// the list is a history: the playing row goes on top, the dated rows
+		// stay untouched, so a track heard minutes ago shows twice — once live
+		// and once in its place
+		list.Rows = append([]listenRow{newRecentTracksRow(playing)}, list.Rows...)
+	}
+	return list
 }
 
 func (s *Server) home(w http.ResponseWriter, r *http.Request) {
@@ -77,10 +98,6 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	allTime := db.Timeframe{Period: db.PeriodAllTime, Timezone: loc}
 
 	first, _ := s.store.GetFirstListenUnix(ctx)
-	lastPlayed, _ := s.lastPlayed(ctx, loc, db.GetItemsOpts{Page: 1, Limit: 10, Timeframe: allTime})
-	// the media pages keep "Last played"; the home page speaks of tracks
-	lastPlayed.Title = "Recent tracks"
-	playing, _ := catalog.NowPlaying(ctx, s.store)
 
 	// two counters for the line under the title; both answer from tracks.listen_count
 	totalListens, err := s.store.CountListens(ctx, allTime)
@@ -94,13 +111,12 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		FirstActivity: first,
 		TotalListens:  totalListens,
 		TotalArtists:  totalArtists,
-		NowPlaying:    newNowPlayingView(playing),
 		Period:        period,
 		Periods:       periodLinks(r, period),
 		Artists:       s.topArtists(ctx, tf, 5),
 		Albums:        s.topAlbums(ctx, tf, 5),
-		Tracks:        s.topTracks(ctx, tf, 5),
-		LastPlayed:    lastPlayed,
+		Tracks:       s.topTracks(ctx, tf, 5),
+		RecentTracks: s.recentTracks(ctx, loc),
 	}
 	s.renderPage(w, r, "home", "homeBody", page)
 }
