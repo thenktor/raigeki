@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"runtime/debug"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5/middleware"
@@ -49,8 +50,126 @@ func GetRequestID(ctx context.Context) string {
 	return ""
 }
 
+const (
+	// accessRepeatThreshold: the first N identical access entries per key are
+	// logged normally; from N+1 on they are suppressed.
+	accessRepeatThreshold = 3
+	// accessRepeatInterval: a "last message repeated X times" summary is logged
+	// at most this often per key while the same entry keeps repeating.
+	accessRepeatInterval = 10 * time.Second
+	// accessDeduperMaxKeys caps the per-key state; the least recently emitted
+	// key is evicted first. Keys are bounded by method x path x status x IP, so
+	// this is only a guard against many distinct sources.
+	accessDeduperMaxKeys = 256
+)
+
+// accessLogDeduper suppresses runs of identical access log entries. The key is
+// method + path + status + IP — deliberately without the query string and the
+// response time, so a hammering client collapses into one key. State is kept
+// per key, so interleaved spammers are suppressed independently.
+type accessLogDeduper struct {
+	mu      sync.Mutex
+	entries map[string]*accessEntry
+}
+
+type accessEntry struct {
+	base       string
+	ip         string
+	api        bool
+	count      int
+	lastLogged int
+	lastEmit   time.Time
+	lastSeen   time.Time
+}
+
+// accessLine is one log line the deduper lets through. detached lines come from
+// an evicted key and are logged through the base logger (no request ID of the
+// triggering request), at the level of the path they belong to.
+type accessLine struct {
+	msg      string
+	ip       string
+	api      bool
+	detached bool
+}
+
+func newAccessLogDeduper() *accessLogDeduper {
+	return &accessLogDeduper{entries: make(map[string]*accessEntry)}
+}
+
+// observe decides which messages to log for an access entry. key identifies the
+// repeating unit, base the message without the per-request duration. It returns
+// the lines to emit: the normal line, or a repeat summary at most once per
+// interval per key — nothing while a run is being suppressed.
+func (d *accessLogDeduper) observe(key, base, ip string, api bool, now time.Time) []accessLine {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	var pending []accessLine
+	e, ok := d.entries[key]
+	if !ok {
+		if len(d.entries) >= accessDeduperMaxKeys {
+			if evicted := d.evictOldestLocked(); evicted != nil {
+				pending = append(pending, *evicted)
+			}
+		}
+		e = &accessEntry{base: base, ip: ip, api: api}
+		d.entries[key] = e
+	}
+
+	// A run that has been idle for longer than the interval starts over with a
+	// normal line — "repeated" only counts consecutive entries, and a slow but
+	// healthy endpoint must not degenerate into a lifetime summary.
+	if now.Sub(e.lastSeen) > accessRepeatInterval {
+		e.count, e.lastLogged, e.lastEmit = 0, 0, now
+	}
+	e.lastSeen = now
+
+	e.count++
+	if e.count <= accessRepeatThreshold {
+		e.lastLogged = e.count
+		return append(pending, accessLine{msg: base, ip: e.ip, api: api})
+	}
+	if now.Sub(e.lastEmit) < accessRepeatInterval {
+		return pending
+	}
+	e.lastEmit = now
+	repeated := e.count - e.lastLogged
+	e.lastLogged = e.count
+	return append(pending, accessLine{
+		msg: fmt.Sprintf("%s - last message repeated %d times", base, repeated),
+		ip:  e.ip,
+		api: api,
+	})
+}
+
+// evictOldestLocked drops the key whose last emission was longest ago and
+// returns its final summary if it was being suppressed (count past the
+// threshold), so the total is not lost. Callers must hold d.mu.
+func (d *accessLogDeduper) evictOldestLocked() *accessLine {
+	var oldestKey string
+	var oldest time.Time
+	var oldestEntry *accessEntry
+	first := true
+	for k, e := range d.entries {
+		if first || e.lastEmit.Before(oldest) {
+			oldestKey, oldest, oldestEntry, first = k, e.lastEmit, e, false
+		}
+	}
+	delete(d.entries, oldestKey)
+	if oldestEntry != nil && oldestEntry.count > accessRepeatThreshold {
+		return &accessLine{
+			msg:      fmt.Sprintf("%s - last message repeated %d times", oldestEntry.base, oldestEntry.count-oldestEntry.lastLogged),
+			ip:       oldestEntry.ip,
+			api:      oldestEntry.api,
+			detached: true,
+		}
+	}
+	return nil
+}
+
 // Logger logs requests and injects a request-scoped logger with a request ID into the context.
 func Logger(baseLogger *zerolog.Logger) func(next http.Handler) http.Handler {
+	deduper := newAccessLogDeduper()
 	return func(next http.Handler) http.Handler {
 		fn := func(w http.ResponseWriter, r *http.Request) {
 			reqID := GetRequestID(r.Context())
@@ -87,13 +206,31 @@ func Logger(baseLogger *zerolog.Logger) func(next http.Handler) http.Handler {
 				}
 
 				pathS := strings.Split(r.URL.Path, "/")
-				msg := fmt.Sprintf("Received %s %s - Responded with %d in %.2fms",
-					r.Method, r.URL.Path, ww.Status(), float64(t2.Sub(t1).Nanoseconds())/1_000_000.0)
+				ip := utils.ClientIP(r)
+				base := fmt.Sprintf("Received %s %s - Responded with %d",
+					r.Method, r.URL.Path, ww.Status())
+				msg := fmt.Sprintf("%s in %.2fms", base, float64(t2.Sub(t1).Nanoseconds())/1_000_000.0)
+				key := base + " " + ip
 
-				if len(pathS) > 1 && pathS[1] == "apis" {
-					l.Info().Str("type", "access").Timestamp().Msg(msg)
-				} else {
-					l.Debug().Str("type", "access").Timestamp().Msg(msg)
+				isAPI := len(pathS) > 1 && pathS[1] == "apis"
+				lines := deduper.observe(key, base, ip, isAPI, t2)
+				for _, line := range lines {
+					out := line.msg
+					if out == base {
+						out = msg // the normal line keeps the response time
+					}
+					// A line from an evicted key belongs to no current
+					// request: log it through the base logger so it carries
+					// no foreign request_id, at the level of its own path.
+					lg := l
+					if line.detached {
+						lg = *baseLogger
+					}
+					if line.api {
+						lg.Info().Str("type", "access").Str("ip", line.ip).Timestamp().Msg(out)
+					} else {
+						lg.Debug().Str("type", "access").Str("ip", line.ip).Timestamp().Msg(out)
+					}
 				}
 			}()
 

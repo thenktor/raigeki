@@ -1,6 +1,8 @@
 package utils_test
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -62,4 +64,32 @@ func TestParseUUIDSlice(t *testing.T) {
 	if ids := utils.ParseUUIDSlice(nil); len(ids) != 0 {
 		t.Fatalf("got %v, want empty slice", ids)
 	}
+}
+
+func TestClientIP(t *testing.T) {
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r.RemoteAddr = "10.0.0.1:4321" // private peer: a local reverse proxy
+	assert.Equal(t, "10.0.0.1", utils.ClientIP(r))
+
+	// append-semantics proxy (nginx $proxy_add_x_forwarded_for): the real
+	// client is appended last, a spoofed first entry must not win
+	r.Header.Set("X-Forwarded-For", "1.2.3.4, 203.0.113.7")
+	assert.Equal(t, "203.0.113.7", utils.ClientIP(r))
+
+	// single entry (replace-semantics proxy, e.g. Caddy)
+	r.Header.Set("X-Forwarded-For", "203.0.113.7")
+	assert.Equal(t, "203.0.113.7", utils.ClientIP(r))
+
+	r.Header.Del("X-Forwarded-For")
+	r.Header.Set("X-Real-IP", "198.51.100.9")
+	assert.Equal(t, "198.51.100.9", utils.ClientIP(r))
+
+	// a public client must not be able to forge the logged/rate-limited IP
+	r.Header.Set("X-Forwarded-For", "203.0.113.7")
+	r.RemoteAddr = "198.51.100.23:4321"
+	assert.Equal(t, "198.51.100.23", utils.ClientIP(r), "XFF from a public peer is ignored")
+
+	r.Header.Del("X-Real-IP")
+	r.RemoteAddr = "not-an-addr"
+	assert.Equal(t, "not-an-addr", utils.ClientIP(r))
 }

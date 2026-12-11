@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/big"
+	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 
@@ -203,4 +205,38 @@ func DecodeBody[T any](r *http.Request) (T, error) {
 		return body, err
 	}
 	return body, nil
+}
+
+// ClientIP returns the source IP of a request. Forwarded headers
+// (X-Forwarded-For, X-Real-IP) are only trusted when the direct peer is
+// loopback or private — the usual reverse-proxy setup. A public client can set
+// X-Forwarded-For itself, which would forge the logged and rate-limited IP.
+func ClientIP(r *http.Request) string {
+	host := r.RemoteAddr
+	if h, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		host = h
+	}
+	if addr, err := netip.ParseAddr(host); err == nil && (addr.IsLoopback() || addr.IsPrivate()) {
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			// The LAST entry, not the first: append-semantics proxies (nginx's
+			// $proxy_add_x_forwarded_for) put the address they saw at the end,
+			// so a client-supplied first entry cannot win. Replace-semantics
+			// proxies (Caddy) send a single entry, where last == first.
+			if i := strings.LastIndex(xff, ","); i >= 0 {
+				return strings.TrimSpace(xff[i+1:])
+			}
+			return strings.TrimSpace(xff)
+		}
+		if xr := strings.TrimSpace(r.Header.Get("X-Real-IP")); xr != "" {
+			return xr
+		}
+	}
+	return host
+}
+
+// RateLimitKey is an httprate KeyFunc keyed by ClientIP, so rate limits apply
+// per real client address — behind a reverse proxy via the forwarded header,
+// and per RemoteAddr for direct connections.
+func RateLimitKey(r *http.Request) (string, error) {
+	return ClientIP(r), nil
 }
