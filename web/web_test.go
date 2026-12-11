@@ -837,14 +837,17 @@ func TestHomeShowsNowPlaying(t *testing.T) {
 	if !strings.Contains(body, want) {
 		t.Fatalf("recent list is missing the playing track, want %s", want)
 	}
-	// first row of the list: the playing row sits before every dated one, and
-	// the dated rows stay — the list is a history, a track heard minutes ago
-	// shows twice, once live and once in its place
+	// first row of the list: the playing row sits before every dated one
 	if i, j := strings.Index(body, `now-playing-state`), strings.Index(body, `<span class="listen-clock">`); i < 0 || j < 0 || i > j {
 		t.Error("the playing row is not the first row of the recent list")
 	}
-	if n := strings.Count(body, `<li class="listen">`); n != 11 {
-		t.Errorf("the recent list holds %d rows, want the playing row on top of the ten dated ones", n)
+	// One play, one row: the fixture's newest listen belongs to this track, so
+	// the listen a client sends half way through the play is hidden while the
+	// play lasts — live row plus nine dated ones, not ten. Only that one is
+	// hidden: every listen in the fixture is the playing track, so hiding them
+	// all would leave a single row.
+	if n := strings.Count(body, `<li class="listen">`); n != 10 {
+		t.Errorf("the recent list holds %d rows, want the playing row on top of nine dated ones", n)
 	}
 	if !strings.Contains(body, `<span class="listen-date"><span class="now-playing-long">Listening </span>now</span>`) {
 		t.Error("the playing row does not say Listening now where a row has its timestamp")
@@ -875,10 +878,13 @@ func TestHomeShowsNowPlaying(t *testing.T) {
 	}
 
 	// playback over: the row drops out of the page and the fragment, and the
-	// most recent listen is back to being a dated row
+	// listen the client sent is back to being a dated row — the list still holds
+	// ten rows, the live one replaced by the listen it hid
 	memkv.Store.Delete("1")
 	if body := get(t, h, "/", nil).Body.String(); strings.Contains(body, "Listening now") {
 		t.Error("home page still shows a playing row after playback stopped")
+	} else if n := strings.Count(body, `<li class="listen">`); n != 10 {
+		t.Errorf("the recent list holds %d rows after playback stopped, want the listen of that play back", n)
 	}
 	if fragment := get(t, h, "/_/now-playing", nil).Body.String(); strings.Contains(fragment, "Listening now") {
 		t.Error("recent list answer still shows a playing row after playback stopped")

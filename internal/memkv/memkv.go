@@ -72,6 +72,13 @@ func (s *InMemoryStore) Get(key string) (interface{}, bool) {
 	return it.value, true
 }
 
+// DefaultExpiration is how long an entry lives when Set is called without an
+// expiration of its own. Callers that have to reason about how long ago an
+// entry was stored read it from here instead of repeating the number.
+func (s *InMemoryStore) DefaultExpiration() time.Duration {
+	return s.defaultExpiration
+}
+
 func (s *InMemoryStore) Delete(key string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"strconv"
+	"time"
 
 	"github.com/thenktor/raigeki/internal/db"
 	"github.com/thenktor/raigeki/internal/logger"
@@ -35,4 +36,22 @@ func NowPlaying(ctx context.Context, store db.TrackStore) (*models.Track, bool) 
 		return nil, false
 	}
 	return track, true
+}
+
+// NowPlayingWindow is how far back a listen can lie and still belong to the play
+// that is in progress. The entry lives for as long as the track runs (see
+// NowPlaying), so an entry that still exists was stored at most one track
+// length ago, and a listen of that track inside the window is this play rather
+// than an earlier one.
+//
+// The window is deliberately a whole track length and not the time since the
+// entry was stored: clients disagree about when a listen happened. One that
+// sends playing_now at the start and the listen half way through can date the
+// listen at the start of the play, which lies before the entry was stored. One
+// track length covers every convention.
+func NowPlayingWindow(t *models.Track) time.Duration {
+	if t.Duration > 0 {
+		return time.Duration(t.Duration) * time.Second
+	}
+	return memkv.Store.DefaultExpiration()
 }

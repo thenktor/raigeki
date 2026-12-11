@@ -4,12 +4,14 @@ import (
 	"context"
 	"net/http"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/thenktor/raigeki/internal/catalog"
 	"github.com/thenktor/raigeki/internal/db"
 	"github.com/thenktor/raigeki/internal/logger"
+	"github.com/thenktor/raigeki/internal/models"
 	"github.com/thenktor/raigeki/internal/summary"
 )
 
@@ -81,12 +83,74 @@ func (s *Server) recentTracks(ctx context.Context, loc *time.Location) *listenLi
 	list.Title = "Recent tracks"
 	list.PollURL = "/_/now-playing"
 	if playing, ok := catalog.NowPlaying(ctx, s.store); ok {
-		// the list is a history: the playing row goes on top, the dated rows
-		// stay untouched, so a track heard minutes ago shows twice — once live
-		// and once in its place
-		list.Rows = append([]listenRow{newRecentTracksRow(playing)}, list.Rows...)
+		// the list is a history: the playing row goes on top and the dated rows
+		// keep their place — except the listen the client has already sent for
+		// this play, which would show one play twice until it ends
+		list.Rows = append([]listenRow{newRecentTracksRow(playing)}, withoutThisPlay(list.Rows, playing)...)
 	}
 	return list
+}
+
+// withoutThisPlay hides the listen a client has already submitted for the play
+// that is in progress. Clients send playing_now when a track starts and the
+// listen itself half way through, so the same play would otherwise appear twice:
+// live on top, with a timestamp underneath.
+//
+// The row is only hidden while the play lasts, not deleted: once the entry is
+// gone — the track ended, or another one started — nothing represents that play
+// any more, so the listen takes its place in the list.
+//
+// At most one row is hidden, the newest one that fits. A track played twice in a
+// row puts two listens inside one track length: the listen of the play that just
+// ended, sent right before the playing_now of the next one, and the listen of the
+// running play. Both look the same from here, the older one is history the reader
+// wants to keep, and no client sends more than one listen per play, so the newer
+// one is the one to hide. The window keeps a play of the same track from hours
+// ago out of the question.
+func withoutThisPlay(rows []listenRow, playing *models.Track) []listenRow {
+	since := time.Now().Add(-catalog.NowPlayingWindow(playing))
+	hidden := -1
+	for i, row := range rows {
+		if !row.When.After(since) || !sameTrack(row, playing) {
+			continue
+		}
+		if hidden == -1 || row.When.After(rows[hidden].When) {
+			hidden = i
+		}
+	}
+	if hidden == -1 {
+		return rows
+	}
+	kept := make([]listenRow, 0, len(rows)-1)
+	kept = append(kept, rows[:hidden]...)
+	return append(kept, rows[hidden+1:]...)
+}
+
+// sameTrack compares a dated row with the track that is playing. Usually the id
+// tells them apart, but a client that sends playing_now without a release name
+// gets its track filed under a release named after the track, and the listen it
+// sends later — with the release — lands on the track of the real release. Two
+// ids, one play, so artist and title decide when the ids differ.
+func sameTrack(row listenRow, playing *models.Track) bool {
+	if row.TrackID == playing.ID {
+		return true
+	}
+	if !strings.EqualFold(row.Track, playing.Title) || len(row.Artists) != len(playing.Artists) {
+		return false
+	}
+	for _, a := range playing.Artists {
+		found := false
+		for _, rowArtist := range row.Artists {
+			if strings.EqualFold(rowArtist.Name, a.Name) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Server) home(w http.ResponseWriter, r *http.Request) {
