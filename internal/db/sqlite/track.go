@@ -45,11 +45,11 @@ func (s *Sqlite) getTrackByID(ctx context.Context, id int32) (*models.Track, err
 	var track models.Track
 	var mbzID, image sql.NullString
 	err := s.db.QueryRowContext(ctx, `
-		SELECT t.id, t.musicbrainz_id, t.duration, t.duration_source, t.release_id, t.title, r.image
+		SELECT t.id, t.musicbrainz_id, t.duration, t.duration_source, t.release_id, t.title, r.image, t.listen_count
 		FROM tracks_with_title t
 		JOIN releases r ON t.release_id = r.id
 		WHERE t.id = ? LIMIT 1`, id).
-		Scan(&track.ID, &mbzID, &track.Duration, &track.DurationSource, &track.AlbumID, &track.Title, &image)
+		Scan(&track.ID, &mbzID, &track.Duration, &track.DurationSource, &track.AlbumID, &track.Title, &image, &track.ListenCount)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("getTrackByID: %w", db.ErrNotFound)
 	}
@@ -65,15 +65,8 @@ func (s *Sqlite) getTrackByID(ctx context.Context, id int32) (*models.Track, err
 	}
 	track.Artists = artists
 
-	var listenCount int64
-	s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM listens WHERE track_id = ?`, id).Scan(&listenCount)
-	track.ListenCount = listenCount
-
-	var timeListened int64
-	s.db.QueryRowContext(ctx, `
-		SELECT COALESCE(SUM(t.duration), 0) FROM listens l JOIN tracks t ON l.track_id = t.id WHERE t.id = ?`,
-		id).Scan(&timeListened)
-	track.TimeListened = timeListened
+	// The counter rides along in the base row; time listened is count * duration.
+	track.TimeListened = track.ListenCount * int64(track.Duration)
 
 	var firstListenUnix int64
 	err = s.db.QueryRowContext(ctx,
@@ -84,12 +77,13 @@ func (s *Sqlite) getTrackByID(ctx context.Context, id int32) (*models.Track, err
 	}
 	track.FirstListen = firstListenUnix
 
+	// RANK() = 1 + number of tracks with a strictly higher count. A track with
+	// zero listens has no row in the old variant either, so it keeps rank 0.
 	var rank int64
-	s.db.QueryRowContext(ctx, `
-		SELECT rank FROM (
-			SELECT track_id, RANK() OVER (ORDER BY COUNT(*) DESC) AS rank
-			FROM listens GROUP BY track_id
-		) WHERE track_id = ?`, id).Scan(&rank)
+	if track.ListenCount > 0 {
+		s.db.QueryRowContext(ctx,
+			`SELECT COUNT(*) + 1 FROM tracks WHERE listen_count > ?`, track.ListenCount).Scan(&rank)
+	}
 	track.AllTimeRank = rank
 
 	return &track, nil
@@ -718,14 +712,18 @@ func (s *Sqlite) CountTracks(ctx context.Context, timeframe db.Timeframe) (int64
 
 func (s *Sqlite) CountNewTracks(ctx context.Context, timeframe db.Timeframe) (int64, error) {
 	t1, t2 := db.TimeframeToTimeRange(timeframe)
+	// Candidates are the tracks listened to in the period (a range scan on the
+	// covering index); "new" means no listen before the period — one index seek
+	// per candidate on idx_listens_track_id_listened_at, instead of a group-by
+	// over the whole listens table.
 	var count int64
 	err := s.db.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM (
-			SELECT track_id FROM listens
-			GROUP BY track_id
-			HAVING MIN(listened_at) BETWEEN ? AND ?
-		)`,
-		t1.Unix(), t2.Unix()).Scan(&count)
+			SELECT DISTINCT track_id FROM listens WHERE listened_at BETWEEN ? AND ?
+		) p
+		WHERE NOT EXISTS (SELECT 1 FROM listens l2
+		                  WHERE l2.track_id = p.track_id AND l2.listened_at < ?)`,
+		t1.Unix(), t2.Unix(), t1.Unix()).Scan(&count)
 	return count, err
 }
 

@@ -150,9 +150,7 @@ type ListenStore interface {
 	// RepairListenCounts rewrites them. Both exist for the validation task.
 	ListenCountTotals(ctx context.Context) (counted, total int64, err error)
 	RepairListenCounts(ctx context.Context) (int64, error)
-	CountListensToItem(ctx context.Context, opts TimeListenedOpts) (int64, error)
 	CountTimeListened(ctx context.Context, timeframe Timeframe) (int64, error)
-	CountTimeListenedToItem(ctx context.Context, opts TimeListenedOpts) (int64, error)
 	GetFirstListenUnix(ctx context.Context) (int64, error)
 	// GetListenYears returns the calendar years that contain listens, newest
 	// first, using tz for the year boundaries.

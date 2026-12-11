@@ -64,18 +64,14 @@ func (s *Sqlite) GetArtist(ctx context.Context, opts db.GetArtistOpts) (*models.
 		utils.Unique(&aliases)
 	}
 
-	var listenCount int64
-	s.db.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM listens l JOIN artist_tracks at2 ON l.track_id = at2.track_id WHERE at2.artist_id = ?`,
-		opts.ID).Scan(&listenCount)
-
-	var timeListened int64
+	// listen_count and time_listened come from the per-track counters: one scan
+	// over the artist's track links instead of one over the whole listens table.
+	var listenCount, timeListened int64
 	s.db.QueryRowContext(ctx, `
-		SELECT COALESCE(SUM(t.duration), 0)
-		FROM listens l JOIN tracks t ON l.track_id = t.id
-		JOIN artist_tracks at2 ON t.id = at2.track_id
+		SELECT COALESCE(SUM(t.listen_count), 0), COALESCE(SUM(t.listen_count * t.duration), 0)
+		FROM artist_tracks at2 JOIN tracks t ON t.id = at2.track_id
 		WHERE at2.artist_id = ?`,
-		opts.ID).Scan(&timeListened)
+		opts.ID).Scan(&listenCount, &timeListened)
 
 	var firstListenUnix int64
 	err = s.db.QueryRowContext(ctx, `
@@ -87,13 +83,16 @@ func (s *Sqlite) GetArtist(ctx context.Context, opts db.GetArtistOpts) (*models.
 		return nil, fmt.Errorf("GetArtist: first listen: %w", err)
 	}
 
+	// Same rank as counting the listens, but from the counters: a never-played
+	// artist has no row in either variant, so the HAVING keeps rank 0.
 	var rank int64
 	s.db.QueryRowContext(ctx, `
 		SELECT rank FROM (
 			SELECT at2.artist_id,
-			       RANK() OVER (ORDER BY COUNT(*) DESC) AS rank
-			FROM listens l JOIN artist_tracks at2 ON l.track_id = at2.track_id
+			       RANK() OVER (ORDER BY SUM(t.listen_count) DESC) AS rank
+			FROM artist_tracks at2 JOIN tracks t ON t.id = at2.track_id
 			GROUP BY at2.artist_id
+			HAVING SUM(t.listen_count) > 0
 		) WHERE artist_id = ?`,
 		opts.ID).Scan(&rank)
 
@@ -893,17 +892,19 @@ func (s *Sqlite) CountArtists(ctx context.Context, timeframe db.Timeframe) (int6
 
 func (s *Sqlite) CountNewArtists(ctx context.Context, timeframe db.Timeframe) (int64, error) {
 	t1, t2 := db.TimeframeToTimeRange(timeframe)
+	// Same shape as CountNewTracks: candidates from the period range scan, then
+	// one "no earlier listen" probe per artist instead of a group-by over all
+	// listens.
 	var count int64
 	err := s.db.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM (
-			SELECT at2.artist_id
-			FROM listens l
-			JOIN tracks t ON l.track_id = t.id
-			JOIN artist_tracks at2 ON t.id = at2.track_id
-			GROUP BY at2.artist_id
-			HAVING MIN(l.listened_at) BETWEEN ? AND ?
-		)`,
-		t1.Unix(), t2.Unix()).Scan(&count)
+			SELECT DISTINCT at2.artist_id
+			FROM listens l JOIN artist_tracks at2 ON at2.track_id = l.track_id
+			WHERE l.listened_at BETWEEN ? AND ?
+		) p
+		WHERE NOT EXISTS (SELECT 1 FROM listens l2 JOIN artist_tracks at3 ON at3.track_id = l2.track_id
+		                  WHERE at3.artist_id = p.artist_id AND l2.listened_at < ?)`,
+		t1.Unix(), t2.Unix(), t1.Unix()).Scan(&count)
 	return count, err
 }
 

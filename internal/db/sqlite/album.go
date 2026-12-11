@@ -81,18 +81,12 @@ func (s *Sqlite) getAlbumByID(ctx context.Context, id int32) (*models.Album, err
 	}
 	ret.Artists = artists
 
-	var listenCount int64
+	// From the per-track counters: one scan over the release's tracks instead of
+	// one over the listens table.
 	s.db.QueryRowContext(ctx, `
-		SELECT COUNT(*) FROM listens l JOIN tracks t ON l.track_id = t.id WHERE t.release_id = ?`,
-		id).Scan(&listenCount)
-	ret.ListenCount = listenCount
-
-	var timeListened int64
-	s.db.QueryRowContext(ctx, `
-		SELECT COALESCE(SUM(t.duration), 0)
-		FROM listens l JOIN tracks t ON l.track_id = t.id WHERE t.release_id = ?`,
-		id).Scan(&timeListened)
-	ret.TimeListened = timeListened
+		SELECT COALESCE(SUM(t.listen_count), 0), COALESCE(SUM(t.listen_count * t.duration), 0)
+		FROM tracks t WHERE t.release_id = ?`,
+		id).Scan(&ret.ListenCount, &ret.TimeListened)
 
 	var firstListenUnix int64
 	err = s.db.QueryRowContext(ctx, `
@@ -106,10 +100,10 @@ func (s *Sqlite) getAlbumByID(ctx context.Context, id int32) (*models.Album, err
 	var rank int64
 	s.db.QueryRowContext(ctx, `
 		SELECT rank FROM (
-			SELECT t.release_id,
-			       RANK() OVER (ORDER BY COUNT(*) DESC) AS rank
-			FROM listens l JOIN tracks t ON l.track_id = t.id
-			GROUP BY t.release_id
+			SELECT release_id,
+			       RANK() OVER (ORDER BY SUM(listen_count) DESC) AS rank
+			FROM tracks GROUP BY release_id
+			HAVING SUM(listen_count) > 0
 		) WHERE release_id = ?`, id).Scan(&rank)
 	ret.AllTimeRank = rank
 
@@ -899,14 +893,19 @@ func (s *Sqlite) CountAlbums(ctx context.Context, timeframe db.Timeframe) (int64
 
 func (s *Sqlite) CountNewAlbums(ctx context.Context, timeframe db.Timeframe) (int64, error) {
 	t1, t2 := db.TimeframeToTimeRange(timeframe)
+	// Same shape as CountNewTracks: candidates from the period range scan, then
+	// one "no earlier listen" probe per release instead of a group-by over all
+	// listens.
 	var count int64
 	err := s.db.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM (
-			SELECT t.release_id FROM listens l JOIN tracks t ON l.track_id = t.id
-			GROUP BY t.release_id
-			HAVING MIN(l.listened_at) BETWEEN ? AND ?
-		)`,
-		t1.Unix(), t2.Unix()).Scan(&count)
+			SELECT DISTINCT t.release_id
+			FROM listens l JOIN tracks t ON t.id = l.track_id
+			WHERE l.listened_at BETWEEN ? AND ?
+		) p
+		WHERE NOT EXISTS (SELECT 1 FROM listens l2 JOIN tracks t2 ON t2.id = l2.track_id
+		                  WHERE t2.release_id = p.release_id AND l2.listened_at < ?)`,
+		t1.Unix(), t2.Unix(), t1.Unix()).Scan(&count)
 	return count, err
 }
 

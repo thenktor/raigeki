@@ -41,58 +41,22 @@ func GenerateSummary(ctx context.Context, store summaryStore, userId int32, time
 	if err != nil {
 		return nil, fmt.Errorf("GenerateSummary: %w", err)
 	}
+	// The paginated top queries already compute listen_count and time_listened
+	// for the requested timeframe, so the items arrive with the right stats —
+	// no per-item Count*ToItem lookups needed.
 	summary.TopArtists = topArtists.Items
-	// replace ListenCount and TimeListened with stats from timeframe
-	for i, artist := range summary.TopArtists {
-		timelistened, err := store.CountTimeListenedToItem(ctx, db.TimeListenedOpts{ArtistID: artist.Item.ID, Timeframe: timeframe})
-		if err != nil {
-			return nil, fmt.Errorf("GenerateSummary: %w", err)
-		}
-		listens, err := store.CountListensToItem(ctx, db.TimeListenedOpts{ArtistID: artist.Item.ID, Timeframe: timeframe})
-		if err != nil {
-			return nil, fmt.Errorf("GenerateSummary: %w", err)
-		}
-		summary.TopArtists[i].Item.TimeListened = timelistened
-		summary.TopArtists[i].Item.ListenCount = listens
-	}
 
 	topAlbums, err := store.GetTopAlbumsPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: 5, Timeframe: timeframe})
 	if err != nil {
 		return nil, fmt.Errorf("GenerateSummary: %w", err)
 	}
 	summary.TopAlbums = topAlbums.Items
-	// replace ListenCount and TimeListened with stats from timeframe
-	for i, album := range summary.TopAlbums {
-		timelistened, err := store.CountTimeListenedToItem(ctx, db.TimeListenedOpts{AlbumID: album.Item.ID, Timeframe: timeframe})
-		if err != nil {
-			return nil, fmt.Errorf("GenerateSummary: %w", err)
-		}
-		listens, err := store.CountListensToItem(ctx, db.TimeListenedOpts{AlbumID: album.Item.ID, Timeframe: timeframe})
-		if err != nil {
-			return nil, fmt.Errorf("GenerateSummary: %w", err)
-		}
-		summary.TopAlbums[i].Item.TimeListened = timelistened
-		summary.TopAlbums[i].Item.ListenCount = listens
-	}
 
 	topTracks, err := store.GetTopTracksPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: 5, Timeframe: timeframe})
 	if err != nil {
 		return nil, fmt.Errorf("GenerateSummary: %w", err)
 	}
 	summary.TopTracks = topTracks.Items
-	// replace ListenCount and TimeListened with stats from timeframe
-	for i, track := range summary.TopTracks {
-		timelistened, err := store.CountTimeListenedToItem(ctx, db.TimeListenedOpts{TrackID: track.Item.ID, Timeframe: timeframe})
-		if err != nil {
-			return nil, fmt.Errorf("GenerateSummary: %w", err)
-		}
-		listens, err := store.CountListensToItem(ctx, db.TimeListenedOpts{TrackID: track.Item.ID, Timeframe: timeframe})
-		if err != nil {
-			return nil, fmt.Errorf("GenerateSummary: %w", err)
-		}
-		summary.TopTracks[i].Item.TimeListened = timelistened
-		summary.TopTracks[i].Item.ListenCount = listens
-	}
 
 	t1, t2 := db.TimeframeToTimeRange(timeframe)
 	daycount := int(t2.Sub(t1).Hours() / 24)

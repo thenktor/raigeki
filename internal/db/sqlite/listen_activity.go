@@ -210,29 +210,37 @@ func (s *Sqlite) GetListenStreak(ctx context.Context, opts db.ListenActivityOpts
 
 // GetListenYears returns every calendar year that has listens, newest first.
 func (s *Sqlite) GetListenYears(ctx context.Context, tz *time.Location) ([]int, error) {
-	// a fixed current offset is enough to decide which year a listen belongs to
-	offset := 0
-	if tz != nil {
-		_, offset = time.Now().In(tz).Zone()
+	if tz == nil {
+		tz = time.UTC
 	}
-
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT DISTINCT CAST(strftime('%Y', listened_at + ?, 'unixepoch') AS INTEGER) AS year
-		FROM listens
-		WHERE listened_at > 0
-		ORDER BY year DESC`, offset)
+	// MIN/MAX come straight from idx_listens_listened_at; instead of evaluating
+	// strftime on every row of the history, each candidate year between them is
+	// probed with one index range scan that stops at the first row.
+	var minL, maxL int64
+	err := s.db.QueryRowContext(ctx,
+		`SELECT COALESCE(MIN(listened_at), 0), COALESCE(MAX(listened_at), 0) FROM listens WHERE listened_at > 0`).
+		Scan(&minL, &maxL)
 	if err != nil {
 		return nil, fmt.Errorf("GetListenYears: %w", err)
 	}
-	defer rows.Close()
-
-	years := make([]int, 0, 16)
-	for rows.Next() {
-		var year int
-		if err := rows.Scan(&year); err != nil {
-			return nil, fmt.Errorf("GetListenYears: %w", err)
-		}
-		years = append(years, year)
+	if minL <= 0 || maxL < minL {
+		return nil, nil
 	}
-	return years, rows.Err()
+
+	first := time.Unix(minL, 0).In(tz).Year()
+	last := time.Unix(maxL, 0).In(tz).Year()
+	years := make([]int, 0, last-first+1)
+	for y := last; y >= first; y-- {
+		from := time.Date(y, 1, 1, 0, 0, 0, 0, tz).Unix()
+		to := time.Date(y+1, 1, 1, 0, 0, 0, 0, tz).Unix()
+		var one int
+		err := s.db.QueryRowContext(ctx,
+			`SELECT 1 FROM listens WHERE listened_at >= ? AND listened_at < ? LIMIT 1`, from, to).Scan(&one)
+		if err == nil {
+			years = append(years, y)
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf("GetListenYears: probe year %d: %w", y, err)
+		}
+	}
+	return years, nil
 }

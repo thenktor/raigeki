@@ -164,13 +164,6 @@ type ListenActivityOpts struct {
 	TrackID  int32
 }
 
-type TimeListenedOpts struct {
-	Timeframe Timeframe
-	AlbumID   int32
-	ArtistID  int32
-	TrackID   int32
-}
-
 type GetExportPageOpts struct {
 	UserID     int32
 	ListenedAt time.Time
