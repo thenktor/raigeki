@@ -711,6 +711,12 @@ func (s *Sqlite) CountTracks(ctx context.Context, timeframe db.Timeframe) (int64
 }
 
 func (s *Sqlite) CountNewTracks(ctx context.Context, timeframe db.Timeframe) (int64, error) {
+	if isAllTime(timeframe) {
+		// New in all time is ever listened: the range begins before the first
+		// listen, so the "no earlier listen" probe below can never fail and the
+		// two sets are the same. CountTracks answers it from the counters.
+		return s.CountTracks(ctx, timeframe)
+	}
 	t1, t2 := db.TimeframeToTimeRange(timeframe)
 	// Candidates are the tracks listened to in the period (a range scan on the
 	// covering index); "new" means no listen before the period — one index seek

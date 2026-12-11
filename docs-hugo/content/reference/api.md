@@ -114,6 +114,10 @@ and an empty library, answer with zeros — `tracks_per_artist` and
 `albums_per_artist` have no artists to divide by and stay `0`. The answer is kept
 for 30 minutes, so a freshly imported library is not in it right away.
 
+`/apis/web/v1/summary` answers without a `period`, `year` or `from` over the
+whole library. Everything ever played is new there, so `new_tracks`,
+`new_albums` and `new_artists` equal the `unique_*` values.
+
 ## Writing
 
 One endpoint, and it needs an API key or a session:

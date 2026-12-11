@@ -892,6 +892,11 @@ func (s *Sqlite) CountAlbums(ctx context.Context, timeframe db.Timeframe) (int64
 }
 
 func (s *Sqlite) CountNewAlbums(ctx context.Context, timeframe db.Timeframe) (int64, error) {
+	if isAllTime(timeframe) {
+		// New in all time is ever listened, so this is CountAlbums: see
+		// CountNewTracks.
+		return s.CountAlbums(ctx, timeframe)
+	}
 	t1, t2 := db.TimeframeToTimeRange(timeframe)
 	// Same shape as CountNewTracks: candidates from the period range scan, then
 	// one "no earlier listen" probe per release instead of a group-by over all
