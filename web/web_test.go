@@ -160,7 +160,8 @@ func TestPagesRender(t *testing.T) {
 	}{
 		// track and listen rows link the artist, album rows keep the plain name
 		// the list headings, by their markup: the navigation carries the same words
-		{"/", []string{"Your Listening", "Test Artist", "Test Track", "<h2>Top Artists</h2>", `class="ph artist"`, `class="ph disc"`, artistSub, itemRank}},
+		{"/", []string{"Your Listening", `<div id="now-playing"`, "Highlights", "<h2>Top Artists</h2>", "<h2>Last played</h2>", `class="ph artist"`, `class="ph disc"`, artistSub, itemRank}},
+		{"/statistics", []string{"<h1>Statistics</h1>", `<section class="stats">`, "<h2>Activity</h2>"}},
 		{"/listens", []string{"Listens", "Test Track", artistSub}},
 		{"/chart/top/artists", []string{"<h1>Top Artists</h1>", "Test Artist", `class="ph artist"`, itemRank}},
 		{"/chart/top/albums", []string{"<h1>Top Albums</h1>", "Test Album", artistSub, itemRank}},
@@ -188,6 +189,44 @@ func TestPagesRender(t *testing.T) {
 				t.Errorf("%s: body does not contain %q", tc.path, want)
 			}
 		}
+	}
+}
+
+// Exactly two blocks moved to Statistics: the totals row and the activity chart.
+// The highlight cards and the last played list stay on the home page.
+func TestStatisticsHoldsTotalsAndActivity(t *testing.T) {
+	h := handlerFor(t)
+
+	stats := get(t, h, "/statistics", nil).Body.String()
+	for _, unwanted := range []string{"Highlights", "<h2>Top Artists</h2>", "<h2>Last played</h2>"} {
+		if strings.Contains(stats, unwanted) {
+			t.Errorf("statistics page carries %s", unwanted)
+		}
+	}
+
+	home := get(t, h, "/", nil).Body.String()
+	for _, unwanted := range []string{`<section class="stats">`, "<h2>Activity</h2>"} {
+		if strings.Contains(home, unwanted) {
+			t.Errorf("home page still carries %s", unwanted)
+		}
+	}
+}
+
+// The navigation lists the pages in the order they belong in, Statistics after
+// the three that were there before it.
+func TestNavOrder(t *testing.T) {
+	body := get(t, handlerFor(t), "/", nil).Body.String()
+
+	prev := -1
+	for _, link := range []string{`href="/">Home</a>`, `href="/rewind">Rewind</a>`, `href="/listens">Listens</a>`, `href="/statistics">Statistics</a>`} {
+		i := strings.Index(body, link)
+		if i < 0 {
+			t.Fatalf("navigation does not link %s", link)
+		}
+		if i < prev {
+			t.Fatalf("navigation puts %s before the link above it", link)
+		}
+		prev = i
 	}
 }
 

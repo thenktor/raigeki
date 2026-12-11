@@ -57,8 +57,6 @@ type listenList struct {
 type homePage struct {
 	base
 	FirstActivity int64
-	Stats         statsView
-	Activity      activityView
 	NowPlaying    *nowPlayingView
 	Period        string
 	Periods       []periodLink
@@ -70,17 +68,48 @@ type homePage struct {
 
 func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	l := logger.FromContext(ctx)
 	loc := tz(r)
 	period := periodFromQuery(r)
 	tf := timeframe(r, period)
+	allTime := db.Timeframe{Period: db.PeriodAllTime, Timezone: loc}
+
+	first, _ := s.store.GetFirstListenUnix(ctx)
+	lastPlayed, _ := s.lastPlayed(ctx, loc, db.GetItemsOpts{Page: 1, Limit: 10, Timeframe: allTime})
+	playing, _ := catalog.NowPlaying(ctx, s.store)
+
+	page := homePage{
+		base:          s.newBase(r, "Raigeki", "home"),
+		FirstActivity: first,
+		NowPlaying:    newNowPlayingView(playing),
+		Period:        period,
+		Periods:       periodLinks(r, period),
+		Artists:       s.topArtists(ctx, tf, 5),
+		Albums:        s.topAlbums(ctx, tf, 5),
+		Tracks:        s.topTracks(ctx, tf, 5),
+		LastPlayed:    lastPlayed,
+	}
+	s.renderPage(w, r, "home", "homeBody", page)
+}
+
+// statisticsPage holds the two blocks that are numbers only: the totals row and
+// the activity chart.
+type statisticsPage struct {
+	base
+	Stats    statsView
+	Activity activityView
+}
+
+func (s *Server) statisticsPage(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	l := logger.FromContext(ctx)
+	loc := tz(r)
 	allTime := db.Timeframe{Period: db.PeriodAllTime, Timezone: loc}
 
 	var stats statsView
 	var err error
 	stats.Listens, err = s.store.CountListens(ctx, allTime)
 	if err != nil {
-		l.Err(err).Msg("web: home: count listens")
+		l.Err(err).Msg("web: statistics: count listens")
 	}
 	stats.Tracks, _ = s.store.CountTracks(ctx, allTime)
 	stats.Albums, _ = s.store.CountAlbums(ctx, allTime)
@@ -91,24 +120,12 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		stats.AlbumsPerArtist = float64(stats.Albums) / float64(stats.Artists)
 	}
 
-	first, _ := s.store.GetFirstListenUnix(ctx)
-	lastPlayed, _ := s.lastPlayed(ctx, loc, db.GetItemsOpts{Page: 1, Limit: 10, Timeframe: allTime})
-	playing, _ := catalog.NowPlaying(ctx, s.store)
-
-	page := homePage{
-		base:          s.newBase(r, "Raigeki", "home"),
-		FirstActivity: first,
-		Stats:         stats,
-		Activity:      s.activity(ctx, loc, db.ListenActivityOpts{Step: db.StepDay, Range: 30, Timezone: loc}),
-		NowPlaying:    newNowPlayingView(playing),
-		Period:        period,
-		Periods:       periodLinks(r, period),
-		Artists:       s.topArtists(ctx, tf, 5),
-		Albums:        s.topAlbums(ctx, tf, 5),
-		Tracks:        s.topTracks(ctx, tf, 5),
-		LastPlayed:    lastPlayed,
+	page := statisticsPage{
+		base:     s.newBase(r, "Statistics - Raigeki", "statistics"),
+		Stats:    stats,
+		Activity: s.activity(ctx, loc, db.ListenActivityOpts{Step: db.StepDay, Range: 30, Timezone: loc}),
 	}
-	s.renderPage(w, r, "home", "homeBody", page)
+	s.renderPage(w, r, "statistics", "statisticsBody", page)
 }
 
 func (s *Server) activity(ctx context.Context, loc *time.Location, opts db.ListenActivityOpts) activityView {

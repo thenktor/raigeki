@@ -1,0 +1,24 @@
+{{define "statistics"}}{{template "top" .}}{{template "statisticsBody" .}}{{template "bottom" .}}{{end}}
+
+{{define "statisticsBody"}}
+<div class="page">
+  <header class="page-head">
+    <div>
+      <h1>Statistics</h1>
+      <p class="muted">Everything tracked so far.</p>
+    </div>
+  </header>
+
+  <section class="stats">
+    <div class="stat"><span class="stat-v">{{num .Stats.Listens}}</span><span class="stat-l">listens</span></div>
+    <div class="stat"><span class="stat-v">{{duration .Stats.TimeListened}}</span><span class="stat-l">listened</span></div>
+    <div class="stat"><span class="stat-v">{{num .Stats.Artists}}</span><span class="stat-l">artists</span></div>
+    <div class="stat"><span class="stat-v">{{num .Stats.Albums}}</span><span class="stat-l">albums</span></div>
+    <div class="stat"><span class="stat-v">{{num .Stats.Tracks}}</span><span class="stat-l">tracks</span></div>
+    <div class="stat"><span class="stat-v">{{printf "%.1f" .Stats.TracksPerArtist}}</span><span class="stat-l">tracks / artist</span></div>
+    <div class="stat"><span class="stat-v">{{printf "%.1f" .Stats.AlbumsPerArtist}}</span><span class="stat-l">albums / artist</span></div>
+  </section>
+
+  {{template "activityChart" .Activity}}
+</div>
+{{end}}

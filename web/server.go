@@ -72,6 +72,7 @@ func New(store db.DB) http.Handler {
 	r.Get("/track/{id}", s.trackPage)
 	r.Get("/chart/top/{kind}", s.chartsPage)
 	r.Get("/listens", s.listensPage)
+	r.Get("/statistics", s.statisticsPage)
 	r.Get("/rewind", s.rewindPage)
 	r.Get("/settings", s.settingsPage)
 
