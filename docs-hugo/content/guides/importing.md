@@ -13,7 +13,7 @@ Raigeki currently supports the following sources to import data from:
 - Raigeki itself, using the export from the settings page
 
 {{< note >}}
-ListenBrainz and LastFM imports can take a long time for large imports due to MusicBrainz requests being throttled at one per second. If you want these imports to go faster, you can [disable MusicBrainz](/reference/configuration/#raigeki_disable_musicbrainz) in the config while running the importer.
+ListenBrainz and LastFM imports can take a long time for large imports because MusicBrainz requests are throttled to 0.5 per second. If you want these imports to go faster, you can [disable MusicBrainz](/reference/configuration/#raigeki_disable_musicbrainz) in the config while running the importer.
 However, this means that artist aliases will not be automatically fetched for imported artists.
 You can also use [your own MusicBrainz mirror](https://musicbrainz.org/doc/MusicBrainz_Server/Setup) and [disable MusicBrainz rate limiting](/reference/configuration/#raigeki_musicbrainz_rate_limit) in the config if you want imports to be faster.
 {{< /note >}}
