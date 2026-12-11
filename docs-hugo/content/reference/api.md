@@ -97,7 +97,7 @@ timeframe is empty and the answer contains nothing. Always pass one.
 | `GET /apis/web/v1/top/albums` | ranked albums |
 | `GET /apis/web/v1/top/tracks` | ranked tracks |
 | `GET /apis/web/v1/listens` | the listen feed, `artist_id`/`album_id`/`track_id` narrow it |
-| `GET /apis/web/v1/listen-activity` | `{"activity": [{start_time, listens}], "streak": N}`, `range` and `step` control the buckets |
+| `GET /apis/web/v1/listen-activity` | `{"activity": [{start_time, listens}]}`, `range` and `step` control the buckets |
 | `GET /apis/web/v1/first-activity` | `{"time": "2005-02-13T23:51:14Z"}`, the first listen ever |
 | `GET /apis/web/v1/now-playing` | `{"currently_playing": bool, "track": {…}}` |
 | `GET /apis/web/v1/stats` | listen, track, album and artist counts, minutes listened and the averages derived from them |

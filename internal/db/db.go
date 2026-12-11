@@ -155,7 +155,6 @@ type ListenStore interface {
 	// GetListenYears returns the calendar years that contain listens, newest
 	// first, using tz for the year boundaries.
 	GetListenYears(ctx context.Context, tz *time.Location) ([]int, error)
-	GetListenStreak(ctx context.Context, opts ListenActivityOpts) (int, error)
 }
 
 type UserStore interface {
