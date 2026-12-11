@@ -41,9 +41,13 @@ longer need can be deleted without affecting the others.
 
 ## Point your client at Raigeki
 
-Use `{your_raigeki_address}/apis/listenbrainz/1` as the ListenBrainz API URL (a
-few applications want `{your_raigeki_address}/apis/listenbrainz` without the
-version) and the API key as the token.
+Use the API key as the token, and as the ListenBrainz API URL the address that
+your application expects:
+
+- `{your_raigeki_address}/apis/listenbrainz/1` — what most applications want
+- `{your_raigeki_address}/apis/listenbrainz` — the same without the version, for
+  the few applications that want the path without it, e.g.
+  [Lyrion](https://lyrion.org/)
 
 The [Navidrome quickstart](/quickstart/navidrome) walks through this for a concrete server.
 
