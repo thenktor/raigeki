@@ -13,6 +13,10 @@
        before the first refresh and disappears on its own when the track ends. */}}
   <div id="now-playing" hx-get="/_/now-playing" hx-trigger="every 20s" hx-swap="innerHTML">{{template "nowPlayingCard" .NowPlaying}}</div>
 
+  <div class="grid">
+    {{template "listenList" .LastPlayed}}
+  </div>
+
   <div class="section-head">
     <h2>Highlights</h2>
   </div>
@@ -22,10 +26,6 @@
     {{template "itemList" .Artists}}
     {{template "itemList" .Albums}}
     {{template "itemList" .Tracks}}
-  </div>
-
-  <div class="grid">
-    {{template "listenList" .LastPlayed}}
   </div>
 </div>
 {{end}}
