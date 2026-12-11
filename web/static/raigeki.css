@@ -217,6 +217,23 @@ code {
 /* the only card that changes without a reload */
 #now-playing .card-head h2 { color: var(--primary); }
 
+/* Three bars that rise and fall while the card shows a playing track. Drawn
+   with the theme's primary colour instead of an animated image: no asset, sharp
+   on every pixel density, and it fades out where motion is unwanted. They sit
+   in the slot the listen rows put their timestamp in, the way "Live" would. */
+.now-playing-state { display: flex; align-items: center; gap: .5rem; flex: none; color: var(--fg-2); font-size: .8rem; white-space: nowrap; }
+.now-playing-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+.now-playing-bars span { width: 3px; border-radius: 1px; background: var(--primary); animation: now-playing-nudge .9s ease-in-out infinite; }
+.now-playing-bars span:nth-child(2) { animation-delay: .15s; }
+.now-playing-bars span:nth-child(3) { animation-delay: .3s; }
+@keyframes now-playing-nudge {
+  0%, 100% { height: 35%; }
+  50% { height: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .now-playing-bars span { animation: none; height: 70%; }
+}
+
 /* ---------------------------------------------------------------------------
    item list (top artists / albums / tracks)
 --------------------------------------------------------------------------- */
@@ -622,4 +639,10 @@ input:focus, select:focus { outline: 2px solid var(--primary-dim); outline-offse
   .media-head { gap: 1rem; }
   .media-art img, .media-art .ph { width: 140px; height: 140px; }
   .media-art img { width: 140px; height: 140px; }
+}
+
+/* On a phone the row belongs to the title, so the playing card keeps only the
+   indicator and "now" where the listen rows keep their timestamp. */
+@media (max-width: 480px) {
+  .now-playing-long { display: none; }
 }

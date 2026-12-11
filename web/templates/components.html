@@ -67,7 +67,9 @@
      empty container and must not leave a blank box behind. */}}
 {{if .}}
 <section class="card" id="now-playing-card">
-  <header class="card-head"><h2>Now playing</h2></header>
+  <header class="card-head">
+    <h2>Now playing</h2>
+  </header>
   <ul class="listens">
     <li class="listen">
       <a class="art sm" href="/track/{{.TrackID}}">
@@ -78,6 +80,11 @@
         <a class="listen-track" href="/track/{{.TrackID}}">{{.Title}}</a>
         <span class="item-sub">{{template "artistLinks" .Artists}}</span>
       </div>
+      {{/* the slot the listen rows use for the timestamp */}}
+      <span class="now-playing-state">
+        <span class="now-playing-bars" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span class="listen-date"><span class="now-playing-long">Listening </span>now</span>
+      </span>
     </li>
   </ul>
 </section>

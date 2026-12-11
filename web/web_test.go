@@ -778,6 +778,23 @@ func TestHomeShowsNowPlaying(t *testing.T) {
 	if !strings.Contains(body, `hx-get="/_/now-playing"`) {
 		t.Error("now playing card is not refreshed while the page is open")
 	}
+	if !strings.Contains(body, `<span class="now-playing-bars" aria-hidden="true">`) {
+		t.Error("now playing card has no indicator next to its title")
+	}
+	// where a listen row carries its timestamp, the card says it is live — on a
+	// phone abbreviated to "now", which the stylesheet does by hiding the prefix
+	if !strings.Contains(body, `<span class="listen-date"><span class="now-playing-long">Listening </span>now</span>`) {
+		t.Error("now playing card does not say Listening now next to the indicator")
+	}
+
+	// the indicator is drawn by the stylesheet, in the theme's colour and off
+	// when the reader asked for reduced motion
+	css := get(t, h, "/static/raigeki.css", nil).Body.String()
+	for _, want := range []string{"background: var(--primary)", "@keyframes now-playing-nudge", ".now-playing-bars span { animation: none; height: 70%; }", ".now-playing-long { display: none; }"} {
+		if !strings.Contains(css, want) {
+			t.Errorf("stylesheet is missing %q for the playing indicator", want)
+		}
+	}
 
 	// the card is fetched on its own, without the page around it
 	fragment := get(t, h, "/_/now-playing", map[string]string{"HX-Request": "true"}).Body.String()
