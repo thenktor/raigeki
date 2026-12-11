@@ -174,6 +174,27 @@ func listenRows(items []*models.Listen, loc *time.Location) []listenRow {
 	return out
 }
 
+// nowPlayingView is the card at the top of the home page. It is nil when
+// nothing is playing, and the card then renders to nothing at all.
+type nowPlayingView struct {
+	TrackID int32
+	Title   string
+	Artists []artistLink
+	Image   string
+}
+
+func newNowPlayingView(t *models.Track) *nowPlayingView {
+	if t == nil {
+		return nil
+	}
+	return &nowPlayingView{
+		TrackID: t.ID,
+		Title:   t.Title,
+		Artists: artistLinks(t.Artists),
+		Image:   imageURL(t.Image),
+	}
+}
+
 type pager struct {
 	Page       int
 	TotalPages int

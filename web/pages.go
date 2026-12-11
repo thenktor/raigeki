@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/thenktor/raigeki/internal/catalog"
 	"github.com/thenktor/raigeki/internal/db"
 	"github.com/thenktor/raigeki/internal/logger"
 	"github.com/thenktor/raigeki/internal/summary"
@@ -58,6 +59,7 @@ type homePage struct {
 	FirstActivity int64
 	Stats         statsView
 	Activity      activityView
+	NowPlaying    *nowPlayingView
 	Period        string
 	Periods       []periodLink
 	Artists       *itemList
@@ -91,12 +93,14 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 
 	first, _ := s.store.GetFirstListenUnix(ctx)
 	lastPlayed, _ := s.lastPlayed(ctx, loc, db.GetItemsOpts{Page: 1, Limit: 10, Timeframe: allTime})
+	playing, _ := catalog.NowPlaying(ctx, s.store)
 
 	page := homePage{
 		base:          s.newBase(r, "Raigeki", "home"),
 		FirstActivity: first,
 		Stats:         stats,
 		Activity:      s.activity(ctx, loc, db.ListenActivityOpts{Step: db.StepDay, Range: 30, Timezone: loc}),
+		NowPlaying:    newNowPlayingView(playing),
 		Period:        period,
 		Periods:       periodLinks(r, period),
 		Artists:       s.topArtists(ctx, tf, 5),

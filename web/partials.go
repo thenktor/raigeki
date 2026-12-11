@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/thenktor/raigeki/internal/catalog"
 	"github.com/thenktor/raigeki/internal/logger"
 )
 
@@ -14,6 +15,18 @@ type searchResult struct {
 	Image       string
 	Placeholder string
 	URL         string
+}
+
+// nowPlayingFragment refreshes the card on the home page. Playback can start
+// and end between two page loads, so the card is asked for again every few
+// seconds instead of being frozen into the page.
+func (s *Server) nowPlayingFragment(w http.ResponseWriter, r *http.Request) {
+	track, playing := catalog.NowPlaying(r.Context(), s.store)
+	if !playing {
+		s.renderFragment(w, "nowPlayingCard", nil)
+		return
+	}
+	s.renderFragment(w, "nowPlayingCard", newNowPlayingView(track))
 }
 
 // searchFragment powers the sidebar search box.

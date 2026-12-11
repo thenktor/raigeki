@@ -9,6 +9,10 @@
     </div>
   </header>
 
+  {{/* The card is server-rendered and then polled, so it is already there
+       before the first refresh and disappears on its own when the track ends. */}}
+  <div id="now-playing" hx-get="/_/now-playing" hx-trigger="every 20s" hx-swap="innerHTML">{{template "nowPlayingCard" .NowPlaying}}</div>
+
   <section class="stats">
     <div class="stat"><span class="stat-v">{{num .Stats.Listens}}</span><span class="stat-l">listens</span></div>
     <div class="stat"><span class="stat-v">{{duration .Stats.TimeListened}}</span><span class="stat-l">listened</span></div>

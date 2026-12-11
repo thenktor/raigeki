@@ -102,6 +102,7 @@ func New(store db.DB) http.Handler {
 
 	// HTMX fragments
 	r.Get("/_/search", s.searchFragment)
+	r.Get("/_/now-playing", s.nowPlayingFragment)
 
 	// authenticated actions
 	r.Group(func(r chi.Router) {

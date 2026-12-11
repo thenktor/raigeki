@@ -22,6 +22,7 @@ import (
 	"github.com/thenktor/raigeki/internal/cfg"
 	"github.com/thenktor/raigeki/internal/db"
 	"github.com/thenktor/raigeki/internal/db/sqlite"
+	"github.com/thenktor/raigeki/internal/memkv"
 	"github.com/thenktor/raigeki/internal/models"
 	"github.com/thenktor/raigeki/web"
 )
@@ -746,6 +747,54 @@ func TestListenRowsShowTime(t *testing.T) {
 	date := regexp.MustCompile(`<span class="listen-date">[A-Z][a-z]{2} \d{1,2}, \d{4}</span>`)
 	if !date.MatchString(body) {
 		t.Error("listen rows do not show the date")
+	}
+}
+
+// The home page shows what is playing right now, in a card that HTMX keeps
+// fresh while the page is open. Nothing is rendered while nothing plays.
+func TestHomeShowsNowPlaying(t *testing.T) {
+	h := handlerFor(t)
+
+	if body := get(t, h, "/", nil).Body.String(); strings.Contains(body, "Now playing") {
+		t.Fatal("home page shows a now playing card without a playing track")
+	}
+
+	var trackID int32
+	if err := testStore.QueryRow(`SELECT id FROM tracks ORDER BY id LIMIT 1`).Scan(&trackID); err != nil {
+		t.Fatalf("track lookup: %v", err)
+	}
+	// the submit path stores the track under the user id, see catalog.NowPlaying
+	memkv.Store.Set("1", trackID, time.Hour)
+	t.Cleanup(func() { memkv.Store.Delete("1") })
+
+	body := get(t, h, "/", nil).Body.String()
+	if !strings.Contains(body, "Now playing") {
+		t.Fatal("home page does not show the playing track")
+	}
+	want := `<a class="listen-track" href="/track/` + strconv.Itoa(int(trackID)) + `">Test Track</a>`
+	if !strings.Contains(body, want) {
+		t.Errorf("now playing card is missing the track link, want %s", want)
+	}
+	if !strings.Contains(body, `hx-get="/_/now-playing"`) {
+		t.Error("now playing card is not refreshed while the page is open")
+	}
+
+	// the card is fetched on its own, without the page around it
+	fragment := get(t, h, "/_/now-playing", map[string]string{"HX-Request": "true"}).Body.String()
+	if strings.Contains(fragment, "<html") {
+		t.Error("now playing answer contains a full document")
+	}
+	if !strings.Contains(fragment, "Test Track") {
+		t.Error("now playing answer does not contain the playing track")
+	}
+
+	// playback over: both the page and the fragment drop the card
+	memkv.Store.Delete("1")
+	if body := get(t, h, "/", nil).Body.String(); strings.Contains(body, "Now playing") {
+		t.Error("home page still shows a now playing card after playback stopped")
+	}
+	if fragment := get(t, h, "/_/now-playing", nil).Body.String(); strings.Contains(fragment, "Now playing") {
+		t.Error("now playing answer is not empty after playback stopped")
 	}
 }
 
