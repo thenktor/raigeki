@@ -160,7 +160,7 @@ func TestPagesRender(t *testing.T) {
 	}{
 		// track and listen rows link the artist, album rows keep the plain name
 		// the list headings, by their markup: the navigation carries the same words
-		{"/", []string{"Your Listening", `<div id="now-playing"`, "Highlights", "<h2>Top Artists</h2>", "<h2>Last played</h2>", `class="ph artist"`, `class="ph disc"`, artistSub, itemRank}},
+		{"/", []string{"Your Listening", `<div id="now-playing"`, "Highlights", "<h2>Top Artists</h2>", "<h2>Recent tracks</h2>", `class="ph artist"`, `class="ph disc"`, artistSub, itemRank}},
 		{"/statistics", []string{"<h1>Statistics</h1>", `<section class="stats">`, "<h2>Activity</h2>"}},
 		{"/listens", []string{"Listens", "Test Track", artistSub}},
 		{"/chart/top/artists", []string{"<h1>Top Artists</h1>", "Test Artist", `class="ph artist"`, itemRank}},
@@ -198,7 +198,7 @@ func TestStatisticsHoldsTotalsAndActivity(t *testing.T) {
 	h := handlerFor(t)
 
 	stats := get(t, h, "/statistics", nil).Body.String()
-	for _, unwanted := range []string{"Highlights", "<h2>Top Artists</h2>", "<h2>Last played</h2>"} {
+	for _, unwanted := range []string{"Highlights", "<h2>Top Artists</h2>"} {
 		if strings.Contains(stats, unwanted) {
 			t.Errorf("statistics page carries %s", unwanted)
 		}
@@ -690,7 +690,7 @@ func TestRewindListenPagination(t *testing.T) {
 
 	first := get(t, h, "/rewind?year=2005", nil).Body.String()
 	if got := strings.Count(first, `<li class="listen">`); got != 40 {
-		t.Errorf("page 1 lists %d listens, want 40", got)
+		t.Errorf("page 1 lists %d rows, want 40", got)
 	}
 	if !strings.Contains(first, "Page 1 of 2") {
 		t.Error("page 1 does not show the pager")
@@ -703,7 +703,7 @@ func TestRewindListenPagination(t *testing.T) {
 
 	second := get(t, h, "/rewind?year=2005&page=2", nil).Body.String()
 	if got := strings.Count(second, `<li class="listen">`); got != 5 {
-		t.Errorf("page 2 lists %d listens, want 5", got)
+		t.Errorf("page 2 lists %d rows, want 5", got)
 	}
 	if !strings.Contains(second, "Page 2 of 2") {
 		t.Error("page 2 does not show the pager")
@@ -1084,6 +1084,21 @@ func TestRewindMonthFilter(t *testing.T) {
 	for _, bad := range []string{"/rewind?year=2005&month=0", "/rewind?year=2005&month=13", "/rewind?year=2005&month=x"} {
 		if body := get(t, h, bad, nil).Body.String(); !strings.Contains(body, "<h1>Rewind 2005</h1>") {
 			t.Errorf("%s: an invalid month should fall back to the whole year", bad)
+		}
+	}
+}
+
+// Only the home page renamed the list; the artist, album and track pages keep
+// "Last played", where it is about that one item's plays.
+func TestMediaPagesKeepLastPlayedTitle(t *testing.T) {
+	h := handlerFor(t)
+
+	if body := get(t, h, "/", nil).Body.String(); strings.Contains(body, "<h2>Last played</h2>") {
+		t.Error("the home page still titles the list Last played")
+	}
+	for _, path := range []string{"/artist/1", "/album/1", "/track/1"} {
+		if body := get(t, h, path, nil).Body.String(); !strings.Contains(body, "<h2>Last played</h2>") {
+			t.Errorf("%s lost the Last played title", path)
 		}
 	}
 }

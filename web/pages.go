@@ -78,6 +78,8 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 
 	first, _ := s.store.GetFirstListenUnix(ctx)
 	lastPlayed, _ := s.lastPlayed(ctx, loc, db.GetItemsOpts{Page: 1, Limit: 10, Timeframe: allTime})
+	// the media pages keep "Last played"; the home page speaks of tracks
+	lastPlayed.Title = "Recent tracks"
 	playing, _ := catalog.NowPlaying(ctx, s.store)
 
 	// two counters for the line under the title; both answer from tracks.listen_count
