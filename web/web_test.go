@@ -212,6 +212,31 @@ func TestStatisticsHoldsTotalsAndActivity(t *testing.T) {
 	}
 }
 
+// Thirty dates under thirty bars collide at every window width, so the
+// stylesheet labels one column in five and keeps the room for those labels
+// inside the card — the card clips whatever leaves its box.
+func TestActivityChartLabels(t *testing.T) {
+	h := handlerFor(t)
+
+	body := get(t, h, "/statistics", nil).Body.String()
+	bars := strings.Count(body, `class="bar-col"`)
+	labels := strings.Count(body, `class="bar-label"`)
+	if bars == 0 || labels != bars {
+		t.Fatalf("%d bars with %d labels, want one label per bar before the stylesheet prunes them", bars, labels)
+	}
+
+	css := get(t, h, "/static/raigeki.css", nil).Body.String()
+	for _, want := range []string{
+		".bar-col:nth-child(3n+2) .bar-label { display: block; }",
+		".bar-col:nth-child(3n+2):not(:nth-child(6n+2)) .bar-label { display: none; }",
+		".bars { display: flex; align-items: flex-end; gap: 3px; height: 150px; padding: .5rem 1rem 1.7rem; }",
+	} {
+		if !strings.Contains(css, want) {
+			t.Errorf("stylesheet is missing %q", want)
+		}
+	}
+}
+
 // The navigation lists the pages in the order they belong in, Statistics after
 // the three that were there before it.
 func TestNavOrder(t *testing.T) {

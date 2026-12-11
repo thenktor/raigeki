@@ -422,20 +422,23 @@ code {
 .stat-v { font-family: var(--mono); font-size: 1.5rem; font-weight: 700; letter-spacing: -.03em; }
 .stat-l { color: var(--fg-3); font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; }
 
-.bars { display: flex; align-items: flex-end; gap: 3px; height: 150px; padding: .5rem 1rem 1.4rem; }
+/* Ten labels over thirty days, one every third column; the exact counts stay
+   in the title of each column. The bottom padding is the room the labels need
+   below the bars — the card clips anything that leaves its box. */
+.bars { display: flex; align-items: flex-end; gap: 3px; height: 150px; padding: .5rem 1rem 1.7rem; }
 .bar-col { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; position: relative; }
 .bar-v { width: 100%; min-height: 2px; background: var(--primary-dim); border-radius: 2px 2px 0 0; }
 .bar-col:hover .bar-v { background: var(--primary); }
 .bar-label {
+  display: none;
   position: absolute;
-  bottom: -1.2rem;
+  bottom: -1.4rem;
   font-family: var(--mono);
-  font-size: .55rem;
+  font-size: .65rem;
   color: var(--fg-3);
   white-space: nowrap;
-  transform: rotate(-45deg);
-  transform-origin: center;
 }
+.bar-col:nth-child(3n+2) .bar-label { display: block; }
 
 /* ---------------------------------------------------------------------------
    media pages
@@ -645,4 +648,6 @@ input:focus, select:focus { outline: 2px solid var(--primary-dim); outline-offse
    indicator and "now" where the listen rows keep their timestamp. */
 @media (max-width: 480px) {
   .now-playing-long { display: none; }
+  /* ten dates under ten bars no longer fit: every second label is enough */
+  .bar-col:nth-child(3n+2):not(:nth-child(6n+2)) .bar-label { display: none; }
 }
