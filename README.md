@@ -87,6 +87,25 @@ services:
 See the [installation guide](https://raigeki.io/guides/installation/) for the
 docker image in detail.
 
+### Exposing Raigeki to the internet
+
+Raigeki speaks plain HTTP and has no TLS support of its own. If the instance is
+reachable from a public network, it **must** run behind a reverse proxy:
+
+- The proxy terminates TLS (HTTPS). Without it, the login session cookie and the
+  API keys travel unencrypted.
+- The proxy must pass the real client address in `X-Forwarded-For` (or
+  `X-Real-IP`), which Raigeki's IP-based protections key on. Forwarded headers
+  are trusted only when the direct peer is loopback or private — `127.0.0.0/8`,
+  `::1`, and the RFC 1918 ranges `10.0.0.0/8`, `172.16.0.0/12`,
+  `192.168.0.0/16` — i.e. from your proxy on the same host or LAN. A client
+  connecting directly cannot forge its IP.
+- Bind Raigeki to localhost (`RAIGEKI_BIND_ADDR=127.0.0.1`) so the HTTP port is
+  not reachable directly, bypassing the proxy.
+
+The [installation guide](https://raigeki.io/guides/installation/#reverse-proxy)
+has a proxy configuration example.
+
 ## Importing Data
 
 See the [data importing guide](https://raigeki.io/guides/importing/) in the docs.

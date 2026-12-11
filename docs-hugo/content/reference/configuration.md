@@ -40,7 +40,7 @@ If the environment variable is defined without **and** with the suffix at the sa
 
 - Required: `no`
 - Default: empty
-- Description: The address to bind to. When empty, Raigeki listens on all interfaces, IPv4 and IPv6 alike.
+- Description: The address to bind to. When empty, Raigeki listens on all interfaces, IPv4 and IPv6 alike. When Raigeki is exposed to a public network, bind to `127.0.0.1` and put a reverse proxy in front — the proxy terminates TLS and passes the client address in `X-Forwarded-For`, which the login rate limit and the access log key on (see [installation](/guides/installation/#reverse-proxy)).
 
 ### RAIGEKI_LISTEN_PORT
 

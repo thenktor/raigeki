@@ -50,6 +50,41 @@ systemd unit that reads its environment from `/etc/default/raigeki` (or an
 `/usr/local/etc/raigeki.env`. Enable the service with `systemctl enable --now
 raigeki` or `sysrc raigeki_enable=YES && service raigeki start`.
 
+## Reverse proxy
+
+Raigeki itself speaks plain HTTP and has no TLS support. **If the instance is
+reachable from a public network, it must run behind a reverse proxy** — there is
+no safe way to expose the plain HTTP port directly:
+
+- The proxy terminates TLS (HTTPS). Without it, the login session cookie and the
+  API keys of your scrobblers travel unencrypted over the network.
+- The proxy must pass the real client address in `X-Forwarded-For` (or
+  `X-Real-IP`). With Caddy the whole site is a one-liner — TLS certificates are
+  fetched automatically and the client address is forwarded by default:
+
+  ```caddy
+  raigeki.example.org {
+      reverse_proxy 127.0.0.1:4110
+  }
+  ```
+
+  Raigeki's IP-based protections (login rate limit, access-log source IP) key
+  on the client address. Behind a proxy that is the forwarded address. Raigeki
+  trusts `X-Forwarded-For`/`X-Real-IP` only when the direct TCP peer is
+  loopback (`127.0.0.0/8`, `::1`) or private — the RFC 1918 ranges
+  `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, plus IPv6 unique local
+  `fc00::/7` — that is, when the connection comes from your proxy on the same
+  host or LAN. A client connecting directly from the internet has a public peer
+  address, so its forwarded headers are ignored and it cannot forge its address
+  to slip past the rate limit. Within `X-Forwarded-For` Raigeki uses the
+  **last** entry: append-style proxies (nginx's `$proxy_add_x_forwarded_for`)
+  put the address they actually saw at the end, so a client-supplied entry
+  earlier in the list cannot win.
+- Bind Raigeki to localhost so the port cannot be reached directly, bypassing
+  the proxy: set `RAIGEKI_BIND_ADDR=127.0.0.1` (see
+  [configuration](/reference/configuration/#raigeki_bind_addr)). With the
+  systemd unit this goes into `/etc/default/raigeki`.
+
 ## After the install
 
 The binary carries a set of maintenance commands — deleting, merging, purging,
