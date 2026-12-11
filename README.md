@@ -60,12 +60,11 @@ scp tar/raigeki-freebsd-amd64.tar.xz server:
 ssh server
 tar -xf raigeki-freebsd-amd64.tar.xz
 cd raigeki-freebsd-amd64
-su
-./install.sh
+doas ./install.sh
 ```
 
-`su` keeps the working directory, so `./install.sh` still finds the unpacked
-`files/` next to it. If you have `sudo` installed, that works as well.
+`doas` runs the script in the working directory, so it finds the unpacked
+`files/` next to it. Any way of running it as root works the same.
 
 On linux and freebsd the installer creates a dedicated user and group, installs
 the binary to `/usr/local/bin/raigeki` and sets up the service: on linux a

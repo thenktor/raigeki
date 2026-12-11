@@ -75,8 +75,10 @@ Run the commands as the user that owns the database directory, otherwise they
 cannot open `raigeki.db`:
 
 ```sh
-sudo -u raigeki raigeki <command>
+doas -u raigeki raigeki <command>
 ```
+
+That needs one line in `doas.conf`, for example `permit :wheel as raigeki`.
 
 They work while the server runs: SQLite runs in WAL mode, so a second process may
 write while the server reads, and the pages that show counts read them from the
@@ -105,7 +107,7 @@ Merging and deleting clean up after themselves, but only the rows they know abou
 agree with the listens table:
 
 ```sh
-sudo -u raigeki raigeki check
+doas -u raigeki raigeki check
 ORPHANS
 tracks without an artist    0
 releases without an artist  0
@@ -124,7 +126,7 @@ little that decides what to do with one — the album a track belongs to, the li
 that hang on it:
 
 ```sh
-sudo -u raigeki raigeki check -verbose
+doas -u raigeki raigeki check -verbose
 …
 TRACKS WITHOUT AN ARTIST
 LISTENS  ID   TRACK                        ALBUM
@@ -150,7 +152,7 @@ albums and listens are separate too. `find-duplicates` reports the groups, one k
 per run:
 
 ```sh
-sudo -u raigeki raigeki find-duplicates -kind artist
+doas -u raigeki raigeki find-duplicates -kind artist
 Artists, spelling differs (14 groups)
 ID    NAME             MBID  LISTENS
 2558  VAST             yes       459
@@ -205,7 +207,7 @@ The command exits `1` when it found a group, like `check`.
 `-fix-by` merges the groups on the way, with two methods:
 
 ```sh
-sudo -u raigeki raigeki find-duplicates -kind artist -loose 1 -fix-by mbid
+doas -u raigeki raigeki find-duplicates -kind artist -loose 1 -fix-by mbid
 ```
 
 | `-fix-by` | keeps | refuses when |
@@ -251,7 +253,7 @@ Type MERGE to continue:
 Resolving a group is a merge, which is not undoable — for artists:
 
 ```sh
-sudo -u raigeki raigeki merge-artist -into-id 282 -from-id 283
+doas -u raigeki raigeki merge-artist -into-id 282 -from-id 283
 ```
 
 The merged-in name stays as an alias, so a client that sends the other spelling keeps
@@ -263,7 +265,7 @@ matching the same artist.
 the image ids — and nothing else:
 
 ```sh
-sudo -u raigeki raigeki backup -dir /var/backups
+doas -u raigeki raigeki backup -dir /var/backups
 Wrote /var/backups/raigeki-2026-12-09-085901.db
       4.9 MiB, schema 6, 18888 listens
 
@@ -287,7 +289,7 @@ read and recorded as listens).
 ## Restoring a backup
 
 ```sh
-sudo -u raigeki raigeki restore -file /var/backups/raigeki-2026-12-09-085901.db
+doas -u raigeki raigeki restore -file /var/backups/raigeki-2026-12-09-085901.db
 Raigeki must be stopped. This destroys the current database in /var/db/raigeki and
 replaces it with /var/backups/raigeki-2026-12-09-085901.db (18888 listens, schema 6).
 Type DESTROY_AND_RESTORE to continue:
@@ -302,7 +304,7 @@ The command also checks whether the server really is gone instead of believing y
 write — and it is only consulted when that file exists:
 
 ```sh
-sudo -u raigeki raigeki restore -file /var/backups/raigeki-2026-12-09-085901.db
+doas -u raigeki raigeki restore -file /var/backups/raigeki-2026-12-09-085901.db
 Restore: Raigeki is still running (pid 94131 from /var/run/raigeki.pid); stop it
 first, or pass -force if that file is out of date
 ```
@@ -335,7 +337,7 @@ If you lose the admin password, run the binary with the `reset-password`
 argument on the server, as the user that owns the database directory:
 
 ```sh
-sudo -u raigeki raigeki reset-password
+doas -u raigeki raigeki reset-password
 ```
 
 It generates a new random password, prints it to the log and invalidates all
@@ -346,7 +348,7 @@ existing sessions.
 The instance has one account. Its name is what you type into the login field:
 
 ```sh
-sudo -u raigeki raigeki rename-user -name thenktor
+doas -u raigeki raigeki rename-user -name thenktor
 Renamed the user "admin" to "thenktor"
 ```
 
@@ -363,9 +365,9 @@ Artists, albums and tracks are deleted on the server — a delete takes their
 albums, tracks and listens with it:
 
 ```sh
-sudo -u raigeki raigeki delete-artist -id 42
-sudo -u raigeki raigeki delete-album -id 153
-sudo -u raigeki raigeki delete-track -id 446
+doas -u raigeki raigeki delete-artist -id 42
+doas -u raigeki raigeki delete-album -id 153
+doas -u raigeki raigeki delete-track -id 446
 ```
 
 `-id` is the number in the URL of the page in the web interface. Each command
@@ -373,7 +375,7 @@ names the item and what goes with it, asks for the word `DELETE`, and takes
 `-force` to skip the question:
 
 ```sh
-sudo -u raigeki raigeki delete-track -id 446 -force
+doas -u raigeki raigeki delete-track -id 446 -force
 ```
 
 What it takes with it is more than the item, and none of it is done by the
@@ -404,9 +406,9 @@ A merge keeps the item in `-into-id` and deletes the one in `-from-id`, after
 moving what hangs on it over:
 
 ```sh
-sudo -u raigeki raigeki merge-artist -into-id 42 -from-id 17
-sudo -u raigeki raigeki merge-album  -into-id 153 -from-id 210
-sudo -u raigeki raigeki merge-track  -into-id 446 -from-id 512
+doas -u raigeki raigeki merge-artist -into-id 42 -from-id 17
+doas -u raigeki raigeki merge-album  -into-id 153 -from-id 210
+doas -u raigeki raigeki merge-track  -into-id 446 -from-id 512
 ```
 
 For artists and albums `-replace-image` takes the artwork of the merged-in item
@@ -440,7 +442,7 @@ with that name, it is matched to this artist, album or track instead of creating
 new one.
 
 ```sh
-sudo -u raigeki raigeki add-alias -kind artist -id 14 -alias "Gamma Strahl"
+doas -u raigeki raigeki add-alias -kind artist -id 14 -alias "Gamma Strahl"
 ```
 
 `-kind` is `artist`, `album` or `track`, `-alias` the spelling you want. Leading
@@ -451,7 +453,7 @@ The new alias does not become the display name — that is
 With `-primary` it does, which makes the two commands one:
 
 ```sh
-sudo -u raigeki raigeki add-alias -kind track -id 167 -alias "Hell Patrol (Remastered)" -primary
+doas -u raigeki raigeki add-alias -kind track -id 167 -alias "Hell Patrol (Remastered)" -primary
 Added the alias "Hell Patrol (Remastered)" to the track "Hell Patrol" (167)
 The track "Hell Patrol" (167) is shown as "Hell Patrol (Remastered)" from now on, "Hell Patrol" stays an alias
 ```
@@ -474,7 +476,7 @@ The name Raigeki shows for an artist, album or track is one of its aliases, the
 primary one:
 
 ```sh
-sudo -u raigeki raigeki set-primary-alias -kind artist -id 15 -alias "オジー・オズボーン"
+doas -u raigeki raigeki set-primary-alias -kind artist -id 15 -alias "オジー・オズボーン"
 The artist "Ozzy Osbourne" (15) is shown as "オジー・オズボーン" from now on
 ```
 
@@ -492,7 +494,7 @@ Aliases are what Raigeki shows and what it matches submitted listens against.
 One can be removed on the server:
 
 ```sh
-sudo -u raigeki raigeki delete-alias -kind artist -id 42 -alias "Gamma Ray"
+doas -u raigeki raigeki delete-alias -kind artist -id 42 -alias "Gamma Ray"
 ```
 
 `-kind` is `artist`, `album` or `track`, `-alias` the spelling exactly as it is
@@ -513,7 +515,7 @@ so the next listen under it may create a new artist, album or track.
 A track can have several artists; one of them is the primary one:
 
 ```sh
-sudo -u raigeki raigeki add-track-artist -track-id 944 -artist-id 224
+doas -u raigeki raigeki add-track-artist -track-id 944 -artist-id 224
 Added "Gamma Ray" to the track "Rebellion in Dreamland" (944), and to its album
 ```
 
@@ -531,7 +533,7 @@ The artist a track or an album is credited to is the primary one; the pages show
 it first, followed by the rest in alphabetical order:
 
 ```sh
-sudo -u raigeki raigeki set-primary-artist -kind track -id 944 -artist-id 224
+doas -u raigeki raigeki set-primary-artist -kind track -id 944 -artist-id 224
 The track "Rebellion in Dreamland" (944) is credited to "Gamma Ray" first from now on
 ```
 
@@ -547,7 +549,7 @@ When an item is credited to the wrong set of artists, this command keeps the one
 that is right and removes the rest:
 
 ```sh
-sudo -u raigeki raigeki move-to-artist -kind track -id 944 -artist-id 224
+doas -u raigeki raigeki move-to-artist -kind track -id 944 -artist-id 224
 Moved the track "Rebellion in Dreamland" (944) to "Gamma Ray"; removed "Helloween" from it
 ```
 
@@ -574,7 +576,7 @@ the move, and with it its aliases and picture.
 A track that was imported under the wrong release moves with:
 
 ```sh
-sudo -u raigeki raigeki move-to-album -track-id 944 -album-id 153
+doas -u raigeki raigeki move-to-album -track-id 944 -album-id 153
 Moved the track "Rebellion in Dreamland" (944) from the album "Power Plant" (12) to the album "Somewhere Out in Space" (153)
 ```
 
@@ -594,7 +596,7 @@ with it.
 Compilations are flagged so the album page says so:
 
 ```sh
-sudo -u raigeki raigeki set-various-artists -id 421
+doas -u raigeki raigeki set-various-artists -id 421
 The album "Metallic Assault: A Tribute to Metallica" (421) is now a various artists release
 ```
 
@@ -605,7 +607,7 @@ went wrong. Nothing else in the library depends on it.
 ## Taking an artist off a track
 
 ```sh
-sudo -u raigeki raigeki remove-track-artist -track-id 944 -artist-id 224
+doas -u raigeki raigeki remove-track-artist -track-id 944 -artist-id 224
 ```
 
 The primary artist cannot be removed — make another one primary with
@@ -621,7 +623,7 @@ the same cleanup that runs after a merge.
 ## Taking an artist off an album
 
 ```sh
-sudo -u raigeki raigeki remove-album-artist -album-id 153 -artist-id 224
+doas -u raigeki raigeki remove-album-artist -album-id 153 -artist-id 224
 ```
 
 The same credit, one level up: the artist goes from the album and from every
@@ -646,7 +648,7 @@ Raigeki learns MusicBrainz IDs from the listens it receives. To set one by hand 
 because the client sends none, or because it sent the wrong one:
 
 ```sh
-sudo -u raigeki raigeki set-mbid -kind album -id 153 -mbid fb96a21d-1558-46b7-be4e-cd69317e1bad
+doas -u raigeki raigeki set-mbid -kind album -id 153 -mbid fb96a21d-1558-46b7-be4e-cd69317e1bad
 ```
 
 `-kind` is `artist`, `album` or `track`, `-mbid` must be a UUID. The command names
@@ -673,7 +675,7 @@ is an "album" called like one song, and both MusicBrainz and the music server us
 know better:
 
 ```sh
-sudo -u raigeki raigeki fix-album-titles -source musicbrainz
+doas -u raigeki raigeki fix-album-titles -source musicbrainz
 Source                          MusicBrainz
 RAIGEKI_MUSICBRAINZ_RATE_LIMIT  0.5/s
 
@@ -741,7 +743,7 @@ cannot help there, but the music server can, since it knows which album each of 
 files belongs to:
 
 ```sh
-sudo -u raigeki raigeki fix-album-titles -source subsonic
+doas -u raigeki raigeki fix-album-titles -source subsonic
 ID     NOW                        FOUND          ARTIST          LISTENS  RESULT
 6083   Love to blame (DJ Lee …)   Cambodia       Apoptygma Ber…       28  rename
 5044   Bierstein                                 Katzenpisse          99  the source has no album for the track
@@ -778,7 +780,7 @@ track whose first scrobble came from a broken file, and that is what this comman
 is for:
 
 ```sh
-sudo -u raigeki raigeki set-duration -track-id 446 -seconds 278
+doas -u raigeki raigeki set-duration -track-id 446 -seconds 278
 This overwrites the duration of the track "Land of the Free": it is 5m 24s from a
 scrobble, it becomes 4m 38s.
 Type SET to continue:
@@ -799,7 +801,7 @@ For history a scrobbler never reported — a record played on a turntable, a con
 you were at:
 
 ```sh
-sudo -u raigeki raigeki add-listen -track-id 446 -timestamp 1700000000
+doas -u raigeki raigeki add-listen -track-id 446 -timestamp 1700000000
 Added the listen of the track "Seele" (446) at 2023-11-14 22:13:20 UTC as "Command line"
 ```
 
@@ -820,7 +822,7 @@ timestamp in the future is refused.
 One listen is identified by its track and its timestamp:
 
 ```sh
-sudo -u raigeki raigeki delete-listen -track-id 446 -timestamp 1135024438
+doas -u raigeki raigeki delete-listen -track-id 446 -timestamp 1135024438
 ```
 
 `-timestamp` is in seconds since the epoch, exactly as stored — no rounding, no time
@@ -837,7 +839,7 @@ There is no undo. The track stays, even when its last listen goes.
 Everything a track has in a time range is deleted with both bounds given:
 
 ```sh
-sudo -u raigeki raigeki delete-listen-range -track-id 446 \
+doas -u raigeki raigeki delete-listen-range -track-id 446 \
     -after 2005-12-01 -before 2006-01-01
 ```
 
@@ -870,7 +872,7 @@ A key is created on the server and printed once — this output is the only time
 see it:
 
 ```sh
-sudo -u raigeki raigeki add-apikey -label navidrome
+doas -u raigeki raigeki add-apikey -label navidrome
 ID  LABEL      USER  CREATED (UTC)        KEY
 4   navidrome  1     2026-12-08 15:22:08  50fcDpbTbiqwjlQOw7TcV3NC-QdAT1uIIpXnVyKiH6e5D0gX
 ```
@@ -882,7 +884,7 @@ without a session, and that is the only account whose keys they can list.
 All keys are listed with their id, which is what the delete command needs:
 
 ```sh
-sudo -u raigeki raigeki list-apikeys
+doas -u raigeki raigeki list-apikeys
 ID  LABEL      USER  CREATED (UTC)        KEY
 1   Default    1     2026-12-04 10:23:21  RYVkhhU2Qn2kvilvHTOxCUhR0iEJzA7tOVT4SXV4cunS7ctS
 2   Navidrome  1     2026-12-04 14:31:47  HLtfmFmo6f8Qt8fzln1IbJPMFSVjg9e3y2sEEB7WB--vebf8
@@ -892,7 +894,7 @@ The label is what identifies a key, so it is worth keeping it current when a
 client moves:
 
 ```sh
-sudo -u raigeki raigeki rename-apikey -id 2 -label "Navidrome (kitchen)"
+doas -u raigeki raigeki rename-apikey -id 2 -label "Navidrome (kitchen)"
 Renamed the api key 2 from "Navidrome" to "Navidrome (kitchen)"
 ```
 
@@ -902,7 +904,7 @@ itself does not change, so the client keeps working.
 To revoke one — for example because a device is gone — delete it by that id:
 
 ```sh
-sudo -u raigeki raigeki delete-apikey -id 2
+doas -u raigeki raigeki delete-apikey -id 2
 ```
 
 The command names the label, asks for the word `DELETE` and takes `-force`. A key
@@ -919,14 +921,14 @@ a new key and configure the client with it.
 To start over, delete the listens and with them every track, album and artist:
 
 ```sh
-sudo -u raigeki raigeki purge-database
+doas -u raigeki raigeki purge-database
 ```
 
 It tells you how many listens are about to go and asks for the word `PURGE`.
 With `-force` it does not ask, which is what you want in a script:
 
 ```sh
-sudo -u raigeki raigeki purge-database -force
+doas -u raigeki raigeki purge-database -force
 ```
 
 Users, password hashes, API keys and settings are kept, so you do not have to
@@ -947,7 +949,7 @@ or two that no file exists for. The music server is the instance's own library, 
 is the one place that can say whether a name is real:
 
 ```sh
-sudo -u raigeki raigeki cleanup-by-subsonic -kind artist
+doas -u raigeki raigeki cleanup-by-subsonic -kind artist
 ```
 
 `-kind` is required and names what is deleted: `artist`, `album` or `track`. Each
@@ -958,7 +960,7 @@ confirming. Start with `artist`, where most of the leftovers are and where a nam
 the strongest evidence; then `album` and `track` go one level down:
 
 ```sh
-sudo -u raigeki raigeki cleanup-by-subsonic -kind album -max-listens 1
+doas -u raigeki raigeki cleanup-by-subsonic -kind album -max-listens 1
 ```
 
 An album or track title alone says nothing — server searches for "Ghosts" or
@@ -1025,8 +1027,8 @@ If you want to get rid of the artwork without touching the listening data, there
 are two commands for that:
 
 ```sh
-sudo -u raigeki raigeki purge-artist-images
-sudo -u raigeki raigeki purge-album-images
+doas -u raigeki raigeki purge-artist-images
+doas -u raigeki raigeki purge-album-images
 ```
 
 Each one forgets the pictures in the database and deletes the files from the
@@ -1034,7 +1036,7 @@ image cache, so Raigeki looks them up again the next time they are needed. They
 ask for the word `PURGE` as well, and take `-force` to skip the question:
 
 ```sh
-sudo -u raigeki raigeki purge-album-images -force
+doas -u raigeki raigeki purge-album-images -force
 ```
 
 Pictures you have uploaded yourself are forgotten by this too — they are not

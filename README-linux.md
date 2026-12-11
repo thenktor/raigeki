@@ -6,7 +6,6 @@ Run `install.sh` to:
 
 * create a user and group
 * install the init script
-* install the needed sudoers config file
 * install the log rotation config file
 
 ### Firewall

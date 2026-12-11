@@ -40,7 +40,7 @@ scp tar/raigeki-linux-amd64.tar.xz server:      # or freebsd-amd64, darwin-arm64
 ssh server
 tar -xf raigeki-linux-amd64.tar.xz
 cd raigeki-linux-amd64
-sudo ./install.sh
+doas ./install.sh
 ```
 
 The installer creates a dedicated `raigeki` user, puts the binary in
