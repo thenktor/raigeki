@@ -111,6 +111,8 @@ type flags struct {
 	fixIt        bool
 	albumMerge   bool
 	source       string
+	ignore       bool
+	note         string
 	after        time.Time
 	before       time.Time
 }
@@ -186,7 +188,14 @@ type command struct {
 	// after and before register time range flags with that name.
 	after  string
 	before string
-	run    func(flags) error
+	// ignoreFlag registers -ignore, which adds a rule for the deleted artist;
+	// noteFlag registers -note, the reason stored with such a rule. nameFlag
+	// registers -name with its own help text.
+	ignoreFlag bool
+	noteFlag   bool
+	nameFlag   string
+	nameHelp   string
+	run        func(flags) error
 }
 
 // timeFlag is a -after/-before value: a date or a date with time. Without an
@@ -291,6 +300,9 @@ func run(args []string, out io.Writer, version, commit string) error {
 		if cmd.rename {
 			fs.StringVar(&f.name, "name", "", "the new name")
 		}
+		if cmd.nameFlag != "" {
+			fs.StringVar(&f.name, cmd.nameFlag, "", cmd.nameHelp)
+		}
 		if cmd.dir {
 			fs.StringVar(&f.dir, "dir", ".", "the directory to write the backup into")
 		}
@@ -322,6 +334,12 @@ func run(args []string, out io.Writer, version, commit string) error {
 		}
 		if cmd.showAll {
 			fs.BoolVar(&f.showAll, "show-all", false, "also list the entries the run leaves as they are")
+		}
+		if cmd.ignoreFlag {
+			fs.BoolVar(&f.ignore, "ignore", false, "drop the scrobbles of the artist from now on, see ignore-artist")
+		}
+		if cmd.noteFlag {
+			fs.StringVar(&f.note, "note", "", "why the artist is ignored, printed by list-ignored-artists")
 		}
 		if cmd.pidFile {
 			fs.StringVar(&f.pidFile, "pidfile", engine.DefaultPidFile,
@@ -463,6 +481,36 @@ func commands(version, commit string, out io.Writer) []command {
 			usage:   "list the api keys with their id",
 			run: func(flags) error {
 				return engine.ListApiKeys(readEnvOrFile, out, version, commit)
+			},
+		},
+		{
+			section:  "artists",
+			name:     "ignore-artist",
+			usage:    "drop the scrobbles of an artist instead of storing them",
+			nameFlag: "name",
+			nameHelp: "the artist as a client sends it, compared case-insensitively",
+			noteFlag: true,
+			run: func(f flags) error {
+				return engine.IgnoreArtist(readEnvOrFile, out, version, commit, f.name, f.note)
+			},
+		},
+		{
+			section: "artists",
+			name:    "list-ignored-artists",
+			usage:   "list the artists whose scrobbles are dropped",
+			run: func(flags) error {
+				return engine.ListIgnoredArtists(readEnvOrFile, out, version, commit)
+			},
+		},
+		{
+			section: "artists",
+			name:    "unignore-artist",
+			usage:   "store the scrobbles of an artist again, needs -id",
+			force:   true,
+			id:      "id",
+			idHelp:  "the id of the rule, see list-ignored-artists",
+			run: func(f flags) error {
+				return engine.UnignoreArtist(readEnvOrFile, out, os.Stdin, version, commit, f.id, f.force)
 			},
 		},
 		{
@@ -670,14 +718,15 @@ func commands(version, commit string, out io.Writer) []command {
 			},
 		},
 		{
-			section: "delete",
-			name:    "delete-artist",
-			usage:   "delete an artist, its albums and their listens, needs -id",
-			force:   true,
-			id:      "id",
-			idHelp:  "the id of the item, see the URL in the web interface",
+			section:    "delete",
+			name:       "delete-artist",
+			usage:      "delete an artist, its albums and their listens, needs -id",
+			force:      true,
+			id:         "id",
+			idHelp:     "the id of the item, see the URL in the web interface",
+			ignoreFlag: true,
 			run: func(f flags) error {
-				return engine.DeleteArtist(readEnvOrFile, out, os.Stdin, version, commit, f.id, f.force)
+				return engine.DeleteArtist(readEnvOrFile, out, os.Stdin, version, commit, f.id, f.force, f.ignore)
 			},
 		},
 		{

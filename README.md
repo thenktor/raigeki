@@ -121,8 +121,9 @@ make docs    # build the Hugo site into docs-hugo/public
 ```
 
 Besides starting the server the binary knows a few commands for everything
-that changes the library — deleting, merging, aliases, MusicBrainz IDs, keys.
-`raigeki help` lists them, the [command reference](https://github.com/thenktor/raigeki/blob/main/docs-hugo/content/reference/commands.md)
+that changes the library — deleting, merging, aliases, MusicBrainz IDs, keys, and
+the artists whose scrobbles it drops instead of storing them. `raigeki help` lists
+them, the [command reference](https://github.com/thenktor/raigeki/blob/main/docs-hugo/content/reference/commands.md)
 explains each one.
 
 The HTML routes are served from `/`, the JSON API stays under `/apis/`, and the

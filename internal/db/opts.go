@@ -177,3 +177,10 @@ type GetInterestOpts struct {
 	ArtistID int32
 	TrackID  int32
 }
+
+type SaveIgnoredArtistOpts struct {
+	// Name is the spelling to match, as the reader entered it.
+	Name string
+	// Note says why the artist is ignored; optional.
+	Note string
+}

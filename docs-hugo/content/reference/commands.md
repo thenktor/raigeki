@@ -50,6 +50,10 @@ commands:
   delete-album          delete an album with its tracks and their listens, needs -id
   delete-track          delete a track with its listens, needs -id
 
+  ignore-artist         drop the scrobbles of an artist instead of storing them
+  list-ignored-artists  list the artists whose scrobbles are dropped
+  unignore-artist       store the scrobbles of an artist again, needs -id
+
   merge-artist          merge the artist -from-id into -into-id and delete the former
   merge-album           merge the album -from-id into -into-id and delete the former
   merge-track           merge the track -from-id into -into-id and delete the former
@@ -402,6 +406,62 @@ There is no undo.
 The server can keep running while you do this — SQLite runs in WAL mode, so a
 second process may write while the server reads. What the server caches in
 memory is not touched: the numbers on `/stats` may stay old for up to 30 minutes.
+
+## Ignoring an artist
+
+An artist that a client keeps pushing — an advertisement, a podcast, a track your
+music server mis-tags — can be deleted, but the next scrobble recreates it. The
+ignore list is what keeps it out: a listen whose artist is on the list is answered
+with `{"status": "ok"}` and dropped before anything is stored, so no artist, album
+or track is created for it, and a `playing_now` of that artist does not show up on
+the home page either.
+
+```sh
+doas -u raigeki raigeki ignore-artist -name "Spotify Ads"
+doas -u raigeki raigeki delete-artist -id 42 -ignore
+```
+
+`-ignore` on `delete-artist` is the usual way to get there: the command adds the
+rule while it deletes the artist, using the name it just removed, so the two
+cannot disagree. `-note` explains to your future self why the artist is on the
+list:
+
+```sh
+doas -u raigeki raigeki ignore-artist -name "Die drei ??? Kids" -note "Hörspiele, keine Musik"
+```
+
+The name is compared **case-insensitively and otherwise exactly**: no punctuation
+is folded away, no diacritics are dropped. A rule for `Die drei ??? Kids` is about
+that name and not about `Die drei Kids`, and a rule for `Motörhead` does not
+silence `Motorhead`. Every artist a listen names is looked at — the combined
+`artist_name`, the `artist_names` list a client sends next to it and the credit
+names of the `mbid_mapping` — so a guest artist that only appears in the mapping is
+caught as well.
+
+```sh
+doas -u raigeki raigeki list-ignored-artists
+```
+
+```
+ID  ARTIST       CREATED (UTC)        NOTE
+2   Spotify Ads  2026-12-12 21:20:48  Werbung
+```
+
+A change takes effect with the next scrobble: every submission reads the list, so
+no restart is needed. Imports are the exception — they write what the export says
+and do not consult the list, so an artist you ignored on purpose comes back with
+an import.
+
+Removing a rule asks for the word `UNIGNORE`, because listens of that artist are
+stored again afterwards:
+
+```sh
+doas -u raigeki raigeki unignore-artist -id 2
+```
+
+A rule never touched the listening history; it only decided what happens to future
+scrobbles. Deleting an artist's history stays with
+[`delete-artist`](#deleting-a-single-item).
 
 ## Merging two items
 
@@ -935,8 +995,12 @@ doas -u raigeki raigeki purge-database -force
 ```
 
 Users, password hashes, API keys and settings are kept, so you do not have to
-log in again afterwards. Stop the server first if you want the web UI to notice
-the empty library right away; it picks the data up again on the next start.
+log in again afterwards. The ignore list survives as well: a rule is a decision
+about future scrobbles, not a row of the library, so a purge that drops the
+library the rule was made for keeps the rule. Remove one with
+[`unignore-artist`](#ignoring-an-artist). Stop the server first if you want the
+web UI to notice the empty library right away; it picks the data up again on the
+next start.
 
 {{< danger >}}
 Everything you have ever scrobbled is gone, and so is the library that was derived

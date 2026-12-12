@@ -18,6 +18,10 @@ type deleteSet struct {
 	del   func(context.Context, db.DB, int32) error
 	// cascade names what else disappears, so the question is not just an id.
 	cascade string
+	// ignoreable marks the sets where -ignore makes sense: the scrobbles of an
+	// artist come back the moment a client plays it again, which is what the rule
+	// prevents. An album or a track is gone for good.
+	ignoreable bool
 }
 
 var (
@@ -33,7 +37,8 @@ var (
 		del: func(ctx context.Context, store db.DB, id int32) error {
 			return store.DeleteArtist(ctx, id)
 		},
-		cascade: "together with every album where it is the last artist, and with those their tracks and listens",
+		cascade:    "together with every album where it is the last artist, and with those their tracks and listens",
+		ignoreable: true,
 	}
 	albumDeleteSet = deleteSet{
 		noun: "album",
@@ -67,21 +72,21 @@ var (
 
 // DeleteArtist deletes an artist and everything that hangs on it, the same way
 // the API used to.
-func DeleteArtist(getenv func(string) string, w io.Writer, confirm io.Reader, version, commit string, id int32, force bool) error {
-	return deleteItem(getenv, w, confirm, version, commit, id, force, artistDeleteSet)
+func DeleteArtist(getenv func(string) string, w io.Writer, confirm io.Reader, version, commit string, id int32, force, ignore bool) error {
+	return deleteItem(getenv, w, confirm, version, commit, id, force, ignore, artistDeleteSet)
 }
 
 // DeleteAlbum deletes an album with its tracks and their listens.
 func DeleteAlbum(getenv func(string) string, w io.Writer, confirm io.Reader, version, commit string, id int32, force bool) error {
-	return deleteItem(getenv, w, confirm, version, commit, id, force, albumDeleteSet)
+	return deleteItem(getenv, w, confirm, version, commit, id, force, false, albumDeleteSet)
 }
 
 // DeleteTrack deletes a track with its listens.
 func DeleteTrack(getenv func(string) string, w io.Writer, confirm io.Reader, version, commit string, id int32, force bool) error {
-	return deleteItem(getenv, w, confirm, version, commit, id, force, trackDeleteSet)
+	return deleteItem(getenv, w, confirm, version, commit, id, force, false, trackDeleteSet)
 }
 
-func deleteItem(getenv func(string) string, w io.Writer, confirm io.Reader, version, commit string, id int32, force bool, set deleteSet) error {
+func deleteItem(getenv func(string) string, w io.Writer, confirm io.Reader, version, commit string, id int32, force, ignore bool, set deleteSet) error {
 	name := "Delete" + strings.ToUpper(set.noun[:1]) + set.noun[1:]
 
 	l, ctx, err := initLogger(getenv, version, commit, w)
@@ -95,7 +100,7 @@ func deleteItem(getenv func(string) string, w io.Writer, confirm io.Reader, vers
 	}
 	defer store.Close(ctx)
 
-	if err := deleteData(ctx, l, store, w, confirm, force, id, set); err != nil {
+	if err := deleteData(ctx, l, store, w, confirm, force, id, ignore, set); err != nil {
 		return fmt.Errorf("%s: %w", name, err)
 	}
 	return nil
@@ -103,13 +108,17 @@ func deleteItem(getenv func(string) string, w io.Writer, confirm io.Reader, vers
 
 // deleteData is the part that talks to the database, separated so a test can
 // hand in its own store.
-func deleteData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, confirm io.Reader, force bool, id int32, set deleteSet) error {
+func deleteData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, confirm io.Reader, force bool, id int32, ignore bool, set deleteSet) error {
 	label, err := set.label(ctx, store, id)
 	if err != nil {
 		return err
 	}
 
 	question := fmt.Sprintf("This deletes the %s %q %s.", set.noun, label, set.cascade)
+	if ignore && set.ignoreable {
+		// The reader has to know what the rule costs: its scrobbles stop arriving.
+		question += fmt.Sprintf(" A rule is added as well, so scrobbles of %q are dropped from now on.", label)
+	}
 	ok, err := confirmed(w, confirm, force, question, "DELETE")
 	if err != nil {
 		return err
@@ -122,6 +131,14 @@ func deleteData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer
 		return fmt.Errorf("delete %s %d: %w", set.noun, id, err)
 	}
 	l.Info().Msgf("Deleted the %s %q (%d) and everything that hung on it", set.noun, label, id)
+
+	if ignore && set.ignoreable {
+		rule, err := saveIgnoredArtist(ctx, store, label, "added by delete-artist")
+		if err != nil {
+			return fmt.Errorf("add the ignore rule: %w", err)
+		}
+		l.Info().Msgf("Ignored artist %q (%d): its scrobbles no longer create it again", rule.Name, rule.ID)
+	}
 
 	// A track that keeps listens but lost its only artist is left alone: deleting
 	// it would throw listening data away that nobody asked to remove. Say that it

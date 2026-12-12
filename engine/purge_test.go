@@ -231,7 +231,7 @@ func TestDeleteItem(t *testing.T) {
 
 			var out bytes.Buffer
 			l := zerolog.Nop()
-			err = deleteData(ctx, &l, store, &out, strings.NewReader(tc.answer), tc.force, tc.id, tc.set)
+			err = deleteData(ctx, &l, store, &out, strings.NewReader(tc.answer), tc.force, tc.id, false, tc.set)
 
 			if tc.wantErr {
 				require.Error(t, err)

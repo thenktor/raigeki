@@ -267,6 +267,22 @@ func (o Orphans) Broken() int64 {
 	return o.TracksWithoutArtists + o.ReleasesWithoutArtists + o.ArtistsWithoutTracks
 }
 
+// IgnoredArtistStore holds the artists whose scrobbles the server drops. The rules
+// live in the database rather than in the configuration, so a command can write
+// them: `delete-artist -ignore` makes one while it deletes the artist the rule is
+// about.
+type IgnoredArtistStore interface {
+	// ListIgnoredArtists returns every rule, for the comparison a submission runs
+	// and for the command that prints them.
+	ListIgnoredArtists(ctx context.Context) ([]models.IgnoredArtist, error)
+	// SaveIgnoredArtist stores a rule and returns it with its id. A rule that
+	// already exists for the same artist is returned as it is.
+	SaveIgnoredArtist(ctx context.Context, opts SaveIgnoredArtistOpts) (*models.IgnoredArtist, error)
+	// DeleteIgnoredArtist removes one rule and returns it, so the command can
+	// say what it removed. A nil rule means there was none with that id.
+	DeleteIgnoredArtist(ctx context.Context, id int32) (*models.IgnoredArtist, error)
+}
+
 type DB interface {
 	ArtistStore
 	AlbumStore
@@ -277,6 +293,7 @@ type DB interface {
 	ExportStore
 	OrphanStore
 	DuplicateStore
+	IgnoredArtistStore
 	Ping(ctx context.Context) error
 	Close(ctx context.Context)
 	PurgeAllData(ctx context.Context) error

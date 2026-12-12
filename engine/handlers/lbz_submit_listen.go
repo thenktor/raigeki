@@ -159,6 +159,7 @@ type submitListenHandlerStore interface {
 	db.AlbumStore
 	db.TrackStore
 	db.ListenStore
+	db.IgnoredArtistStore
 }
 
 func LbzSubmitListenHandler(store submitListenHandlerStore, mbzc mbz.MusicBrainzCaller) func(w http.ResponseWriter, r *http.Request) {
@@ -212,11 +213,34 @@ func LbzSubmitListenHandler(store submitListenHandlerStore, mbzc mbz.MusicBrainz
 			return
 		}
 
+		// One query per request: the list is a handful of rows and a submission is
+		// one track, so a cache would only buy staleness.
+		ignored, err := store.ListIgnoredArtists(r.Context())
+		if err != nil {
+			l.Err(err).Msg("LbzSubmitListenHandler: Failed to read the ignore list")
+			utils.WriteError(w, "failed to read the ignore list", http.StatusInternalServerError)
+			return
+		}
+
 		for _, payload := range req.Payload {
 			if payload.TrackMeta.ArtistName == "" || payload.TrackMeta.TrackName == "" {
 				l.Debug().Msg("LbzSubmitListenHandler: Artist name or track name are missing")
 				utils.WriteError(w, "Artist name or track name are missing", http.StatusBadRequest)
 				return
+			}
+
+			// Before anything is associated: the resolve below creates artist,
+			// release and track, and an ignored artist must not leave a row behind.
+			// A playing_now answer stops here as well, so the track never shows up
+			// as the one that is playing.
+			if rule, ok := catalog.IgnoredArtist(ignored, catalog.IgnoredArtistNames(
+				payload.TrackMeta.ArtistName,
+				payload.TrackMeta.AdditionalInfo.ArtistNames,
+				artistCreditNames(payload.TrackMeta.MBIDMapping.Artists),
+			)); ok {
+				l.Debug().Msgf("LbzSubmitListenHandler: Dropped a listen of '%s', rule '%s' ignores the artist",
+					payload.TrackMeta.ArtistName, rule.Name)
+				continue
 			}
 
 			if req.ListenType != ListenTypePlayingNow && req.ListenType != ListenTypeSingle && req.ListenType != ListenTypeImport {
@@ -387,4 +411,17 @@ func buildCaolescingKey(p LbzSubmitListenPayload) string {
 	// this could be fixed by restructuring the database inserts for idempotency, which would
 	// eliminate the need to coalesce responses, however i'm not gonna do that right now
 	return fmt.Sprintf("%s:%s:%s", p.TrackMeta.ArtistName, p.TrackMeta.TrackName, p.TrackMeta.ReleaseName)
+}
+
+// artistCreditNames lists the names a client sends next to the MusicBrainz IDs of
+// the artists it credits. The ignore list is compared with them, so a client that
+// names a guest artist only here does not slip past a rule.
+func artistCreditNames(artists []LbzArtist) []string {
+	names := make([]string, 0, len(artists))
+	for _, a := range artists {
+		if a.ArtistName != "" {
+			names = append(names, a.ArtistName)
+		}
+	}
+	return names
 }
