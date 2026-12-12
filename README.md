@@ -26,7 +26,9 @@ Raigeki is primarily made for myself, so it is built on the tools I use anyway (
   are commands on the server. Artwork is uploaded through the web interface, which
   needs a session. Only write endpoint of the API is submitting a scrobble.
 - Library cleanup & care via command line, e.g. automatic merging of duplicate
-  artists, albums and songs
+  artists, albums and tracks
+- Ignore artists: their scrobbles are dropped instead of stored, so an artist
+  you deleted cannot come back
 
 ## Demo
 
@@ -35,8 +37,10 @@ There is no public demo instance for this fork yet.
 ## Installation
 
 Raigeki is pure Go — no cgo, no Node toolchain — so releasing needs nothing but
-the development machine: one command builds the archives for every platform.
-No CI (continuous integration), no Docker build, no cross-compilation pipeline:
+the development machine: one command builds the archives for every platform, and
+a build for another system is the same command with GOOS and GOARCH set. No cross
+compiler to install, no libraries for the target — the part of a C build that
+costs an afternoon:
 
 ```sh
 make tar
