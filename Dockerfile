@@ -28,4 +28,7 @@ COPY --from=backend /app/app ./app
 
 EXPOSE 4110
 
+# The server is a command of its own. CMD is only the default: "docker run <image>
+# check" still reaches the maintenance commands.
 ENTRYPOINT ["./app"]
+CMD ["server"]

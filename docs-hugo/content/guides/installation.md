@@ -23,7 +23,7 @@ make build
 When the build is finished, the binary for your platform is in `bin/`:
 
 ```sh
-./bin/linux-amd64/raigeki   # or darwin-arm64, freebsd-amd64
+./bin/linux-amd64/raigeki server   # or darwin-arm64, freebsd-amd64
 ```
 
 `make build` covers all four targets, including the Windows `.exe`; `make linux`, `make darwin`, `make freebsd` and `make windows` build a single one.
@@ -88,5 +88,5 @@ no safe way to expose the plain HTTP port directly:
 ## After the install
 
 The binary carries a set of maintenance commands — deleting, merging, purging,
-setting MusicBrainz IDs — next to the server it starts without an argument. They
-are described in [Commands](/reference/commands).
+setting MusicBrainz IDs — next to `server`, the command that starts the server
+the service files call. They are described in [Commands](/reference/commands).

@@ -9,6 +9,7 @@ name="$RC_SVCNAME"
 description="raigeki audio scrobbler!"
 
 command=/usr/local/bin/$RC_SVCNAME
+command_args="server"
 command_background="yes"
 command_user="raigeki"
 

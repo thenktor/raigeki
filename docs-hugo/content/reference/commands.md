@@ -4,13 +4,13 @@ description: What the raigeki binary does besides starting the server, and how t
 weight: 15
 ---
 
-The binary starts the server when it is called without an argument. The same
-binary also carries the maintenance commands: everything that removes or
-overwrites data lives here, not in the API, so it can only be reached with access
-to the server and its database. `raigeki help` prints the list:
+`raigeki server` starts the server. The same binary also carries the maintenance
+commands: everything that removes or overwrites data lives here, not in the API,
+so it can only be reached with access to the server and its database. Called
+without a command it prints the overview; `raigeki help` prints it as well:
 
 ```
-  raigeki [serve]          start the server
+  raigeki server           start the server
   raigeki <command> [flags]
 
 commands:
@@ -90,8 +90,8 @@ JSON `/stats` endpoint, which keeps its answer for 30 minutes.
 
 ## Checking the version
 
-The binary knows what it was built from. Without arguments it starts the
-server; with `version` it prints one line and exits:
+The binary knows what it was built from. `server` starts the server; with
+`version` it prints one line and exits:
 
 ```sh
 raigeki version

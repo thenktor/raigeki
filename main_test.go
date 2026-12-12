@@ -22,7 +22,7 @@ func TestRunHelp(t *testing.T) {
 		}
 		for _, want := range []string{
 			"Raigeki v0.4.0 (1b2c3d4)",
-			"raigeki [serve]",
+			"raigeki server",
 			"version",
 			"reset-password",
 			"purge-database",
@@ -34,6 +34,36 @@ func TestRunHelp(t *testing.T) {
 				t.Errorf("%s: overview does not mention %q", arg, want)
 			}
 		}
+	}
+}
+
+// Starting the server is a command of its own, not what a bare invocation does:
+// without a command the binary prints the overview and says what starts it.
+func TestRunWithoutACommandPrintsTheOverview(t *testing.T) {
+	var out bytes.Buffer
+	err := run(nil, &out, "v0.4.0", "1b2c3d4")
+
+	var ue usageError
+	if !errors.As(err, &ue) {
+		t.Fatalf("no arguments: got %v, want a usage error", err)
+	}
+	if !strings.Contains(err.Error(), "raigeki server") {
+		t.Errorf("the message does not say how to start the server: %v", err)
+	}
+	if !strings.Contains(out.String(), "raigeki server           start the server") {
+		t.Errorf("the overview does not list the server command: %q", out.String())
+	}
+}
+
+// The server command reads no flags, so anything after it is a mistake worth
+// naming instead of a server that starts with an argument nobody looks at.
+func TestRunServerTakesNoArguments(t *testing.T) {
+	var out bytes.Buffer
+	err := run([]string{"server", "-pidfile", "/tmp/x"}, &out, "v0.4.0", "1b2c3d4")
+
+	var ue usageError
+	if !errors.As(err, &ue) {
+		t.Fatalf("server with a flag: got %v, want a usage error", err)
 	}
 }
 

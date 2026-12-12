@@ -229,12 +229,20 @@ func main() {
 	}
 }
 
-// run dispatches the arguments: no argument or "serve" starts the server, "help"
-// prints the overview, everything else is a subcommand from commands.
+// run dispatches the arguments: "server" starts the server, no argument prints
+// the overview, "help" prints it too, everything else is a subcommand from
+// commands.
 func run(args []string, out io.Writer, version, commit string) error {
 	cmdList := commands(version, commit, out)
 
-	if len(args) == 0 || args[0] == "serve" {
+	if len(args) == 0 {
+		usage(out, cmdList, version, commit)
+		return usageError{msg: "a command is required; \"raigeki server\" starts the server"}
+	}
+	if args[0] == "server" {
+		if len(args) > 1 {
+			return usageError{msg: "server takes no arguments; it is configured through the RAIGEKI_* environment variables"}
+		}
 		return engine.Run(readEnvOrFile, out, version, commit)
 	}
 	if args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
@@ -900,7 +908,7 @@ func commandUsage(w io.Writer, cmd command, fs *flag.FlagSet, version, commit st
 func usage(w io.Writer, cmdList []command, version, commit string) {
 	fmt.Fprintf(w, "%s\n\n", engine.VersionLine(version, commit))
 	fmt.Fprint(w, "usage:\n")
-	fmt.Fprint(w, "  raigeki [serve]          start the server\n")
+	fmt.Fprint(w, "  raigeki server           start the server\n")
 	fmt.Fprint(w, "  raigeki <command> [flags]\n\n")
 	fmt.Fprint(w, "commands:\n")
 	section := ""

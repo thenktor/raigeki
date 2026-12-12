@@ -44,7 +44,7 @@ command_args="--child-pidfile ${pidfile} \
               --supervisor-pidfile ${daemon_pidfile} \
               --sighup \
               --output-file ${raigeki_logfile} \
-              ${procname} ${raigeki_flags}"
+              ${procname} server ${raigeki_flags}"
 
 start_precmd=raigeki_start_precmd
 stop_cmd=raigeki_stop_cmd

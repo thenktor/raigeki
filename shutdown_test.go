@@ -32,7 +32,7 @@ func TestShutdownOnSIGTERM(t *testing.T) {
 	port := listener.Addr().(*net.TCPAddr).Port
 	listener.Close()
 
-	cmd := exec.Command(bin)
+	cmd := exec.Command(bin, "server")
 	cmd.Env = append(os.Environ(),
 		"RAIGEKI_DB_DIR="+filepath.Join(t.TempDir(), "db"),
 		"RAIGEKI_BIND_ADDR=127.0.0.1",
