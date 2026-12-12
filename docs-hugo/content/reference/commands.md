@@ -71,8 +71,11 @@ A command that changes data names what it is about to do and asks for a word:
 MusicBrainz ID, `PURGE` for the commands that wipe whole tables. `-force` skips
 the question, which is what you want in a script. Nothing here has an undo.
 
-Run the commands as the user that owns the database directory, otherwise they
-cannot open `raigeki.db`:
+Run the commands as the user that owns the database directory. Raigeki refuses
+to open a database that belongs to someone else and names the owner: SQLite writes
+the write-ahead log next to it, those files inherit the ownership of the process,
+and one run as root is enough to leave the service user locked out of its own
+library.
 
 ```sh
 doas -u raigeki raigeki <command>

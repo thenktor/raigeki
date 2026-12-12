@@ -25,9 +25,12 @@ type Sqlite struct {
 }
 
 func New() (*Sqlite, error) {
+	if err := checkDBOwnership(cfg.DBDir()); err != nil {
+		return nil, fmt.Errorf("sqlite.New: %w", err)
+	}
 	migrateLegacyDB()
 
-	dsn := path.Join(cfg.DBDir(), "raigeki.db") + "?_pragma=journal_mode(WAL)&_pragma=foreign_keys(ON)&_pragma=busy_timeout(5000)"
+	dsn := path.Join(cfg.DBDir(), databaseName) + "?_pragma=journal_mode(WAL)&_pragma=foreign_keys(ON)&_pragma=busy_timeout(5000)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite.New: open: %w", err)
@@ -54,18 +57,18 @@ func New() (*Sqlite, error) {
 // memory file travel with it.
 func migrateLegacyDB() {
 	dir := cfg.DBDir()
-	legacy := path.Join(dir, "koito.db")
+	legacy := path.Join(dir, legacyDatabaseName)
 	if _, err := os.Stat(legacy); err != nil {
 		return
 	}
-	if _, err := os.Stat(path.Join(dir, "raigeki.db")); err == nil {
+	if _, err := os.Stat(path.Join(dir, databaseName)); err == nil {
 		return
 	}
 	for _, suffix := range []string{"", "-wal", "-shm"} {
 		if _, err := os.Stat(legacy + suffix); err != nil {
 			continue
 		}
-		if err := os.Rename(legacy+suffix, path.Join(dir, "raigeki.db"+suffix)); err != nil {
+		if err := os.Rename(legacy+suffix, path.Join(dir, databaseName+suffix)); err != nil {
 			logger.Get().Warn().Err(err).Msg("sqlite: failed to rename legacy database, starting with an empty library")
 			return
 		}
