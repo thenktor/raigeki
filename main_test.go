@@ -67,6 +67,25 @@ func TestRunServerTakesNoArguments(t *testing.T) {
 	}
 }
 
+// ignore-artist has one flag it cannot work without. Before that flag was
+// registered as required, a bare invocation ran into the database and answered
+// with an error about the name instead of showing what the command takes.
+func TestRunIgnoreArtistNeedsAName(t *testing.T) {
+	var out bytes.Buffer
+	err := run([]string{"ignore-artist"}, &out, "v0.4.0", "1b2c3d4")
+
+	var ue usageError
+	require.ErrorAs(t, err, &ue)
+	assert.Contains(t, err.Error(), "needs -name")
+	for _, want := range []string{
+		"usage:",
+		"raigeki ignore-artist -name <name>",
+		"compared case-insensitively",
+	} {
+		assert.Contains(t, out.String(), want)
+	}
+}
+
 // A typo must not start the server: it is a usage error and exits with 2.
 func TestRunUnknownCommand(t *testing.T) {
 	var out bytes.Buffer

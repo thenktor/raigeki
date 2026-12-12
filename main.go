@@ -887,6 +887,8 @@ func (c command) missingFlag(f flags) string {
 		return "label"
 	case c.rename && strings.TrimSpace(f.name) == "":
 		return "name"
+	case c.nameFlag != "" && strings.TrimSpace(f.name) == "":
+		return c.nameFlag
 	case c.track != "" && f.track < 1:
 		return c.track
 	case c.seconds && f.seconds < 1:
@@ -923,6 +925,7 @@ func (c command) takeFlags() []string {
 	add(c.alias, "alias")
 	add(c.labelRequired, "label")
 	add(c.rename, "name")
+	add(c.nameFlag != "", c.nameFlag)
 	add(c.track != "", c.track)
 	add(c.seconds, "seconds")
 	add(c.artists, "artist-id")
