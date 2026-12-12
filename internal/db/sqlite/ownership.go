@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/user"
@@ -46,12 +47,16 @@ func checkDBOwnership(dir string) error {
 	return ownershipError(p, owner, uid)
 }
 
+// ErrWrongOwner marks a database that belongs to another user. Waiting does not
+// change that, so callers stop instead of retrying.
+var ErrWrongOwner = errors.New("the database belongs to another user")
+
 // ownershipError words the mismatch once, for the platform side and its test.
 func ownershipError(p string, owner, uid int) error {
 	if owner == uid {
 		return nil
 	}
-	return fmt.Errorf("%s is owned by %s, but this process runs as %s; start it as the user that owns the database — the install script creates one", p, describeUser(owner), describeUser(uid))
+	return fmt.Errorf("%w: %s is owned by %s, but this process runs as %s; start it as the user that owns the database — the install script creates one", ErrWrongOwner, p, describeUser(owner), describeUser(uid))
 }
 
 // describeUser names the user when the system knows the id: a bare number in an

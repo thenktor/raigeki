@@ -50,6 +50,13 @@ func TestOwnershipErrorNamesBothUsers(t *testing.T) {
 	assert.Contains(t, msg, "uid 0")
 }
 
+// The mark tells the server not to retry: no wait turns this database into one of
+// this process's databases.
+func TestOwnershipErrorIsMarked(t *testing.T) {
+	err := ownershipError("/var/db/raigeki/raigeki.db", 1001, 0)
+	assert.ErrorIs(t, err, ErrWrongOwner)
+}
+
 func TestOwnershipErrorIsSilentForTheOwner(t *testing.T) {
 	assert.NoError(t, ownershipError("/var/db/raigeki/raigeki.db", 1001, 1001))
 }

@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -77,14 +78,37 @@ func connectDB(l *zerolog.Logger) (db.DB, error) {
 // connectDBRetry keeps trying, for the server: a database that is not there yet —
 // a mount that comes up after the process, a copy in progress — must not turn into
 // a restart loop.
-func connectDBRetry(l *zerolog.Logger) db.DB {
-	s, err := openDB(l)
+func connectDBRetry(l *zerolog.Logger, quit <-chan os.Signal) (db.DB, error) {
+	return retryConnect(l, quit, dbRetryDelay, func() (db.DB, error) { return openDB(l) })
+}
+
+// dbRetryDelay is how long the server waits between two attempts.
+const dbRetryDelay = 5 * time.Second
+
+// retryConnect is connectDBRetry with the attempt as a parameter, so a test can
+// hand in a failure instead of manufacturing a database that will not open.
+func retryConnect(l *zerolog.Logger, quit <-chan os.Signal, delay time.Duration, open func() (db.DB, error)) (db.DB, error) {
+	s, err := open()
 	for err != nil {
-		l.Error().Err(err).Msg("Engine: Failed to connect to database; retrying in 5 seconds")
-		time.Sleep(5 * time.Second)
-		s, err = openDB(l)
+		if !retryableDBError(err) {
+			return nil, err
+		}
+		l.Error().Err(err).Msgf("Engine: Failed to connect to database; retrying in %s", delay)
+		select {
+		case <-time.After(delay):
+			s, err = open()
+		case <-quit:
+			return nil, fmt.Errorf("Engine: stopped while waiting for the database: %w", err)
+		}
 	}
-	return s
+	return s, nil
+}
+
+// retryableDBError tells a failure a wait may cure from one that will still be
+// there in five seconds. The owner of a file does not change while the process
+// runs, so waiting for it only fills the log and ignores a shutdown signal.
+func retryableDBError(err error) bool {
+	return !errors.Is(err, sqlite.ErrWrongOwner)
 }
 
 // openDB opens the database and puts the directory into the error: "unable to open
@@ -161,6 +185,15 @@ func run(
 	os.Remove(f.Name())
 	l.Info().Msgf("Engine: Using database directory: %s", cfg.DBDir())
 
+	store, err := connectDBRetry(l, quit)
+	if err != nil {
+		l.Fatal().Err(err).Msg("Engine: Cannot open the database")
+		return err
+	}
+	defer store.Close(ctx)
+
+	// After the database: a start that refuses the database has no business
+	// leaving a directory behind.
 	l.Debug().Msgf("Engine: Checking import directory: %s", path.Join(cfg.DBDir(), "import"))
 	_, err = os.Stat(path.Join(cfg.DBDir(), "import"))
 	if err != nil {
@@ -171,9 +204,6 @@ func run(
 			return err
 		}
 	}
-
-	store := connectDBRetry(l)
-	defer store.Close(ctx)
 
 	l.Debug().Msg("Engine: Checking for default user")
 	userCount, _ := store.CountUsers(ctx)
