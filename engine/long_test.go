@@ -110,14 +110,15 @@ func getApiKey(t *testing.T, session string) {
 }
 
 // assertNoOrphans fails when a merge or a delete left a row behind that has no
-// place in the library: a track without an artist or a listen, a release without
-// an artist, an artist without a track.
+// place in the library: a track without an artist or a listen, an album without an
+// artist or without a track, an artist without a track.
 func assertNoOrphans(t *testing.T, why string) {
 	t.Helper()
 	orphans, err := store.OrphanCounts(context.Background())
 	require.NoError(t, err)
 	assert.Zero(t, orphans.TracksWithoutArtists, "%s: tracks without an artist", why)
-	assert.Zero(t, orphans.ReleasesWithoutArtists, "%s: releases without an artist", why)
+	assert.Zero(t, orphans.AlbumsWithoutArtists, "%s: albums without an artist", why)
+	assert.Zero(t, orphans.AlbumsWithoutTracks, "%s: albums without a track", why)
 	assert.Zero(t, orphans.ArtistsWithoutTracks, "%s: artists without a track", why)
 	assert.Zero(t, orphans.TracksWithoutListens, "%s: tracks without a listen", why)
 }

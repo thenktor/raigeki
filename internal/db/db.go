@@ -225,8 +225,9 @@ type DuplicateItem struct {
 // OrphanStore reports the rows the cleanup after a merge or a delete is meant to
 // remove. Nothing prunes them on its own, so they accumulate silently.
 type OrphanStore interface {
-	// OrphanCounts returns tracks without any artist, releases without any
-	// artist link, artists without any track and tracks without a listen.
+	// OrphanCounts returns tracks without any artist, albums without any artist
+	// link, albums without any track, artists without any track and tracks
+	// without a listen.
 	OrphanCounts(ctx context.Context) (Orphans, error)
 	// OrphanRows lists the same rows with the little a reader needs to decide
 	// what to do with them; check prints them with -verbose.
@@ -235,10 +236,11 @@ type OrphanStore interface {
 
 // OrphanRows is that list, grouped the way the report counts.
 type OrphanRows struct {
-	TracksWithoutArtists   []OrphanRow
-	ReleasesWithoutArtists []OrphanRow
-	ArtistsWithoutTracks   []OrphanRow
-	TracksWithoutListens   []OrphanRow
+	TracksWithoutArtists []OrphanRow
+	AlbumsWithoutArtists []OrphanRow
+	AlbumsWithoutTracks  []OrphanRow
+	ArtistsWithoutTracks []OrphanRow
+	TracksWithoutListens []OrphanRow
 }
 
 // OrphanRow is one row behind a count: what it is called, where it belongs and the
@@ -254,10 +256,15 @@ type OrphanRow struct {
 
 // Orphans is what a check counts. The names are the ones the report prints.
 type Orphans struct {
-	TracksWithoutArtists   int64
-	ReleasesWithoutArtists int64
-	ArtistsWithoutTracks   int64
-	TracksWithoutListens   int64
+	TracksWithoutArtists int64
+	AlbumsWithoutArtists int64
+	// AlbumsWithoutTracks counts albums nothing was ever filed into: a scrobble
+	// created one and its track ended up on another release, which is what a
+	// submission that names one release and carries the recording of another
+	// leaves behind.
+	AlbumsWithoutTracks  int64
+	ArtistsWithoutTracks int64
+	TracksWithoutListens int64
 }
 
 // String returns the number of rows that are actually broken: a track without a
@@ -268,7 +275,7 @@ func (o Orphans) String() string {
 
 // Broken is every count except the tracks that have no listen yet.
 func (o Orphans) Broken() int64 {
-	return o.TracksWithoutArtists + o.ReleasesWithoutArtists + o.ArtistsWithoutTracks
+	return o.TracksWithoutArtists + o.AlbumsWithoutArtists + o.AlbumsWithoutTracks + o.ArtistsWithoutTracks
 }
 
 // IgnoredArtistStore holds the artists whose scrobbles the server drops. The rules

@@ -1633,3 +1633,25 @@ func TestSetDurationData(t *testing.T) {
 		require.ErrorContains(t, setDurationData(ctx, &l, store, &out, nil, 99, 300, true), "no track with id 99")
 	})
 }
+
+// An album that no track was ever filed into is a leftover like the others: a
+// scrobble created it, and its track went to another release.
+func TestCheckDataReportsAlbumsWithoutATrack(t *testing.T) {
+	ctx := context.Background()
+	store, err := sqlite.NewInMemory()
+	require.NoError(t, err)
+	artist, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Adam Faith"})
+	require.NoError(t, err)
+	_, err = store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "Rockin' Around the Christmas Tree", ArtistIDs: []int32{artist.ID}})
+	require.NoError(t, err)
+
+	l := zerolog.Nop()
+	var out bytes.Buffer
+	err = checkData(ctx, &l, store, &out, true)
+	// the artist that never got a track counts as well
+	require.ErrorContains(t, err, "2 orphaned rows")
+	assert.Contains(t, out.String(), "albums without a track")
+	assert.Contains(t, out.String(), "ALBUMS WITHOUT A TRACK")
+	assert.Contains(t, out.String(), "Rockin' Around the Christmas Tree")
+	assert.Contains(t, out.String(), "Adam Faith")
+}

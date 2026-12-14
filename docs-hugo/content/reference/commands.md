@@ -117,7 +117,8 @@ agree with the listens table:
 doas -u raigeki raigeki check
 ORPHANS
 tracks without an artist    0
-releases without an artist  0
+albums without an artist    0
+albums without a track      0
 artists without a track     0
 tracks without a listen     0
 
@@ -141,15 +142,27 @@ LISTENS  ID   TRACK                        ALBUM
 250      511  Schatten                     Etwas kommt in deine Welt
 ```
 
+The empty albums are the ones a submission left behind: it named one release and
+carried the recording of another, so the album was created and never received a
+track. The list names the artist too, because an empty album titled like a
+compilation looks like every other empty album titled like that:
+
+```
+ALBUMS WITHOUT A TRACK
+ID     ALBUM                                   ARTIST
+7400   A Fist in Your Face                     Sepultura
+10342  Live on Air Tonight                     B.B. King
+```
+
 A kind without rows is left out of the lists. What to do with a listed row: credit
 an artist again with [Linking an artist to a track](#linking-an-artist-to-a-track),
-or delete the track with `delete-track -id` — which takes its listens with it.
+or delete the track with `delete-track -id` — which takes its listens with it. An
+empty album goes the same way, with `delete-album -id`.
 
 The command changes nothing and exits `0` when everything is in order, `1` when a
 row is orphaned or the counters disagree. A track without a listen is not an
-error: it is waiting for one, or a merge has yet to pick it up. The other three
-counts should stay at `0` — an artist without a track or a release without an
-artist is a leftover, and nothing removes it on its own.
+error: it is waiting for one, or a merge has yet to pick it up. The other four
+counts should stay at `0` — a leftover is not repaired by itself.
 
 ## Finding duplicates
 

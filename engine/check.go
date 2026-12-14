@@ -50,7 +50,8 @@ func checkData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer,
 	table := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(table, "ORPHANS")
 	fmt.Fprintf(table, "tracks without an artist\t%d\n", orphans.TracksWithoutArtists)
-	fmt.Fprintf(table, "releases without an artist\t%d\n", orphans.ReleasesWithoutArtists)
+	fmt.Fprintf(table, "albums without an artist\t%d\n", orphans.AlbumsWithoutArtists)
+	fmt.Fprintf(table, "albums without a track\t%d\n", orphans.AlbumsWithoutTracks)
 	fmt.Fprintf(table, "artists without a track\t%d\n", orphans.ArtistsWithoutTracks)
 	fmt.Fprintf(table, "tracks without a listen\t%d\n", orphans.TracksWithoutListens)
 	fmt.Fprintln(table, "\nLISTEN COUNTERS")
@@ -99,8 +100,10 @@ func writeOrphanRows(ctx context.Context, store db.DB, w io.Writer) error {
 	}
 	add("TRACKS WITHOUT AN ARTIST", "LISTENS\tID\tTRACK\tALBUM", rows.TracksWithoutArtists,
 		func(r db.OrphanRow) string { return fmt.Sprintf("%d\t%d\t%s\t%s", r.Count, r.ID, r.Name, r.Group) })
-	add("RELEASES WITHOUT AN ARTIST", "TRACKS\tID\tALBUM", rows.ReleasesWithoutArtists,
+	add("ALBUMS WITHOUT AN ARTIST", "TRACKS\tID\tALBUM", rows.AlbumsWithoutArtists,
 		func(r db.OrphanRow) string { return fmt.Sprintf("%d\t%d\t%s", r.Count, r.ID, r.Name) })
+	add("ALBUMS WITHOUT A TRACK", "ID\tALBUM\tARTIST", rows.AlbumsWithoutTracks,
+		func(r db.OrphanRow) string { return fmt.Sprintf("%d\t%s\t%s", r.ID, r.Name, r.Group) })
 	add("ARTISTS WITHOUT A TRACK", "ID\tARTIST", rows.ArtistsWithoutTracks,
 		func(r db.OrphanRow) string { return fmt.Sprintf("%d\t%s", r.ID, r.Name) })
 	add("TRACKS WITHOUT A LISTEN", "ID\tTRACK\tALBUM", rows.TracksWithoutListens,

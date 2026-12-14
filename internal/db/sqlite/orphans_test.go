@@ -65,8 +65,8 @@ func TestOrphanRowsListsWhatTheCountsCount(t *testing.T) {
 		t.Fatalf("artists without a track are %v, want [Keep Lonely]", names)
 	}
 	// the album still has its artist, so nothing is listed here
-	if len(rows.ReleasesWithoutArtists) != 0 {
-		t.Fatalf("got %d releases without an artist, want 0", len(rows.ReleasesWithoutArtists))
+	if len(rows.AlbumsWithoutArtists) != 0 {
+		t.Fatalf("got %d albums without an artist, want 0", len(rows.AlbumsWithoutArtists))
 	}
 	// the track has a listen, so the two lists cannot both hold it
 	if len(rows.TracksWithoutListens) != 0 {
@@ -84,12 +84,54 @@ func TestOrphanRowsListsWhatTheCountsCount(t *testing.T) {
 		want int64
 	}{
 		{"tracks without an artist", len(rows.TracksWithoutArtists), counts.TracksWithoutArtists},
-		{"releases without an artist", len(rows.ReleasesWithoutArtists), counts.ReleasesWithoutArtists},
+		{"albums without an artist", len(rows.AlbumsWithoutArtists), counts.AlbumsWithoutArtists},
+		{"albums without a track", len(rows.AlbumsWithoutTracks), counts.AlbumsWithoutTracks},
 		{"artists without a track", len(rows.ArtistsWithoutTracks), counts.ArtistsWithoutTracks},
 		{"tracks without a listen", len(rows.TracksWithoutListens), counts.TracksWithoutListens},
 	} {
 		if int64(pair.rows) != pair.want {
 			t.Fatalf("%s: %d rows against a count of %d", pair.name, pair.rows, pair.want)
 		}
+	}
+}
+
+// An album that a submission created and never filled is a leftover: the track it
+// was made for ended up on another release. The row names the artist, because one
+// empty album titled like a compilation looks like every other.
+func TestOrphanRowsListAlbumsWithoutATrack(t *testing.T) {
+	ctx := context.Background()
+	store, err := NewInMemory()
+	if err != nil {
+		t.Fatalf("NewInMemory: %v", err)
+	}
+	artist, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Adam Faith"})
+	if err != nil {
+		t.Fatalf("SaveArtist: %v", err)
+	}
+	album, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{
+		Title: "Rockin' Around the Christmas Tree", ArtistIDs: []int32{artist.ID},
+	})
+	if err != nil {
+		t.Fatalf("SaveAlbum: %v", err)
+	}
+
+	counts, err := store.OrphanCounts(ctx)
+	if err != nil {
+		t.Fatalf("OrphanCounts: %v", err)
+	}
+	if counts.AlbumsWithoutTracks != 1 {
+		t.Fatalf("got %d albums without a track, want 1", counts.AlbumsWithoutTracks)
+	}
+
+	rows, err := store.OrphanRows(ctx)
+	if err != nil {
+		t.Fatalf("OrphanRows: %v", err)
+	}
+	if len(rows.AlbumsWithoutTracks) != 1 {
+		t.Fatalf("got %d rows, want 1", len(rows.AlbumsWithoutTracks))
+	}
+	row := rows.AlbumsWithoutTracks[0]
+	if row.ID != album.ID || row.Name != "Rockin' Around the Christmas Tree" || row.Group != "Adam Faith" {
+		t.Fatalf("row is %+v, want %d/Rockin' Around the Christmas Tree/Adam Faith", row, album.ID)
 	}
 }

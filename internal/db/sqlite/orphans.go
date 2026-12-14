@@ -20,9 +20,12 @@ func (s *Sqlite) OrphanCounts(ctx context.Context) (db.Orphans, error) {
 		{&o.TracksWithoutArtists, "tracks without an artist", `
 			SELECT COUNT(*) FROM tracks t
 			WHERE NOT EXISTS (SELECT 1 FROM artist_tracks at2 WHERE at2.track_id = t.id)`},
-		{&o.ReleasesWithoutArtists, "releases without an artist", `
+		{&o.AlbumsWithoutArtists, "albums without an artist", `
 			SELECT COUNT(*) FROM releases r
 			WHERE NOT EXISTS (SELECT 1 FROM artist_releases ar WHERE ar.release_id = r.id)`},
+		{&o.AlbumsWithoutTracks, "albums without a track", `
+			SELECT COUNT(*) FROM releases r
+			WHERE NOT EXISTS (SELECT 1 FROM tracks t WHERE t.release_id = r.id)`},
 		{&o.ArtistsWithoutTracks, "artists without a track", `
 			SELECT COUNT(*) FROM artists a
 			WHERE NOT EXISTS (SELECT 1 FROM artist_tracks at2 WHERE at2.artist_id = a.id)`},
@@ -38,8 +41,8 @@ func (s *Sqlite) OrphanCounts(ctx context.Context) (db.Orphans, error) {
 }
 
 // OrphanRows lists what OrphanCounts counts, in the same order and with the same
-// criterion: a track of a release that still has an artist is an orphan track, and
-// a track whose counter says 0 is listed as without a listen.
+// criterion: a track of an album that still has an artist is an orphan track, and a
+// track whose counter says 0 is listed as without a listen.
 func (s *Sqlite) OrphanRows(ctx context.Context) (db.OrphanRows, error) {
 	var rows db.OrphanRows
 	var err error
@@ -52,11 +55,26 @@ func (s *Sqlite) OrphanRows(ctx context.Context) (db.OrphanRows, error) {
 		ORDER BY t.listen_count DESC, twt.title`); err != nil {
 		return rows, err
 	}
-	if rows.ReleasesWithoutArtists, err = s.orphanRows(ctx, "releases without an artist", `
+	if rows.AlbumsWithoutArtists, err = s.orphanRows(ctx, "albums without an artist", `
 		SELECT r.id, rwt.title, '', (SELECT COUNT(*) FROM tracks t WHERE t.release_id = r.id)
 		FROM releases r
 		JOIN releases_with_title rwt ON rwt.id = r.id
 		WHERE NOT EXISTS (SELECT 1 FROM artist_releases ar WHERE ar.release_id = r.id)
+		ORDER BY rwt.title`); err != nil {
+		return rows, err
+	}
+	// The artist is what tells one empty album from another: a compilation and the
+	// single-artist album a scrobble made for the same title look alike otherwise.
+	if rows.AlbumsWithoutTracks, err = s.orphanRows(ctx, "albums without a track", `
+		SELECT r.id, rwt.title,
+		       COALESCE((SELECT awn.name FROM artist_releases ar
+		                  JOIN artists_with_name awn ON awn.id = ar.artist_id
+		                 WHERE ar.release_id = r.id
+		                 ORDER BY ar.is_primary DESC, awn.name LIMIT 1), ''),
+		       0
+		FROM releases r
+		JOIN releases_with_title rwt ON rwt.id = r.id
+		WHERE NOT EXISTS (SELECT 1 FROM tracks t WHERE t.release_id = r.id)
 		ORDER BY rwt.title`); err != nil {
 		return rows, err
 	}
