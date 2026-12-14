@@ -113,8 +113,13 @@ type flags struct {
 	source       string
 	ignore       bool
 	note         string
-	after        time.Time
-	before       time.Time
+	// includeVarious registers -various with a default of false, for
+	// find-duplicates: compare Various Artists releases by title as well.
+	includeVarious bool
+	// mergeInto registers -merge-into, the entry a duplicate group is merged into.
+	mergeInto int32
+	after     time.Time
+	before    time.Time
 }
 
 // command is one subcommand of the binary.
@@ -191,11 +196,13 @@ type command struct {
 	// ignoreFlag registers -ignore, which adds a rule for the deleted artist;
 	// noteFlag registers -note, the reason stored with such a rule. nameFlag
 	// registers -name with its own help text.
-	ignoreFlag bool
-	noteFlag   bool
-	nameFlag   string
-	nameHelp   string
-	run        func(flags) error
+	ignoreFlag     bool
+	noteFlag       bool
+	includeVarious bool
+	mergeInto      bool
+	nameFlag       string
+	nameHelp       string
+	run            func(flags) error
 }
 
 // timeFlag is a -after/-before value: a date or a date with time. Without an
@@ -265,7 +272,7 @@ func run(args []string, out io.Writer, version, commit string) error {
 		}
 		fs := flag.NewFlagSet(cmd.name, flag.ExitOnError)
 		var f flags
-		var id, from, limit int
+		var id, from, limit, mergeInto int
 		if cmd.force {
 			fs.BoolVar(&f.force, "force", false, "do it without asking for confirmation")
 		}
@@ -338,6 +345,14 @@ func run(args []string, out io.Writer, version, commit string) error {
 		if cmd.ignoreFlag {
 			fs.BoolVar(&f.ignore, "ignore", false, "drop the scrobbles of the artist from now on, see ignore-artist")
 		}
+		if cmd.mergeInto {
+			fs.IntVar(&mergeInto, "merge-into", 0,
+				"merge the group this id is in into it, instead of letting -fix-by decide")
+		}
+		if cmd.includeVarious {
+			fs.BoolVar(&f.includeVarious, "various", false,
+				"also group releases by title when the one to keep is a Various Artists release")
+		}
 		if cmd.noteFlag {
 			fs.StringVar(&f.note, "note", "", "why the artist is ignored, printed by list-ignored-artists")
 		}
@@ -389,6 +404,7 @@ func run(args []string, out io.Writer, version, commit string) error {
 		// flag exits with 2 on a wrong flag, which is what we want.
 		_ = fs.Parse(args[1:])
 		f.id, f.from = int32(id), int32(from)
+		f.mergeInto = int32(mergeInto)
 		f.track, f.artist = int32(trackID), int32(artistID)
 		f.limit = int32(limit)
 		f.after, f.before = after.t, before.t
@@ -790,17 +806,19 @@ func commands(version, commit string, out io.Writer) []command {
 			},
 		},
 		{
-			section: "cleanup",
-			name:    "find-duplicates",
-			usage:   "report entries that differ only in spelling",
-			kind:    true,
-			kinds:   "artist, album, track",
-			loose:   true,
-			fixBy:   true,
-			force:   true,
-			showAll: true,
+			section:        "cleanup",
+			name:           "find-duplicates",
+			usage:          "report entries that differ only in spelling",
+			kind:           true,
+			kinds:          "artist, album, track",
+			loose:          true,
+			fixBy:          true,
+			force:          true,
+			showAll:        true,
+			includeVarious: true,
+			mergeInto:      true,
 			run: func(f flags) error {
-				return engine.FindDuplicates(readEnvOrFile, out, os.Stdin, version, commit, f.kind, f.loose, f.fixBy, f.force, f.showAll)
+				return engine.FindDuplicates(readEnvOrFile, out, os.Stdin, version, commit, f.kind, f.loose, f.fixBy, f.mergeInto, f.force, f.showAll, f.includeVarious)
 			},
 		},
 		{

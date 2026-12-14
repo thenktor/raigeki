@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"sort"
@@ -50,9 +51,12 @@ var duplicateMergeSets = map[string]mergeSet{
 // letters, surrounding spaces. Those are candidates for a merge, not necessarily
 // the same thing — "WIZO" and "Wizo" usually are, "Oomph!" and "OOMPH!" too, but a
 // human has to look at every group.
-func FindDuplicates(getenv func(string) string, w io.Writer, confirm io.Reader, version, commit, kind string, loose int, fix string, force, showAll bool) error {
+func FindDuplicates(getenv func(string) string, w io.Writer, confirm io.Reader, version, commit, kind string, loose int, fix string, mergeInto int32, force, showAll, includeVarious bool) error {
 	if fix != "" && !isFixMethod(fix) {
 		return fmt.Errorf("FindDuplicates: unknown fix method %q, use one of %s", fix, strings.Join(fixMethods, ", "))
+	}
+	if fix != "" && mergeInto > 0 {
+		return errors.New("FindDuplicates: -fix-by and -merge-into decide the same thing differently, use one of them")
 	}
 	if !isDuplicateKind(kind) {
 		return fmt.Errorf("FindDuplicates: unknown kind %q, use one of %s", kind, strings.Join(duplicateKinds, ", "))
@@ -70,7 +74,7 @@ func FindDuplicates(getenv func(string) string, w io.Writer, confirm io.Reader, 
 	}
 	defer store.Close(ctx)
 
-	if err := findDuplicatesData(ctx, l, store, w, confirm, kind, loose, fix, force, showAll); err != nil {
+	if err := findDuplicatesData(ctx, l, store, w, confirm, kind, loose, fix, mergeInto, force, showAll, includeVarious); err != nil {
 		return fmt.Errorf("FindDuplicates: %w", err)
 	}
 	return nil
@@ -96,7 +100,7 @@ func isDuplicateKind(kind string) bool {
 
 // findDuplicatesData is the part that reads and groups, separated so a test can hand
 // in its own store.
-func findDuplicatesData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, confirm io.Reader, kind string, loose int, fix string, force, showAll bool) error {
+func findDuplicatesData(ctx context.Context, l *zerolog.Logger, store db.DB, w io.Writer, confirm io.Reader, kind string, loose int, fix string, mergeInto int32, force, showAll, includeVarious bool) error {
 	if loose < looseNone || loose > looseDiacritics {
 		return fmt.Errorf("unknown loose level %d, use one of %d, %d, %d", loose, looseNone, loosePunctuation, looseDiacritics)
 	}
@@ -105,7 +109,16 @@ func findDuplicatesData(ctx context.Context, l *zerolog.Logger, store db.DB, w i
 	if !isDuplicateKind(kind) {
 		return fmt.Errorf("unknown kind %q, use one of %s", kind, strings.Join(duplicateKinds, ", "))
 	}
-	fmt.Fprintf(w, "Comparing at loose level %d: %s\n\n", loose, looseDescription(loose))
+	fmt.Fprintf(w, "Comparing at loose level %d: %s\n", loose, looseDescription(loose))
+	byTitle := includeVarious && kind == "album"
+	if includeVarious && kind != "album" {
+		fmt.Fprintln(w, "-various only applies to -kind album; nothing changed.")
+	}
+	if byTitle {
+		fmt.Fprintln(w, "Various Artists releases are compared by title alone: the artist of a")
+		fmt.Fprintln(w, "compilation is an artefact, not the name to group by.")
+	}
+	fmt.Fprintln(w)
 	loaders := []struct {
 		kind string
 		load func(context.Context, db.DB) ([]db.DuplicateItem, error)
@@ -123,6 +136,8 @@ func findDuplicatesData(ctx context.Context, l *zerolog.Logger, store db.DB, w i
 
 	var planned []mergePlan
 	found, skipped := 0, 0
+	// whether -merge-into named an entry that is in a group at all
+	mergeIntoSeen := false
 	for _, loader := range loaders {
 		if kind != loader.kind {
 			continue
@@ -131,7 +146,7 @@ func findDuplicatesData(ctx context.Context, l *zerolog.Logger, store db.DB, w i
 		if err != nil {
 			return err
 		}
-		exact, variant := splitByCertainty(groupDuplicates(items, loose))
+		exact, variant := splitByCertainty(groupDuplicates(items, loose, byTitle))
 		for _, section := range []struct {
 			what  string
 			items [][]db.DuplicateItem
@@ -140,12 +155,13 @@ func findDuplicatesData(ctx context.Context, l *zerolog.Logger, store db.DB, w i
 				continue
 			}
 			found += len(section.items)
-			groups, groupSkipped := planDuplicateGroups(section.items, fix, showAll)
+			groups, groupSkipped, seen := planDuplicateGroups(section.items, fix, mergeInto, showAll)
 			skipped += groupSkipped
+			mergeIntoSeen = mergeIntoSeen || seen
 			if len(groups) == 0 {
 				continue
 			}
-			writeDuplicateGroups(w, loader.kind, section.what, groups, fix, &planned)
+			writeDuplicateGroups(w, loader.kind, section.what, groups, planLabel(fix, mergeInto), &planned)
 		}
 	}
 
@@ -164,10 +180,16 @@ func findDuplicatesData(ctx context.Context, l *zerolog.Logger, store db.DB, w i
 		}
 	}
 
-	if fix == "" {
+	if mergeInto > 0 && !mergeIntoSeen {
+		return fmt.Errorf("id %d is in no group of %s duplicates, nothing was merged", mergeInto, kind)
+	}
+
+	if fix == "" && mergeInto == 0 {
 		fmt.Fprintln(w, "The first line of a group has the most listens — that is the one to keep. When")
 		fmt.Fprintln(w, "you are sure, merge the others into it, for artists:")
 		fmt.Fprintln(w, "  raigeki merge-artist -into-id <keep> -from-id <remove>")
+		fmt.Fprintln(w, "Or name the entry to keep, which merges its group on the way:")
+		fmt.Fprintln(w, "  raigeki find-duplicates -kind album -merge-into <keep>")
 		return fmt.Errorf("%s, see above", pluralGroups(found))
 	}
 
@@ -176,8 +198,14 @@ func findDuplicatesData(ctx context.Context, l *zerolog.Logger, store db.DB, w i
 		return fmt.Errorf("%s, none of them by %s", pluralGroups(found), fix)
 	}
 
-	question := fmt.Sprintf("This applies %s by %s; groups without a clear winner stay untouched (%d).",
-		pluralMerges(len(planned)), fix, skipped)
+	var question string
+	if mergeInto > 0 {
+		question = fmt.Sprintf("This merges the groups of %d into it; the other %d groups stay untouched.",
+			mergeInto, skipped)
+	} else {
+		question = fmt.Sprintf("This applies %s by %s; groups without a clear winner stay untouched (%d).",
+			pluralMerges(len(planned)), fix, skipped)
+	}
 	// listens decides by a number that says nothing about the name: a group that only
 	// shares the spelling loses its listens to the other entry. Say that before the
 	// question, and louder when -loose made the comparison weaker still.
@@ -216,7 +244,15 @@ func findDuplicatesData(ctx context.Context, l *zerolog.Logger, store db.DB, w i
 }
 
 // groupDuplicates collects the entries whose folded name and group match.
-func groupDuplicates(items []db.DuplicateItem, loose int) [][]db.DuplicateItem {
+//
+// With byTitle, releases are grouped a second time by their title alone, and a
+// title group is reported when the release that would be kept is a Various Artists
+// compilation. Its primary artist came from whichever scrobble created it, so a
+// compilation cannot be found by artist and title — two copies of the same
+// compilation, or a compilation next to the single-artist releases it holds, share
+// nothing but the title. Groups that are reported this way replace the artist-and-
+// title groups they contain, so nothing appears twice.
+func groupDuplicates(items []db.DuplicateItem, loose int, byTitle bool) [][]db.DuplicateItem {
 	byKey := map[string][]db.DuplicateItem{}
 	for _, item := range items {
 		// artist, album and title together: the same title under another artist or
@@ -230,15 +266,13 @@ func groupDuplicates(items []db.DuplicateItem, loose int) [][]db.DuplicateItem {
 		if len(members) < 2 {
 			continue
 		}
-		// the one with the most listens first: that is the one to keep
-		sort.Slice(members, func(i, j int) bool {
-			if members[i].Listens != members[j].Listens {
-				return members[i].Listens > members[j].Listens
-			}
-			return members[i].ID < members[j].ID
-		})
-		groups = append(groups, members)
+		groups = append(groups, sortByListens(members))
 	}
+
+	if byTitle {
+		groups = withTitleGroups(items, loose, groups)
+	}
+
 	sort.Slice(groups, func(i, j int) bool {
 		if groups[i][0].Listens != groups[j][0].Listens {
 			return groups[i][0].Listens > groups[j][0].Listens
@@ -246,6 +280,63 @@ func groupDuplicates(items []db.DuplicateItem, loose int) [][]db.DuplicateItem {
 		return strings.ToLower(groups[i][0].Name) < strings.ToLower(groups[j][0].Name)
 	})
 	return groups
+}
+
+// withTitleGroups adds the title groups that a compilation decides — the release
+// that would be kept is one of Various Artists — and removes the entries those
+// groups take over from the artist-and-title groups.
+func withTitleGroups(items []db.DuplicateItem, loose int, groups [][]db.DuplicateItem) [][]db.DuplicateItem {
+	byTitle := map[string][]db.DuplicateItem{}
+	for _, item := range items {
+		byTitle[fold(item.Name, loose)] = append(byTitle[fold(item.Name, loose)], item)
+	}
+
+	taken := map[int32]bool{}
+	var extra [][]db.DuplicateItem
+	for _, members := range byTitle {
+		if len(members) < 2 {
+			continue
+		}
+		members = sortByListens(members)
+		if !members[0].VariousArtists {
+			// the release to keep is a normal one: its title says nothing about the
+			// other artists' releases with that title
+			continue
+		}
+		extra = append(extra, members)
+		for _, m := range members {
+			taken[m.ID] = true
+		}
+	}
+
+	if len(extra) == 0 {
+		return groups
+	}
+
+	kept := make([][]db.DuplicateItem, 0, len(groups)+len(extra))
+	for _, members := range groups {
+		var rest []db.DuplicateItem
+		for _, m := range members {
+			if !taken[m.ID] {
+				rest = append(rest, m)
+			}
+		}
+		if len(rest) > 1 {
+			kept = append(kept, rest)
+		}
+	}
+	return append(kept, extra...)
+}
+
+// sortByListens puts the entry with the most listens first: that is the one to keep.
+func sortByListens(members []db.DuplicateItem) []db.DuplicateItem {
+	sort.Slice(members, func(i, j int) bool {
+		if members[i].Listens != members[j].Listens {
+			return members[i].Listens > members[j].Listens
+		}
+		return members[i].ID < members[j].ID
+	})
+	return members
 }
 
 // splitByCertainty separates groups whose members are spelled identically from
@@ -387,9 +478,32 @@ func looseDescription(loose int) string {
 // the summary in front of the confirmation is what the run changes, not what it
 // looked at. The number of groups that were left out is returned, because the
 // question counts them.
-func planDuplicateGroups(groups [][]db.DuplicateItem, fix string, showAll bool) (planned []duplicateGroup, skipped int) {
+// With mergeInto, only the group that contains that entry is planned; the others are
+// left alone and counted like the groups a -fix-by cannot decide. The third return
+// value says whether the id was found at all, so a typo cannot end in a run that
+// merges nothing and says nothing about it.
+func planDuplicateGroups(groups [][]db.DuplicateItem, fix string, mergeInto int32, showAll bool) (planned []duplicateGroup, skipped int, mergeIntoSeen bool) {
 	for _, members := range groups {
 		group := duplicateGroup{members: members}
+		if mergeInto > 0 {
+			if !containsItem(members, mergeInto) {
+				skipped++
+				if !showAll {
+					continue
+				}
+				planned = append(planned, group)
+				continue
+			}
+			mergeIntoSeen = true
+			group.keepID = mergeInto
+			for _, item := range members {
+				if item.ID != mergeInto {
+					group.drop = append(group.drop, item.ID)
+				}
+			}
+			planned = append(planned, group)
+			continue
+		}
 		if fix != "" {
 			group.keepID, group.drop, group.reason = planGroupFix(members, fix)
 			if len(group.drop) == 0 {
@@ -401,7 +515,26 @@ func planDuplicateGroups(groups [][]db.DuplicateItem, fix string, showAll bool) 
 		}
 		planned = append(planned, group)
 	}
-	return planned, skipped
+	return planned, skipped, mergeIntoSeen
+}
+
+// containsItem says whether a group holds the entry with that id.
+func containsItem(members []db.DuplicateItem, id int32) bool {
+	for _, item := range members {
+		if item.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+// planLabel is how the report names the decision it made: the -fix-by method, or the
+// entry that -merge-into picked.
+func planLabel(fix string, mergeInto int32) string {
+	if mergeInto > 0 {
+		return "chosen"
+	}
+	return fix
 }
 
 // writeDuplicateGroups prints one block per group, annotations for -fix included.

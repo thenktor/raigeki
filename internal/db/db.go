@@ -216,6 +216,10 @@ type DuplicateItem struct {
 	Group   string
 	HasMbz  bool
 	Listens int64
+	// VariousArtists marks a release that is a compilation. Its primary artist is
+	// an artefact of how the release was built, not a name the reader would look
+	// for, which is why find-duplicates can compare such a release by its title.
+	VariousArtists bool
 }
 
 // OrphanStore reports the rows the cleanup after a merge or a delete is meant to

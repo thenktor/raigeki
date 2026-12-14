@@ -197,6 +197,38 @@ A space inside a name is not punctuation: `Test band` and `Testband` stay apart 
 every level, and so does `ß` (`Testbaß` / `Testbass`), because it is a letter of its
 own and not a letter with a mark.
 
+### Various Artists releases
+
+The artist of a compilation says nothing: it is whichever scrobble happened to create
+the release. Two copies of the same compilation, or a compilation next to the
+single-artist releases whose titles it also carries, therefore share nothing but the
+title and never form a group. `-various` compares them by title alone, and only where
+the release that would be kept is marked as a Various Artists release:
+
+```sh
+doas -u raigeki raigeki find-duplicates -kind album -various
+```
+
+```
+Various Artists releases are compared by title alone: the artist of a
+compilation is an artefact, not the name to group by.
+
+Albums, spelling differs (10 groups)
+ID     NAME                               ARTIST               MBID  LISTENS
+10469  Rockin' Around the Christmas Tree  Kathy and Jimmy Zee  yes   42
+10499  Rockin' Around the Christmas Tree  The Cadillacs        -     9
+10516  Rockin' Around the Christmas Tree  Judy Brown           yes   9
+```
+
+That group holds nine releases that carry the title as their only track — the
+compilation with the most listens is what they collapse into. The flag is off by
+default and only applies to `-kind album`; the report says so when it is given for
+another kind. Its groups are reported under "spelling differs" because the artists
+differ, which is the honest heading: same title is not the same record.
+
+In the production library the flag adds nine groups to the album report — 29 become
+38 — and no artist or track group.
+
 The numbers for the production library, artists: 14 groups at `0`, 27 at `1`, 28 at
 `2`; albums 621, 667 and 668. Level 1 is where the typographic variants live — the
 curly apostrophe against the straight one, the hyphen from a word processor against
@@ -265,6 +297,35 @@ doas -u raigeki raigeki merge-artist -into-id 282 -from-id 283
 
 The merged-in name stays as an alias, so a client that sends the other spelling keeps
 matching the same artist.
+
+### Choosing the entry yourself
+
+`mbid` and `listens` decide from what is in the row. When neither is what you mean —
+both copies carry a MusicBrainz ID, or the one to keep is the one with fewer listens —
+name it instead:
+
+```sh
+doas -u raigeki raigeki find-duplicates -kind album -various -merge-into 10469
+```
+
+```
+Albums, spelling differs (1 group)
+ID     NAME                               ARTIST               MBID  LISTENS
+10469  Rockin' Around the Christmas Tree  Kathy and Jimmy Zee  yes   42
+10499  Rockin' Around the Christmas Tree  The Cadillacs        -     9
+                                                               merge [10499 …] into 10469 (chosen)
+
+38 groups in total.
+37 groups are left alone and not listed; -show-all shows them.
+This merges the groups of 10469 into it; the other 37 groups stay untouched.
+Type MERGE to continue:
+```
+
+Only the group that holds the id is merged; every other group is left alone and
+counted, so one run touches one decision. It is the counterpart to `-fix-by`, not a
+third method: the two are refused together. An id that is in no group is an error
+rather than a run that quietly merges nothing — the report above it shows which groups
+there are.
 
 ## Backing up the database
 

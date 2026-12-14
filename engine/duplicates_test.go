@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -66,7 +68,7 @@ func TestFindDuplicatesData(t *testing.T) {
 	report := func(kind, wantErr string) string {
 		t.Helper()
 		out.Reset()
-		err := findDuplicatesData(logCtx, &l, store, &out, nil, kind, looseNone, "", false, false)
+		err := findDuplicatesData(logCtx, &l, store, &out, nil, kind, looseNone, "", 0, false, false, false)
 		if wantErr == "" {
 			require.NoError(t, err)
 		} else {
@@ -107,9 +109,9 @@ func TestFindDuplicatesNeedsAKind(t *testing.T) {
 	require.NoError(t, err)
 
 	var out bytes.Buffer
-	require.ErrorContains(t, findDuplicatesData(logCtx, &l, store, &out, nil, "", looseNone, "", false, false),
+	require.ErrorContains(t, findDuplicatesData(logCtx, &l, store, &out, nil, "", looseNone, "", 0, false, false, false),
 		`unknown kind "", use one of artist, album, track`)
-	require.ErrorContains(t, findDuplicatesData(logCtx, &l, store, &out, nil, "release", looseNone, "", false, false),
+	require.ErrorContains(t, findDuplicatesData(logCtx, &l, store, &out, nil, "release", looseNone, "", 0, false, false, false),
 		`unknown kind "release"`)
 	assert.Empty(t, out.String(), "the run reported something before it refused the kind")
 }
@@ -130,7 +132,7 @@ func TestFindDuplicatesClean(t *testing.T) {
 	require.NoError(t, err)
 
 	var out bytes.Buffer
-	require.NoError(t, findDuplicatesData(logCtx, &l, store, &out, nil, "artist", looseNone, "", false, false))
+	require.NoError(t, findDuplicatesData(logCtx, &l, store, &out, nil, "artist", looseNone, "", 0, false, false, false))
 	assert.Contains(t, out.String(), "No entries differ only in spelling.")
 }
 
@@ -148,7 +150,7 @@ func TestFindDuplicatesKind(t *testing.T) {
 	require.NoError(t, err)
 
 	var out bytes.Buffer
-	require.ErrorContains(t, findDuplicatesData(logCtx, &l, store, &out, nil, "artist", looseNone, "", false, false), "1 group,")
+	require.ErrorContains(t, findDuplicatesData(logCtx, &l, store, &out, nil, "artist", looseNone, "", 0, false, false, false), "1 group,")
 	assert.Contains(t, out.String(), "Artists, spelling differs (1 group)")
 	assert.NotContains(t, out.String(), "Albums")
 }
@@ -203,7 +205,7 @@ func TestFindDuplicatesUnknownLooseLevel(t *testing.T) {
 	require.NoError(t, err)
 
 	var out bytes.Buffer
-	err = findDuplicatesData(logger.NewContext(&l), &l, store, &out, nil, "artist", 3, "", false, false)
+	err = findDuplicatesData(logger.NewContext(&l), &l, store, &out, nil, "artist", 3, "", 0, false, false, false)
 	require.ErrorContains(t, err, "unknown loose level 3")
 }
 
@@ -261,14 +263,14 @@ func TestFindDuplicatesFixesByMbid(t *testing.T) {
 	require.NoError(t, err)
 
 	var out bytes.Buffer
-	require.NoError(t, findDuplicatesData(logCtx, &l, store, &out, strings.NewReader("MERGE\n"), "artist", loosePunctuation, "mbid", false, false))
+	require.NoError(t, findDuplicatesData(logCtx, &l, store, &out, strings.NewReader("MERGE\n"), "artist", loosePunctuation, "mbid", 0, false, false, false))
 	assert.Contains(t, out.String(), "Merged 1 merge.")
 
 	// the duplicate is gone, the group with it
 	_, err = store.GetArtist(ctx, db.GetArtistOpts{ID: drop.ID})
 	require.Error(t, err)
 	var out2 bytes.Buffer
-	require.NoError(t, findDuplicatesData(logCtx, &l, store, &out2, nil, "artist", loosePunctuation, "", false, false))
+	require.NoError(t, findDuplicatesData(logCtx, &l, store, &out2, nil, "artist", loosePunctuation, "", 0, false, false, false))
 	assert.Contains(t, out2.String(), "No entries differ only in spelling.")
 }
 
@@ -289,13 +291,13 @@ func TestFindDuplicatesShowsOnlyWhatItMerges(t *testing.T) {
 	require.NoError(t, err)
 
 	var out bytes.Buffer
-	err = findDuplicatesData(logCtx, &l, store, &out, nil, "artist", loosePunctuation, "mbid", true, false)
+	err = findDuplicatesData(logCtx, &l, store, &out, nil, "artist", loosePunctuation, "mbid", 0, true, false, false)
 	require.ErrorContains(t, err, "none of them by mbid")
 	assert.Contains(t, out.String(), "1 group is left alone and not listed; -show-all shows it.")
 	assert.NotContains(t, out.String(), "Oomph", "a group without a decision is not part of the summary")
 
 	var all bytes.Buffer
-	err = findDuplicatesData(logCtx, &l, store, &all, nil, "artist", loosePunctuation, "mbid", true, true)
+	err = findDuplicatesData(logCtx, &l, store, &all, nil, "artist", loosePunctuation, "mbid", 0, true, true, false)
 	require.ErrorContains(t, err, "none of them by mbid")
 	assert.Contains(t, all.String(), "skipped: 2 members have a MusicBrainz ID")
 	assert.Contains(t, all.String(), "Oomph!")
@@ -320,7 +322,7 @@ func TestFindDuplicatesShowsMergedGroups(t *testing.T) {
 			require.NoError(t, err)
 
 			var out bytes.Buffer
-			require.NoError(t, findDuplicatesData(logCtx, &l, store, &out, strings.NewReader("MERGE\n"), "artist", looseNone, "mbid", false, showAll))
+			require.NoError(t, findDuplicatesData(logCtx, &l, store, &out, strings.NewReader("MERGE\n"), "artist", looseNone, "mbid", 0, false, showAll, false))
 			assert.Contains(t, out.String(), "merge [2] into 1 (mbid)")
 			assert.NotContains(t, out.String(), "left alone")
 			assert.Contains(t, out.String(), "Merged 1 merge.")
@@ -365,7 +367,7 @@ func TestFindDuplicatesWarnsAboutFixingByListens(t *testing.T) {
 		t.Helper()
 		l := zerolog.Nop()
 		var out bytes.Buffer
-		err := findDuplicatesData(logger.NewContext(&l), &l, seed(t), &out, strings.NewReader(""), "artist", loose, fix, false, false)
+		err := findDuplicatesData(logger.NewContext(&l), &l, seed(t), &out, strings.NewReader(""), "artist", loose, fix, 0, false, false, false)
 		require.ErrorIs(t, err, errNothingChanged, "an empty answer means no")
 		return out.String()
 	}
@@ -382,4 +384,149 @@ func TestFindDuplicatesWarnsAboutFixingByListens(t *testing.T) {
 	mbid := run(t, "mbid", loosePunctuation)
 	assert.Contains(t, mbid, "Type MERGE to continue:")
 	assert.NotContains(t, mbid, "ATTENTION:", "the warning belongs to the listens method")
+}
+
+// A compilation collects tracks of many artists, and its primary artist is whichever
+// scrobble created it. Two copies of it, or a copy next to the single-artist releases
+// it holds, share nothing but the title — so -various compares them by title, and only
+// when the release that would be kept is a compilation.
+func TestFindDuplicatesComparesVariantsOfACompilation(t *testing.T) {
+	store, err := sqlite.NewInMemory()
+	require.NoError(t, err)
+	ctx := context.Background()
+	require.NoError(t, store.Exec(`INSERT INTO users (username, password) VALUES ('tester', 'x')`))
+
+	seed := func(t *testing.T) *sqlite.Sqlite {
+		t.Helper()
+		// the compilation: three listens, so it is the one to keep
+		vaArtist, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Kathy and Jimmy Zee"})
+		require.NoError(t, err)
+		va, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{
+			Title: "Rockin' All Over", ArtistIDs: []int32{vaArtist.ID}, VariousArtists: true,
+		})
+		require.NoError(t, err)
+		vaTrack, err := store.SaveTrack(ctx, db.SaveTrackOpts{Title: "Rockin' All Over", AlbumID: va.ID, ArtistIDs: []int32{vaArtist.ID}})
+		require.NoError(t, err)
+		for n := range 3 {
+			require.NoError(t, store.SaveListen(ctx, db.SaveListenOpts{
+				TrackID: vaTrack.ID, Time: time.Unix(int64(1700000000+n), 0), UserID: 1,
+			}))
+		}
+
+		// the same title as a single-artist release, one listen
+		other, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Barry Richard"})
+		require.NoError(t, err)
+		album, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "Rockin' All Over", ArtistIDs: []int32{other.ID}})
+		require.NoError(t, err)
+		track, err := store.SaveTrack(ctx, db.SaveTrackOpts{Title: "Rockin' All Over", AlbumID: album.ID, ArtistIDs: []int32{other.ID}})
+		require.NoError(t, err)
+		require.NoError(t, store.SaveListen(ctx, db.SaveListenOpts{
+			TrackID: track.ID, Time: time.Unix(1700000100, 0), UserID: 1,
+		}))
+		return store
+	}
+
+	run := func(t *testing.T, various bool) (string, error) {
+		t.Helper()
+		l := zerolog.Nop()
+		var out bytes.Buffer
+		err := findDuplicatesData(logger.NewContext(&l), &l, seed(t), &out, nil, "album", looseNone, "", 0, false, false, various)
+		return out.String(), err
+	}
+
+	without, errWithout := run(t, false)
+	require.NoError(t, errWithout, "nothing found is not an error")
+	assert.Contains(t, without, "No entries differ only in spelling.",
+		"another artist's release with the same title is not a duplicate")
+	assert.NotContains(t, without, "Various Artists releases are compared")
+
+	with, errWith := run(t, true)
+	require.Error(t, errWith, "the report returns a non-zero error when it found groups")
+	assert.Contains(t, with, "Various Artists releases are compared by title alone")
+	assert.Contains(t, with, `"spelling differs"`, "the group needs an eye: the artists differ")
+	assert.Contains(t, with, "Kathy and Jimmy Zee", "the compilation is in the group, and it is the keeper")
+}
+
+// -various only means something for albums; the other kinds ignore it instead of
+// silently grouping by the wrong key.
+func TestFindDuplicatesSaysWhenVariousDoesNotApply(t *testing.T) {
+	l := zerolog.Nop()
+	var out bytes.Buffer
+	store, err := sqlite.NewInMemory()
+	require.NoError(t, err)
+	require.NoError(t, store.Exec(`INSERT INTO users (username, password) VALUES ('tester', 'x')`))
+
+	err = findDuplicatesData(logger.NewContext(&l), &l, store, &out, nil, "artist", looseNone, "", 0, false, false, true)
+	require.NoError(t, err)
+	assert.Contains(t, out.String(), "-various only applies to -kind album")
+}
+
+// -merge-into names the entry to keep instead of letting -fix-by guess. That is the
+// case the automatic methods cannot decide: the reader knows which copy is the right
+// one, and it is not the one with the most listens.
+func TestFindDuplicatesMergesTheGroupOfTheChosenEntry(t *testing.T) {
+	ctx := context.Background()
+	store, err := sqlite.NewInMemory()
+	require.NoError(t, err)
+	require.NoError(t, store.Exec(`INSERT INTO users (username, password) VALUES ('tester', 'x')`))
+
+	// two spellings of one band; the second one has more listens, so -fix-by listens
+	// would keep the other
+	var ids []int32
+	for i, opts := range []db.SaveArtistOpts{{Name: "Mercyless"}, {Name: "MercyLess"}} {
+		artist, err := store.SaveArtist(ctx, opts)
+		require.NoError(t, err)
+		ids = append(ids, artist.ID)
+		album, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "Coloured Funeral", ArtistIDs: []int32{artist.ID}})
+		require.NoError(t, err)
+		track, err := store.SaveTrack(ctx, db.SaveTrackOpts{Title: "Coloured Funeral", AlbumID: album.ID, ArtistIDs: []int32{artist.ID}})
+		require.NoError(t, err)
+		for n := range i + 1 {
+			require.NoError(t, store.SaveListen(ctx, db.SaveListenOpts{
+				TrackID: track.ID, Time: time.Unix(int64(1700000000+i*100+n), 0), UserID: 1,
+			}))
+		}
+	}
+
+	l := zerolog.Nop()
+	var out bytes.Buffer
+	err = findDuplicatesData(logger.NewContext(&l), &l, store, &out, strings.NewReader("MERGE\n"), "artist", looseNone, "", ids[0], false, false, false)
+	require.NoError(t, err)
+
+	assert.Contains(t, out.String(), "merge [", "the report says what it merges")
+	assert.Contains(t, out.String(), "into "+strconv.Itoa(int(ids[0])), "into the chosen entry")
+
+	// the chosen artist kept its name and took the listens over
+	remaining, err := store.GetArtist(ctx, db.GetArtistOpts{ID: ids[0]})
+	require.NoError(t, err)
+	assert.Equal(t, "Mercyless", remaining.Name)
+	if _, err := store.GetArtist(ctx, db.GetArtistOpts{ID: ids[1]}); err == nil {
+		t.Error("the other spelling is still there")
+	}
+}
+
+// A wrong id must not end in a run that silently merges nothing.
+func TestFindDuplicatesRejectsAnIDOutsideEveryGroup(t *testing.T) {
+	ctx := context.Background()
+	store, err := sqlite.NewInMemory()
+	require.NoError(t, err)
+	require.NoError(t, store.Exec(`INSERT INTO users (username, password) VALUES ('tester', 'x')`))
+	for _, name := range []string{"Mercyless", "MercyLess"} {
+		_, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: name})
+		require.NoError(t, err)
+	}
+
+	l := zerolog.Nop()
+	var out bytes.Buffer
+	err = findDuplicatesData(logger.NewContext(&l), &l, store, &out, nil, "artist", looseNone, "", 4711, false, false, false)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "4711 is in no group")
+}
+
+// -fix-by and -merge-into both decide which entry to keep; the command says so
+// instead of picking one of them.
+func TestFindDuplicatesRejectsFixByWithMergeInto(t *testing.T) {
+	err := FindDuplicates(func(string) string { return "" }, io.Discard, nil, "v", "c", "artist", looseNone, "mbid", 42, false, false, false)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "-fix-by and -merge-into")
 }

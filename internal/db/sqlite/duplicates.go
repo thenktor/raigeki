@@ -14,7 +14,8 @@ func (s *Sqlite) DuplicateArtists(ctx context.Context) ([]db.DuplicateItem, erro
 		SELECT a.id, awn.name, '', '', a.musicbrainz_id IS NOT NULL,
 		       COALESCE((SELECT SUM(t.listen_count) FROM artist_tracks at2
 		                  JOIN tracks t ON t.id = at2.track_id
-		                 WHERE at2.artist_id = a.id), 0)
+		                 WHERE at2.artist_id = a.id), 0),
+		       0
 		FROM artists a
 		JOIN artists_with_name awn ON awn.id = a.id`)
 }
@@ -29,7 +30,8 @@ func (s *Sqlite) DuplicateAlbums(ctx context.Context) ([]db.DuplicateItem, error
 		                 WHERE ar.release_id = r.id AND ar.is_primary = 1 LIMIT 1), ''),
 		       '',
 		       r.musicbrainz_id IS NOT NULL,
-		       COALESCE((SELECT SUM(t.listen_count) FROM tracks t WHERE t.release_id = r.id), 0)
+		       COALESCE((SELECT SUM(t.listen_count) FROM tracks t WHERE t.release_id = r.id), 0),
+		       r.various_artists
 		FROM releases_with_title r`)
 }
 
@@ -43,7 +45,8 @@ func (s *Sqlite) DuplicateTracks(ctx context.Context) ([]db.DuplicateItem, error
 		                 WHERE at2.track_id = t.id AND at2.is_primary = 1 LIMIT 1), ''),
 		       COALESCE((SELECT rw.title FROM releases_with_title rw WHERE rw.id = t.release_id LIMIT 1), ''),
 		       t.musicbrainz_id IS NOT NULL,
-		       t.listen_count
+		       t.listen_count,
+		       0
 		FROM tracks t
 		JOIN tracks_with_title twt ON twt.id = t.id`)
 }
@@ -58,11 +61,12 @@ func (s *Sqlite) duplicateItems(ctx context.Context, query string) ([]db.Duplica
 	var out []db.DuplicateItem
 	for rows.Next() {
 		var item db.DuplicateItem
-		var hasMbz int
-		if err := rows.Scan(&item.ID, &item.Name, &item.Artist, &item.Group, &hasMbz, &item.Listens); err != nil {
+		var hasMbz, various int
+		if err := rows.Scan(&item.ID, &item.Name, &item.Artist, &item.Group, &hasMbz, &item.Listens, &various); err != nil {
 			return nil, fmt.Errorf("duplicateItems: scan: %w", err)
 		}
 		item.HasMbz = hasMbz == 1
+		item.VariousArtists = various == 1
 		out = append(out, item)
 	}
 	return out, rows.Err()
