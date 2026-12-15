@@ -132,21 +132,6 @@ and changes nothing. The same is available on the server as
 [`raigeki add-listen`](/reference/commands#adding-a-listen), which also refuses a
 timestamp in the future instead of answering `400`.
 
-Everything else that changes an item is a command on the server, because an API
-key is a scrobbling credential and should not be able to rewrite the library:
-
-| What | Command |
-|---|---|
-| aliases, including the display name | [`raigeki add-alias`, `set-primary-alias`, `delete-alias`](/reference/commands#adding-an-alias) |
-| MusicBrainz IDs | [`raigeki set-mbid`](/reference/commands#setting-a-musicbrainz-id) |
-| artists on a track, primary artist | [`raigeki add-track-artist`, `set-primary-artist`, `remove-track-artist`](/reference/commands#taking-an-artist-off-a-track) |
-| the various artists flag | [`raigeki set-various-artists`](/reference/commands#marking-an-album-as-a-various-artists-release) |
-| deleting, merging | [`raigeki delete-…`, `merge-…`](/reference/commands#deleting-a-single-item) |
-| artwork | the web interface, see [Editing Data](/guides/editing) |
-
-Reading is untouched: `GET /apis/web/v1/{kind}/{id}/aliases` still lists the
-aliases, and `GET …/artists` the artists of a track or album.
-
 ## Images
 
 Stored pictures are served from `/image/{image_id}/{size}.webp`, where `image_id`
