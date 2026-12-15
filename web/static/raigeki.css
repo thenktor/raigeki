@@ -649,6 +649,18 @@ input:focus, select:focus { outline: 2px solid var(--primary-dim); outline-offse
   .media-art img { width: 140px; height: 140px; }
 }
 
+/* A phone has no room beside the artwork: the header becomes one column and the
+   artwork moves between the kind label and the title. The meta column dissolves
+   into the header, so its parts can be ordered around the picture instead of
+   sitting in a second column that squeezes the name. */
+@media (max-width: 640px) {
+  .media-head { flex-direction: column; align-items: stretch; gap: .6rem; }
+  .media-meta { display: contents; }
+  .media-meta > .kind { order: 0; }
+  .media-head > .media-art { order: 1; margin: .35rem 0 .3rem; }
+  .media-meta > *:not(.kind) { order: 2; }
+}
+
 /* On a phone the row belongs to the title, so the playing card keeps only the
    indicator and "now" where the listen rows keep their timestamp. */
 @media (max-width: 480px) {
