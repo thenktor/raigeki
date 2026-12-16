@@ -179,8 +179,8 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		Periods:       periodLinks(r, period),
 		Artists:       s.topArtists(ctx, tf, 5),
 		Albums:        s.topAlbums(ctx, tf, 5),
-		Tracks:       s.topTracks(ctx, tf, 5),
-		RecentTracks: s.recentTracks(ctx, loc),
+		Tracks:        s.topTracks(ctx, tf, 5),
+		RecentTracks:  s.recentTracks(ctx, loc),
 	}
 	s.renderPage(w, r, "home", "homeBody", page)
 }
