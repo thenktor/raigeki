@@ -167,13 +167,13 @@ func TestPagesRender(t *testing.T) {
 		{"/chart/top/albums", []string{"<h1>Top Albums</h1>", "Test Album", artistSub, itemRank}},
 		{"/chart/top/tracks", []string{"<h1>Top Tracks</h1>", "Test Track", artistSub, itemRank}},
 		{"/rewind", []string{"Rewind"}},
-		{"/artist/1", []string{"Test Artist", "listens", `class="ph xl artist"`, `href="https://musicbrainz.org/artist/11111111-1111-1111-1111-111111111111"`}},
+		{"/artist/1", []string{"Test Artist", "listens", `class="ph xl artist"`, `href="https://musicbrainz.org/artist/11111111-1111-1111-1111-111111111111"`, ">1111111…<", `title="11111111-1111-1111-1111-111111111111"`}},
 		// albums and tracks without artwork fall back to the disc, artists to the silhouette
 		{"/album/1", []string{"Test Album", "Test Track", `class="ph xl disc"`, subtitleLink,
-			`href="https://musicbrainz.org/release/22222222-2222-2222-2222-222222222222"`,
-			`href="https://musicbrainz.org/release-group/44444444-4444-4444-4444-444444444444"`,
+			`href="https://musicbrainz.org/release/22222222-2222-2222-2222-222222222222"`, ">2222222…<", `title="22222222-2222-2222-2222-222222222222"`,
+			`href="https://musicbrainz.org/release-group/44444444-4444-4444-4444-444444444444"`, ">4444444…<", `title="44444444-4444-4444-4444-444444444444"`,
 			"MusicBrainz release group"}},
-		{"/track/1", []string{"Test Track", "Test Artist", `class="ph xl disc"`, subtitleLink, `href="https://musicbrainz.org/recording/33333333-3333-3333-3333-333333333333"`}},
+		{"/track/1", []string{"Test Track", "Test Artist", `class="ph xl disc"`, subtitleLink, `href="https://musicbrainz.org/recording/33333333-3333-3333-3333-333333333333"`, ">3333333…<", `title="33333333-3333-3333-3333-333333333333"`}},
 		{"/login", []string{"Log in"}},
 	}
 

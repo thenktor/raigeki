@@ -466,6 +466,18 @@ func fmtTrackLength(seconds int64) string {
 	}
 }
 
+// fmtShortID shortens an identifier for display. A MusicBrainz ID is a UUID of
+// 36 characters; spelled out it takes the width of a whole line in the meta
+// list and nobody reads it. The first seven characters stay — enough to tell
+// two of them apart at a glance — and the link carries the whole ID in its
+// target and its title.
+func fmtShortID(id string) string {
+	if len(id) <= 8 {
+		return id
+	}
+	return id[:7] + "…"
+}
+
 func fmtDate(t time.Time, loc *time.Location) string {
 	if t.IsZero() || t.Unix() < 0 {
 		return "—"

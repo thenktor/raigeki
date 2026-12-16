@@ -15,6 +15,9 @@ type metaPair struct {
 	URL string
 	// Mono shows the value in the monospace face: an ID, a duration, a count.
 	Mono bool
+	// Title is the hover text of the link. A shortened ID lives here in full,
+	// so the value on the page can stay short without hiding the ID.
+	Title string
 }
 
 type mediaPage struct {
@@ -89,7 +92,8 @@ func (s *Server) artistPage(w http.ResponseWriter, r *http.Request) {
 	if artist.MbzID != nil {
 		page.Meta = append(page.Meta, metaPair{
 			Label: "MusicBrainz",
-			Value: artist.MbzID.String(),
+			Value: fmtShortID(artist.MbzID.String()),
+			Title: artist.MbzID.String(),
 			Mono:  true,
 			URL:   "https://musicbrainz.org/artist/" + artist.MbzID.String(),
 		})
@@ -154,7 +158,8 @@ func (s *Server) albumPage(w http.ResponseWriter, r *http.Request) {
 	if album.MbzID != nil {
 		page.Meta = append(page.Meta, metaPair{
 			Label: "MusicBrainz release",
-			Value: album.MbzID.String(),
+			Value: fmtShortID(album.MbzID.String()),
+			Title: album.MbzID.String(),
 			Mono:  true,
 			URL:   "https://musicbrainz.org/release/" + album.MbzID.String(),
 		})
@@ -162,7 +167,8 @@ func (s *Server) albumPage(w http.ResponseWriter, r *http.Request) {
 	if album.ReleaseGroupMbzID != nil {
 		page.Meta = append(page.Meta, metaPair{
 			Label: "MusicBrainz release group",
-			Value: album.ReleaseGroupMbzID.String(),
+			Value: fmtShortID(album.ReleaseGroupMbzID.String()),
+			Title: album.ReleaseGroupMbzID.String(),
 			Mono:  true,
 			URL:   "https://musicbrainz.org/release-group/" + album.ReleaseGroupMbzID.String(),
 		})
@@ -224,7 +230,8 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request) {
 	if track.MbzID != nil {
 		page.Meta = append(page.Meta, metaPair{
 			Label: "MusicBrainz",
-			Value: track.MbzID.String(),
+			Value: fmtShortID(track.MbzID.String()),
+			Title: track.MbzID.String(),
 			Mono:  true,
 			URL:   "https://musicbrainz.org/recording/" + track.MbzID.String(),
 		})
