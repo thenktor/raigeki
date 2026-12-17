@@ -30,7 +30,6 @@ import (
 	mbz "github.com/thenktor/raigeki/internal/mbz"
 	"github.com/thenktor/raigeki/internal/metasrc"
 	"github.com/thenktor/raigeki/internal/models"
-	"github.com/thenktor/raigeki/internal/utils"
 )
 
 func initLogger(getenv func(string) string, version, commit string, w io.Writer) (*zerolog.Logger, context.Context, error) {
@@ -209,7 +208,7 @@ func run(
 	userCount, _ := store.CountUsers(ctx)
 	if userCount < 1 {
 		l.Info().Msg("Engine: Creating default user")
-		user, err := store.SaveUser(ctx, db.SaveUserOpts{
+		_, err := store.SaveUser(ctx, db.SaveUserOpts{
 			Username: cfg.DefaultUsername(),
 			Password: cfg.DefaultPassword(),
 			Role:     models.UserRoleAdmin,
@@ -217,20 +216,11 @@ func run(
 		if err != nil {
 			l.Fatal().Err(err).Msg("Engine: Failed to save default user in database")
 		}
-		apikey, err := utils.GenerateRandomString(48)
-		if err != nil {
-			l.Fatal().Err(err).Msg("Engine: Failed to generate default API key")
-		}
-		label := "Default"
-		_, err = store.SaveApiKey(ctx, db.SaveApiKeyOpts{
-			Key:    apikey,
-			UserID: user.ID,
-			Label:  label,
-		})
-		if err != nil {
-			l.Fatal().Err(err).Msg("Engine: Failed to save default API key in database")
-		}
-		l.Info().Msgf("Engine: Default user created. Login: %s : %s", cfg.DefaultUsername(), cfg.DefaultPassword())
+		// An API key is not part of this: which client gets one, and what it is
+		// called, is the reader's decision — Settings has the form, add-apikey
+		// does the same on the server.
+		l.Info().Msgf("Engine: Default user created. Login: %s : %s — create an API key before a scrobbler can submit",
+			cfg.DefaultUsername(), cfg.DefaultPassword())
 	}
 
 	if cfg.ForceTZ() != nil {

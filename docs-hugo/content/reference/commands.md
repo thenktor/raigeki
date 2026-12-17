@@ -1007,7 +1007,8 @@ confirm.
 ## Managing API keys
 
 A key is created on the server and printed once — this output is the only time you
-see it:
+see it. Raigeki does not hand out a key on the first start; until one exists, no
+scrobbler can submit:
 
 ```sh
 doas -u raigeki raigeki add-apikey -label navidrome
@@ -1024,7 +1025,7 @@ All keys are listed with their id, which is what the delete command needs:
 ```sh
 doas -u raigeki raigeki list-apikeys
 ID  LABEL      USER  CREATED (UTC)        KEY
-1   Default    1     2026-12-04 10:23:21  RYVkhhU2Qn2kvilvHTOxCUhR0iEJzA7tOVT4SXV4cunS7ctS
+1   Lyrion     1     2026-12-04 10:23:21  RYVkhhU2Qn2kvilvHTOxCUhR0iEJzA7tOVT4SXV4cunS7ctS
 2   Navidrome  1     2026-12-04 14:31:47  HLtfmFmo6f8Qt8fzln1IbJPMFSVjg9e3y2sEEB7WB--vebf8
 ```
 

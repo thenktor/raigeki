@@ -98,6 +98,11 @@ func makeAuthRequest(t *testing.T, session, method, endpoint string, body io.Rea
 // Expects a valid session
 func getApiKey(t *testing.T) {
 	apikeyOnce.Do(func() {
+		// The server no longer hands out a key on the first start, so the tests
+		// make one the way a reader has to.
+		if len(allApiKeys(t)) == 0 {
+			require.NoError(t, engine.AddApiKey(noEnv, io.Discard, "vTest", "testsha", "tests"))
+		}
 		keys := allApiKeys(t)
 		require.GreaterOrEqual(t, len(keys), 1)
 		apikey = keys[0].Key
@@ -671,11 +676,21 @@ func TestAuth(t *testing.T) {
 
 	// changes api key label — a command on the server now
 	login(t) // i dont care about using the new session anymore
-	require.NoError(t, engine.RenameApiKey(noEnv, io.Discard, "vTest", "testsha", 2, "well tested"))
-	keys := allApiKeys(t)
-	require.GreaterOrEqual(t, len(keys), 2)
-	require.NotNil(t, keys[1].Label)
-	assert.Equal(t, "well tested", keys[1].Label)
+	var id int32
+	for _, k := range allApiKeys(t) {
+		if k.Key == response.Key {
+			id = k.ID
+		}
+	}
+	require.NotZero(t, id, "the key the command printed is stored with an id")
+	require.NoError(t, engine.RenameApiKey(noEnv, io.Discard, "vTest", "testsha", id, "well tested"))
+	var label string
+	for _, k := range allApiKeys(t) {
+		if k.ID == id {
+			label = k.Label
+		}
+	}
+	assert.Equal(t, "well tested", label)
 
 	// logs out through the web interface, which clears the cookie
 	noRedirect := &http.Client{
