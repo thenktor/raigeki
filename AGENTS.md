@@ -41,8 +41,8 @@ ships the old assets without a word.
 
 ## Project conventions
 
-* The API writes exactly two things: `POST /apis/web/v1/listens` and
-  `POST /apis/listenbrainz/1/submit-listens`. Everything else that changes the
+* The API writes exactly one thing: `POST /apis/listenbrainz/1/submit-listens`, and
+  reads nothing but `GET /apis/web/v1/health`. Everything else that changes the
   library — deleting, merging, aliases, MBIDs, keys, accounts — is a CLI command, so
   a scrobble key can never rewrite the library.
 * Destructive commands ask for a word before they act (`DELETE`, `MERGE`, `PURGE`,
@@ -52,10 +52,10 @@ ships the old assets without a word.
 * A command that touches many rows shows only what it changes in the summary before
   the confirmation: what it leaves alone is counted. `-show-all` brings those entries
   back, so the question stays about the change and the whole picture stays reachable.
-* A new command needs four places: an entry in `commands()` in `main.go`, a line in
-  the overview in `README.md`, a row in the table at the top of
-  `docs-hugo/content/reference/commands.md`, and a section explaining it further down
-  the same file.
+* A new command needs three places: an entry in `commands()` in `main.go`, the
+  overview pasted at the top of `docs-hugo/content/reference/commands.md` — it is the
+  output of `raigeki help` and has to stay identical to it — and a section explaining
+  it further down the same file. The `README.md` only points at both.
 * Commands are wired the same way: `engine.Thing(getenv, w, confirm, version, commit, …)`
   opens the store through `initLogger`/`connectDB`, and the database work sits in a
   `thingData(ctx, l, store, …)` function so a test can hand in its own store.
@@ -107,7 +107,9 @@ ships the old assets without a word.
   table of the store is the thing under test.
 * `engine/*_test.go` — two kinds: unit tests that call the `…Data` function with an
   in-memory store and a stub for the outside world, and `long_test.go`, which starts
-  the whole engine on a temporary directory and a free port and talks HTTP to it.
+  the whole engine on a temporary directory and a free port. It talks HTTP where a
+  request is the thing under test — scrobbling — and reads the library through the
+  store, because the API does not hand it out.
 * `web/web_test.go` — `httptest` against the rendered pages.
 * Assertions use `testify` (`require` for the setup, `assert` for the checks). Test
   names say what happens, not which function is called.
