@@ -171,13 +171,6 @@ type GetExportPageOpts struct {
 	Limit      int32
 }
 
-type GetInterestOpts struct {
-	Buckets  int
-	AlbumID  int32
-	ArtistID int32
-	TrackID  int32
-}
-
 type SaveIgnoredArtistOpts struct {
 	// Name is the spelling to match, as the reader entered it.
 	Name string

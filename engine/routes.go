@@ -33,52 +33,15 @@ func bindRoutes(
 		Get("/image/{image_id}/{filename}", handlers.ImageHandler(db))
 
 	r.Route("/apis/web/v1", func(r chi.Router) {
-		r.Get("/config", handlers.GetCfgHandler())
-
-		r.Group(func(r chi.Router) {
-			r.Use(middleware.Authenticate(db, middleware.AuthModeLoginGate))
-			r.Get("/artist/{id}", handlers.GetArtistHandler(db))                  // done
-			r.Get("/artist/{id}/aliases", handlers.GetArtistAliasesHandler(db))   // done
-			r.Get("/artist/{id}/interest", handlers.GetArtistInterestHandler(db)) // done
-
-			r.Get("/album/{id}", handlers.GetAlbumHandler(db))                   // done
-			r.Get("/album/{id}/artists", handlers.GetArtistsForAlbumHandler(db)) // done
-			r.Get("/album/{id}/aliases", handlers.GetAlbumAliasesHandler(db))    // done
-			r.Get("/album/{id}/interest", handlers.GetAlbumInterestHandler(db))  // done
-
-			r.Get("/track/{id}", handlers.GetTrackHandler(db))                   // done
-			r.Get("/track/{id}/artists", handlers.GetArtistsForTrackHandler(db)) // done
-			r.Get("/track/{id}/aliases", handlers.GetTrackAliasesHandler(db))    // done
-			r.Get("/track/{id}/interest", handlers.GetTrackInterestHandler(db))  // done
-
-			r.Get("/top/tracks", handlers.GetTopTracksHandler(db))
-			r.Get("/top/albums", handlers.GetTopAlbumsHandler(db))
-			r.Get("/top/artists", handlers.GetTopArtistsHandler(db))
-
-			r.Get("/listens", handlers.GetListensHandler(db))
-			r.Get("/listen-activity", handlers.GetListenActivityHandler(db))
-			r.Get("/first-activity", handlers.FirstActivityHandler(db))
-			r.Get("/now-playing", handlers.NowPlayingHandler(db))
-			r.Get("/stats", handlers.StatsHandler(db))
-			r.Get("/search", handlers.SearchHandler(db))
-			r.Get("/summary", handlers.SummaryHandler(db))
-		})
+		// The only thing left under /apis/web: a monitor asks whether the
+		// instance is up. Everything it used to read is rendered by the web
+		// interface, which owns the store; nothing outside needs a second copy.
 		r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
 			if !ready.Load() {
 				http.Error(w, "not ready", http.StatusServiceUnavailable)
 				return
 			}
 			w.WriteHeader(http.StatusOK)
-		})
-
-		r.Group(func(r chi.Router) {
-			r.Use(middleware.Authenticate(db, middleware.AuthModeSessionOrAPIKey))
-
-			r.Post("/listens", handlers.SubmitListenWithIDHandler(db))
-
-			r.Get("/user/apikeys", handlers.GetApiKeysHandler(db))
-
-			r.Get("/export", handlers.ExportHandler(db))
 		})
 	})
 

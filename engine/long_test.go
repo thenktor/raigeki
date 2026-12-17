@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"os"
 	"path"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -97,16 +96,50 @@ func makeAuthRequest(t *testing.T, session, method, endpoint string, body io.Rea
 }
 
 // Expects a valid session
-func getApiKey(t *testing.T, session string) {
+func getApiKey(t *testing.T) {
 	apikeyOnce.Do(func() {
-		resp, err := makeAuthRequest(t, session, "GET", "/apis/web/v1/user/apikeys", nil)
-		require.NoError(t, err)
-		var keys []models.ApiKey
-		err = json.NewDecoder(resp.Body).Decode(&keys)
-		require.NoError(t, err)
+		keys := allApiKeys(t)
 		require.GreaterOrEqual(t, len(keys), 1)
 		apikey = keys[0].Key
 	})
+}
+
+// allApiKeys reads the keys of the account the way the settings page does: from
+// the store, because no endpoint hands them out.
+func allApiKeys(t *testing.T) []models.ApiKey {
+	t.Helper()
+	me, err := store.GetAdminUser(context.Background())
+	require.NoError(t, err)
+	require.NotNil(t, me)
+	keys, err := store.GetApiKeysByUserID(context.Background(), me.ID)
+	require.NoError(t, err)
+	return keys
+}
+
+// The reads the long tests used to make over the API go through the store now:
+// the web interface owns it, and the API no longer answers them.
+func mustArtist(t *testing.T, id int32) *models.Artist {
+	t.Helper()
+	a, err := store.GetArtist(context.Background(), db.GetArtistOpts{ID: id})
+	require.NoError(t, err)
+	require.NotNil(t, a)
+	return a
+}
+
+func mustAlbum(t *testing.T, id int32) *models.Album {
+	t.Helper()
+	a, err := store.GetAlbum(context.Background(), db.GetAlbumOpts{ID: id})
+	require.NoError(t, err)
+	require.NotNil(t, a)
+	return a
+}
+
+func mustTrack(t *testing.T, id int32) *models.Track {
+	t.Helper()
+	tr, err := store.GetTrack(context.Background(), db.GetTrackOpts{ID: id})
+	require.NoError(t, err)
+	require.NotNil(t, tr)
+	return tr
 }
 
 // assertNoOrphans fails when a merge or a delete left a row behind that has no
@@ -153,7 +186,7 @@ func newTestDB() *sqlite.Sqlite {
 
 func doSubmitListens(t *testing.T) {
 	login(t)
-	getApiKey(t, session)
+	getApiKey(t)
 	bodies := []string{fmt.Sprintf(`{
 		"listen_type": "single",
 		"payload": [
@@ -249,7 +282,7 @@ func doSubmitListens(t *testing.T) {
 
 func doSubmitListensForMergeConflict(t *testing.T) {
 	login(t)
-	getApiKey(t, session)
+	getApiKey(t)
 	tt := time.Now().Add(-2 * time.Hour).Unix() // yesterday
 	bodies := []string{fmt.Sprintf(`{
 		"listen_type": "single",
@@ -320,58 +353,30 @@ func doSubmitListensForMergeConflict(t *testing.T) {
 func TestGetters(t *testing.T) {
 	truncateTestData(t)
 	t.Run("Submit Listens", doSubmitListens)
-	// Artist was saved
-	resp, err := http.DefaultClient.Get(host() + "/apis/web/v1/artist/1")
-	assert.NoError(t, err)
-	var artist models.Artist
-	err = json.NewDecoder(resp.Body).Decode(&artist)
-	require.NoError(t, err)
-	assert.Equal(t, "さユり", artist.Name)
 
-	// Album was saved
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/album/1")
-	assert.NoError(t, err)
-	var album models.Album
-	err = json.NewDecoder(resp.Body).Decode(&album)
-	require.NoError(t, err)
-	assert.Equal(t, "酸欠少女", album.Title)
+	// the listen reached the artist its scrobble named
+	assert.Equal(t, "さユり", mustArtist(t, 1).Name)
+	assert.Equal(t, "酸欠少女", mustAlbum(t, 1).Title)
+	assert.Equal(t, "花の塔", mustTrack(t, 1).Title)
 
-	// Track was saved
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/track/1")
-	assert.NoError(t, err)
-	var track models.Track
-	err = json.NewDecoder(resp.Body).Decode(&track)
-	require.NoError(t, err)
-	assert.Equal(t, "花の塔", track.Title)
-
-	// Listen was saved
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/listens?period=all_time")
-	assert.NoError(t, err)
-	var listens db.PaginatedResponse[models.Listen]
-	err = json.NewDecoder(resp.Body).Decode(&listens)
+	// three listens, the newest first
+	listens, err := store.GetListensPaginated(context.Background(), db.GetItemsOpts{
+		Page: 1, Limit: 100, Timeframe: db.Timeframe{Period: db.PeriodAllTime},
+	})
 	require.NoError(t, err)
 	require.Len(t, listens.Items, 3)
 	assert.EqualValues(t, 2, listens.Items[0].Track.ID)
 	assert.Equal(t, "Where Our Blue Is", listens.Items[0].Track.Title)
 
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/top/artists?period=all_time")
-	assert.NoError(t, err)
-	var artists db.PaginatedResponse[models.Artist]
-	err = json.NewDecoder(resp.Body).Decode(&artists)
+	// the charts rank all three artists, albums and tracks
+	tf := db.Timeframe{Period: db.PeriodAllTime}
+	artists, err := store.GetTopArtistsPaginated(context.Background(), db.GetItemsOpts{Page: 1, Limit: 100, Timeframe: tf})
 	require.NoError(t, err)
 	require.Len(t, artists.Items, 3)
-
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/top/albums?period=all_time")
-	assert.NoError(t, err)
-	var albums db.PaginatedResponse[models.Album]
-	err = json.NewDecoder(resp.Body).Decode(&albums)
+	albums, err := store.GetTopAlbumsPaginated(context.Background(), db.GetItemsOpts{Page: 1, Limit: 100, Timeframe: tf})
 	require.NoError(t, err)
 	require.Len(t, albums.Items, 3)
-
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/top/tracks?period=all_time")
-	assert.NoError(t, err)
-	var tracks db.PaginatedResponse[models.Track]
-	err = json.NewDecoder(resp.Body).Decode(&tracks)
+	tracks, err := store.GetTopTracksPaginated(context.Background(), db.GetItemsOpts{Page: 1, Limit: 100, Timeframe: tf})
 	require.NoError(t, err)
 	require.Len(t, tracks.Items, 3)
 
@@ -386,33 +391,21 @@ func TestMerge(t *testing.T) {
 
 	require.NoError(t, engine.MergeTrack(noEnv, io.Discard, strings.NewReader("MERGE\n"), "vTest", "testsha", 2, 1, false))
 	assertNoOrphans(t, "merge-track")
-	resp, err := http.DefaultClient.Get(host() + "/apis/web/v1/track/2")
-	require.NoError(t, err)
-	var track models.Track
-	require.NoError(t, json.NewDecoder(resp.Body).Decode(&track))
-	assert.EqualValues(t, 2, track.ListenCount)
+	assert.EqualValues(t, 2, mustTrack(t, 2).ListenCount)
 
 	truncateTestData(t)
 	t.Run("Submit Listens", doSubmitListens)
 
 	require.NoError(t, engine.MergeArtist(noEnv, io.Discard, strings.NewReader("MERGE\n"), "vTest", "testsha", 2, 1, false, false))
 	assertNoOrphans(t, "merge-artist")
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/artist/2")
-	require.NoError(t, err)
-	var artist models.Artist
-	require.NoError(t, json.NewDecoder(resp.Body).Decode(&artist))
-	assert.EqualValues(t, 2, artist.ListenCount)
+	assert.EqualValues(t, 2, mustArtist(t, 2).ListenCount)
 
 	truncateTestData(t)
 	t.Run("Submit Listens", doSubmitListens)
 
 	require.NoError(t, engine.MergeAlbum(noEnv, io.Discard, strings.NewReader("MERGE\n"), "vTest", "testsha", 2, 1, false, false))
 	assertNoOrphans(t, "merge-album")
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/album/2")
-	require.NoError(t, err)
-	var album models.Album
-	require.NoError(t, json.NewDecoder(resp.Body).Decode(&album))
-	assert.EqualValues(t, 2, album.ListenCount)
+	assert.EqualValues(t, 2, mustAlbum(t, 2).ListenCount)
 
 	truncateTestData(t)
 }
@@ -424,112 +417,17 @@ func TestMerge_ConflictingListens(t *testing.T) {
 	require.NoError(t, engine.MergeArtist(noEnv, io.Discard, strings.NewReader("MERGE\n"), "vTest", "testsha", 1, 2, false, false))
 	assertNoOrphans(t, "merge-artist with conflicts")
 
-	resp, err := http.DefaultClient.Get(host() + "/apis/web/v1/artist/1")
-	require.NoError(t, err)
-	var artist models.Artist
-	require.NoError(t, json.NewDecoder(resp.Body).Decode(&artist))
-	assert.EqualValues(t, 1, artist.ListenCount) // conflicting listens should be ignored on merge, so only one remains
+	// conflicting listens are ignored on merge, so only one remains
+	assert.EqualValues(t, 1, mustArtist(t, 1).ListenCount)
 
-	// old artist deleted
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/artist/2")
-	require.NoError(t, err)
-	assert.Equal(t, 404, resp.StatusCode)
-}
-
-// Setting a MusicBrainz ID moved to the command line.
-func TestSetMbidIsNotInTheAPI(t *testing.T) {
-	truncateTestData(t)
-	t.Run("Submit Listens", doSubmitListens)
-
-	for _, kind := range []string{"artist", "track"} {
-		resp, err := makeAuthRequest(t, session, "PATCH", "/apis/web/v1/"+kind+"/1", strings.NewReader(`{"mbid":"11111111-2222-3333-4444-555555555555"}`))
-		require.NoError(t, err)
-		// the path still serves a GET, so only the method is gone
-		assert.Equal(t, 405, resp.StatusCode, "%s: the route is gone", kind)
-	}
-
-	// nothing can be patched on an album any more, not even the flag
-	resp, err := makeAuthRequest(t, session, "PATCH", "/apis/web/v1/album/1", strings.NewReader(`{"is_various_artists":true}`))
-	require.NoError(t, err)
-	assert.Equal(t, 405, resp.StatusCode, "the album only serves a GET now")
-
-	truncateTestData(t)
-}
-
-// Deleting an api key moved to the command line.
-func TestDeleteApiKeyIsNotInTheAPI(t *testing.T) {
-	truncateTestData(t)
-	t.Run("Submit Listens", doSubmitListens)
-
-	// deleting and relabelling a key are commands on the server; no method is
-	// left on this path, so it is not found at all
-	for _, method := range []string{"DELETE", "PATCH"} {
-		resp, err := makeAuthRequest(t, session, method, "/apis/web/v1/user/apikeys/1", strings.NewReader(`{"label":"x"}`))
-		require.NoError(t, err)
-		assert.Equal(t, 404, resp.StatusCode, method+" is gone")
-	}
-
-	resp, err := makeAuthRequest(t, session, "GET", "/apis/web/v1/user/apikeys", nil)
-	require.NoError(t, err)
-	assert.Equal(t, 200, resp.StatusCode, "the keys are still listed")
-
-	truncateTestData(t)
-}
-
-// Deleting a single listen moved to the command line.
-func TestDeleteListenIsNotInTheAPI(t *testing.T) {
-	truncateTestData(t)
-	t.Run("Submit Listens", doSubmitListens)
-
-	resp, err := makeAuthRequest(t, session, "DELETE", "/apis/web/v1/listens?track_id=1&unix=1", nil)
-	require.NoError(t, err)
-	// the path still serves a GET, so only the method is gone
-	assert.Equal(t, 405, resp.StatusCode, "the route is gone")
-
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/listens")
-	require.NoError(t, err)
-	assert.Equal(t, 200, resp.StatusCode, "the feed is still readable")
-
-	truncateTestData(t)
-}
-
-// Taking an artist off a track moved to the command line.
-func TestRemoveTrackArtistIsNotInTheAPI(t *testing.T) {
-	truncateTestData(t)
-	t.Run("Submit Listens", doSubmitListens)
-
-	// adding an artist moved to the command line as well, so no method is left
-	// on this path
-	for _, method := range []string{"DELETE", "PATCH"} {
-		resp, err := makeAuthRequest(t, session, method, "/apis/web/v1/track/1/artists/1", strings.NewReader(`{"is_primary":true}`))
-		require.NoError(t, err)
-		assert.Equal(t, 404, resp.StatusCode, method+" is gone")
-	}
-
-	resp, err := http.DefaultClient.Get(host() + "/apis/web/v1/track/1/artists")
-	require.NoError(t, err)
-	assert.Equal(t, 200, resp.StatusCode, "the artists are still listed")
-
-	truncateTestData(t)
-}
-
-// The routes are gone: a merge over HTTP must not move anything.
-func TestMergeIsNotInTheAPI(t *testing.T) {
-	truncateTestData(t)
-	t.Run("Submit Listens", doSubmitListens)
-
-	for _, kind := range []string{"artist", "album", "track"} {
-		resp, err := makeAuthRequest(t, session, "POST", "/apis/web/v1/"+kind+"/2/merge", strings.NewReader(`{"merge_from_id":1}`))
-		require.NoError(t, err)
-		assert.Equal(t, 404, resp.StatusCode, "%s: the route is gone", kind)
-	}
-
-	truncateTestData(t)
+	// the merged-away artist is gone
+	_, err := store.GetArtist(context.Background(), db.GetArtistOpts{ID: 2})
+	assert.Error(t, err)
 }
 
 func TestValidateToken(t *testing.T) {
 	login(t)
-	getApiKey(t, session)
+	getApiKey(t)
 
 	req, err := http.NewRequest("GET", host()+"/apis/listenbrainz/1/validate-token", nil)
 	require.NoError(t, err)
@@ -560,69 +458,47 @@ func TestValidateToken(t *testing.T) {
 	assert.Equal(t, 401, resp.StatusCode)
 }
 
-// Deleting an item moved to the command line: a delete over HTTP must not
-// remove anything any more.
-func TestDeleteIsNotInTheAPI(t *testing.T) {
-	truncateTestData(t)
-	t.Run("Submit Listens", doSubmitListens)
-
-	for _, kind := range []string{"artist", "album", "track"} {
-		resp, err := makeAuthRequest(t, session, "DELETE", "/apis/web/v1/"+kind+"/1", nil)
-		require.NoError(t, err)
-		// the path still serves a GET, so the method is the thing that is gone
-		assert.Equal(t, 405, resp.StatusCode, "%s: the route is gone", kind)
-
-		resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/" + kind + "/1")
-		require.NoError(t, err)
-		assert.Equal(t, 200, resp.StatusCode, "%s: the item is still there", kind)
-	}
-
-	truncateTestData(t)
-}
-
+// With the gate on, a page needs a session. The health endpoint stays open: a
+// monitor has no cookie, and it is what tells it the instance is up.
 func TestLoginGate(t *testing.T) {
 	truncateTestData(t)
 	t.Run("Submit Listens", doSubmitListens)
 
-	// a write with an api key: a listen, which is what is left to write here
-	req, err := http.NewRequest("POST", host()+"/apis/web/v1/listens",
-		strings.NewReader(`{"track_id":1,"unix":1700000000,"client":"gate test"}`))
-	require.NoError(t, err)
-	req.Header.Add("Authorization", "Token "+apikey)
-	resp, err := http.DefaultClient.Do(req)
-	assert.NoError(t, err)
-	assert.Equal(t, 201, resp.StatusCode)
+	page := func() *http.Response {
+		t.Helper()
+		client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		}}
+		resp, err := client.Get(host() + "/artist/3")
+		require.NoError(t, err)
+		return resp
+	}
 
-	req, err = http.NewRequest("GET", host()+"/apis/web/v1/artist/3", nil)
-	require.NoError(t, err)
-	resp, err = http.DefaultClient.Do(req)
-	assert.NoError(t, err)
-	assert.Equal(t, 200, resp.StatusCode)
-	var artist models.Artist
-	err = json.NewDecoder(resp.Body).Decode(&artist)
-	require.NoError(t, err)
-	assert.Equal(t, "ネクライトーキー", artist.Name)
+	// open by default
+	require.Equal(t, http.StatusOK, page().StatusCode)
 
 	cfg.SetLoginGate(true)
+	defer cfg.SetLoginGate(false)
 
-	req, err = http.NewRequest("GET", host()+"/apis/web/v1/artist/3", nil)
+	resp := page()
+	require.Equal(t, http.StatusSeeOther, resp.StatusCode, "a page needs a session")
+	assert.Equal(t, "/login?next=%2Fartist%2F3", resp.Header.Get("Location"))
+
+	// the health check is not a page and has no cookie to send
+	health, err := http.DefaultClient.Get(host() + "/apis/web/v1/health")
 	require.NoError(t, err)
-	// req.Header.Add("Authorization", "Token "+apikey)
+	assert.Equal(t, http.StatusOK, health.StatusCode)
+
+	// with a session the gate lets the page through
+	req, err := http.NewRequest("GET", host()+"/artist/3", nil)
+	require.NoError(t, err)
+	req.AddCookie(&http.Cookie{Name: "raigeki_session", Value: session})
 	resp, err = http.DefaultClient.Do(req)
-	assert.NoError(t, err)
-	assert.Equal(t, 401, resp.StatusCode)
-
-	req, err = http.NewRequest("GET", host()+"/apis/web/v1/artist/3", nil)
 	require.NoError(t, err)
-	req.Header.Add("Authorization", "Token "+apikey)
-	resp, err = http.DefaultClient.Do(req)
-	assert.NoError(t, err)
-	assert.Equal(t, 200, resp.StatusCode)
-	err = json.NewDecoder(resp.Body).Decode(&artist)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	body, err := io.ReadAll(resp.Body)
 	require.NoError(t, err)
-	assert.Equal(t, "ネクライトーキー", artist.Name)
-
-	cfg.SetLoginGate(false)
+	assert.Contains(t, string(body), "ネクライトーキー")
 
 	truncateTestData(t)
 }
@@ -630,20 +506,13 @@ func TestLoginGate(t *testing.T) {
 func TestAliasesAndSearch(t *testing.T) {
 	truncateTestData(t)
 	t.Run("Submit Listens", doSubmitListens)
+	ctx := context.Background()
 
 	// adding an alias is a command on the server now
 	require.NoError(t, engine.AddAlias(noEnv, io.Discard, "vTest", "testsha", "artist", 1, "Sayuri", false))
 
-	// the API route for it is gone
-	resp, err := makeAuthRequest(t, session, "POST", "/apis/web/v1/artist/1/aliases", strings.NewReader(`{"alias":"Nope"}`))
+	actual, err := store.GetAllArtistAliases(ctx, 1)
 	require.NoError(t, err)
-	require.Equal(t, 405, resp.StatusCode)
-
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/artist/1/aliases")
-	require.NoError(t, err)
-	require.Equal(t, 200, resp.StatusCode)
-	var actual []models.Alias
-	require.NoError(t, json.NewDecoder(resp.Body).Decode(&actual))
 	require.Len(t, actual, 2)
 	assert.ElementsMatch(t, []models.Alias{
 		{ID: 1, Alias: "さユり", Source: "Canonical", Primary: true},
@@ -652,117 +521,65 @@ func TestAliasesAndSearch(t *testing.T) {
 
 	require.NoError(t, engine.AddAlias(noEnv, io.Discard, "vTest", "testsha", "album", 1, "Sanketsu Girl", false))
 
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/album/1/aliases")
+	albumAliases, err := store.GetAllAlbumAliases(ctx, 1)
 	require.NoError(t, err)
-	require.Equal(t, 200, resp.StatusCode)
-	actual = nil
-	require.NoError(t, json.NewDecoder(resp.Body).Decode(&actual))
-	require.Len(t, actual, 2)
+	require.Len(t, albumAliases, 2)
 	assert.ElementsMatch(t, []models.Alias{
 		{ID: 1, Alias: "酸欠少女", Source: "Canonical", Primary: true},
 		{ID: 1, Alias: "Sanketsu Girl", Source: "Manual", Primary: false},
-	}, actual)
+	}, albumAliases)
 
 	require.NoError(t, engine.AddAlias(noEnv, io.Discard, "vTest", "testsha", "track", 1, "Tower of Flower", false))
 
-	// choosing the display name is a command on the server now
+	// choosing the display name is a command on the server now; the title of the
+	// track is that name from then on
 	require.NoError(t, engine.SetPrimaryAlias(noEnv, io.Discard, "vTest", "testsha", "track", 1, "Tower of Flower"))
-
-	resp, err = makeAuthRequest(t, session, "PATCH", "/apis/web/v1/track/1/aliases/primary", strings.NewReader(`{"alias":"x"}`))
-	require.NoError(t, err)
-	require.Equal(t, 404, resp.StatusCode)
-
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/track/1")
-	require.NoError(t, err)
-	require.Equal(t, 200, resp.StatusCode)
-	var track models.Track
-	require.NoError(t, json.NewDecoder(resp.Body).Decode(&track))
-	require.Len(t, actual, 2)
-	assert.Equal(t, track.Title, "Tower of Flower")
+	assert.Equal(t, "Tower of Flower", mustTrack(t, 1).Title)
 
 	require.NoError(t, engine.SetPrimaryAlias(noEnv, io.Discard, "vTest", "testsha", "artist", 1, "Sayuri"))
 
-	resp, err = makeAuthRequest(t, session, "PATCH", "/apis/web/v1/artist/1/aliases/primary", strings.NewReader(`{"alias":"x"}`))
+	// searching finds an album by its alias and an artist by the new name
+	albums, err := store.SearchAlbums(ctx, "Sanketsu")
 	require.NoError(t, err)
-	require.Equal(t, 404, resp.StatusCode)
+	require.Len(t, albums, 1)
+	assert.Equal(t, "酸欠少女", albums[0].Title)
 
-	// make sure searching works with aliases
-
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/search?q=Sanketsu")
+	artists, err := store.SearchArtists(ctx, "Sayuri")
 	require.NoError(t, err)
-	require.Equal(t, 200, resp.StatusCode)
-	var results handlers.SearchResults
-	require.NoError(t, json.NewDecoder(resp.Body).Decode(&results))
-	require.Len(t, results.Albums, 1)
-	assert.Equal(t, results.Albums[0].Title, "酸欠少女")
-
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/search?q=Sayuri")
-	require.NoError(t, err)
-	require.Equal(t, 200, resp.StatusCode)
-	results = handlers.SearchResults{}
-	require.NoError(t, json.NewDecoder(resp.Body).Decode(&results))
-	require.Len(t, results.Artists, 1)
-	assert.Equal(t, results.Artists[0].Name, "Sayuri") // reflects the new primary alias
+	require.Len(t, artists, 1)
+	assert.Equal(t, "Sayuri", artists[0].Name)
 
 	truncateTestData(t)
 }
 
-func TestStats(t *testing.T) {
+// The statistics page prints the averages, so it has to survive a library with
+// no artists to divide by. Without the guard they would be NaN; the page would
+// say so. It was the API that used to answer that case with an empty body.
+func TestStatisticsOnAnEmptyLibrary(t *testing.T) {
 	truncateTestData(t)
 
-	// An empty library: the averages have no artists to divide by. The answer
-	// used to be 200 with an empty body, because NaN cannot be encoded as JSON.
-	// Not period=all_time on purpose — the answer is cached for 30 minutes and
-	// the second half of this test asks for exactly that.
-	for _, query := range []string{"", "?period=this_week", "?period=this_year"} {
-		resp, err := http.DefaultClient.Get(host() + "/apis/web/v1/stats" + query)
+	page := func() string {
+		t.Helper()
+		resp, err := http.DefaultClient.Get(host() + "/statistics")
 		require.NoError(t, err)
-		require.Equal(t, 200, resp.StatusCode)
+		require.Equal(t, http.StatusOK, resp.StatusCode)
 		body, err := io.ReadAll(resp.Body)
 		require.NoError(t, err)
 		resp.Body.Close()
-		require.NotEmpty(t, body, "an empty library is still an answer")
-
-		var zero handlers.StatsResponse
-		require.NoError(t, json.Unmarshal(body, &zero), "body: %s", body)
-		assert.EqualValues(t, 0, zero.ListenCount)
-		assert.EqualValues(t, 0, zero.ArtistCount)
-		assert.EqualValues(t, 0, zero.TracksPerArtist)
-		assert.EqualValues(t, 0, zero.AlbumsPerArtist)
+		return string(body)
 	}
+
+	empty := page()
+	assert.Contains(t, empty, "tracks / artist")
+	assert.NotContains(t, empty, "NaN")
+	assert.Contains(t, empty, `<span class="stat-v">0.0</span>`)
 
 	t.Run("Submit Listens", doSubmitListens)
 
-	resp, err := http.DefaultClient.Get(host() + "/apis/web/v1/stats?period=all_time")
-	t.Log(resp)
-	require.NoError(t, err)
-	var actual handlers.StatsResponse
-	require.NoError(t, json.NewDecoder(resp.Body).Decode(&actual))
-	assert.EqualValues(t, 3, actual.ListenCount)
-	assert.EqualValues(t, 3, actual.TrackCount)
-	assert.EqualValues(t, 3, actual.AlbumCount)
-	assert.EqualValues(t, 3, actual.ArtistCount)
-	assert.EqualValues(t, 11, actual.MinutesListened)
-	assert.EqualValues(t, 1, actual.AlbumsPerArtist)
-	assert.EqualValues(t, 1, actual.TracksPerArtist)
-
-}
-
-func TestListenActivity(t *testing.T) {
-
-	// this test fails when run a bit after midnight
-	// i'll figure out a better test later
-
-	// t.Run("Submit Listens", doSubmitListens)
-
-	// resp, err := http.DefaultClient.Get(host() + "/apis/web/v1/listen-activity?range=3")
-	// t.Log(resp)
-	// require.NoError(t, err)
-	// var actual []db.ListenActivityItem
-	// require.NoError(t, json.NewDecoder(resp.Body).Decode(&actual))
-	// t.Log(actual)
-	// require.Len(t, actual, 3)
-	// assert.EqualValues(t, 3, actual[2].Listens)
+	// three artists, three albums and three tracks: one of each per artist
+	filled := page()
+	assert.NotContains(t, filled, "NaN")
+	assert.Contains(t, filled, `<span class="stat-v">1.0</span>`)
 }
 
 func TestAuth(t *testing.T) {
@@ -773,8 +590,7 @@ func TestAuth(t *testing.T) {
 
 	var resp *http.Response
 
-	// renaming the user is a command on the server now; the route is gone
-	req, err := http.NewRequest("PATCH", host()+"/apis/web/v1/user", strings.NewReader(`{"username":"new"}`))
+	req, err := http.NewRequest("GET", host()+"/settings", nil)
 	require.NoError(t, err)
 	req.AddCookie(&http.Cookie{
 		Name:  "raigeki_session",
@@ -782,8 +598,7 @@ func TestAuth(t *testing.T) {
 	})
 	resp, err = http.DefaultClient.Do(req)
 	require.NoError(t, err)
-	// no method is left on this path, so it is not found at all
-	require.Equal(t, 404, resp.StatusCode)
+	require.Equal(t, 200, resp.StatusCode)
 
 	require.NoError(t, engine.RenameUser(noEnv, io.Discard, "vTest", "testsha", "new"))
 
@@ -793,9 +608,9 @@ func TestAuth(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, me)
 	require.Equal(t, "new", me.Username)
-	resp, err = makeAuthRequest(t, s, "GET", "/apis/web/v1/user/apikeys", nil)
+	resp, err = makeAuthRequest(t, s, "GET", "/settings", nil)
 	require.NoError(t, err)
-	require.Equal(t, 200, resp.StatusCode)
+	require.Equal(t, 200, resp.StatusCode, "the session survives the rename")
 
 	// the password is changed in the web interface, which is the only place left
 	// for it besides reset-password
@@ -857,15 +672,7 @@ func TestAuth(t *testing.T) {
 	// changes api key label — a command on the server now
 	login(t) // i dont care about using the new session anymore
 	require.NoError(t, engine.RenameApiKey(noEnv, io.Discard, "vTest", "testsha", 2, "well tested"))
-	// the path had only that method, so nothing answers it now
-	resp, err = makeAuthRequest(t, s, "PATCH", "/apis/web/v1/user/apikeys/2", strings.NewReader(`{"label":"x"}`))
-	require.NoError(t, err)
-	assert.Equal(t, 404, resp.StatusCode)
-	resp, err = makeAuthRequest(t, s, "GET", "/apis/web/v1/user/apikeys", nil)
-	require.NoError(t, err)
-	var keys []models.ApiKey
-	err = json.NewDecoder(resp.Body).Decode(&keys)
-	require.NoError(t, err)
+	keys := allApiKeys(t)
 	require.GreaterOrEqual(t, len(keys), 2)
 	require.NotNil(t, keys[1].Label)
 	assert.Equal(t, "well tested", keys[1].Label)
@@ -888,32 +695,82 @@ func TestAuth(t *testing.T) {
 	}
 	require.True(t, cleared, "logout clears the session cookie")
 
-	// the session is gone in the database too
-	resp, err = makeAuthRequest(t, s, "GET", "/apis/web/v1/user/apikeys", nil)
+	// the session is gone in the database too: the settings page sends it to the
+	// login form instead of rendering
+	req, err = http.NewRequest("GET", host()+"/settings", nil)
 	require.NoError(t, err)
-	require.Equal(t, 401, resp.StatusCode)
+	req.AddCookie(&http.Cookie{Name: "raigeki_session", Value: s})
+	resp, err = noRedirect.Do(req)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusSeeOther, resp.StatusCode)
+	assert.True(t, strings.HasPrefix(resp.Header.Get("Location"), "/login"), resp.Header.Get("Location"))
 
 	// the credential changes above invalidated the session the other tests
 	// share, so start a fresh one
 	refreshLogin(t)
+}
 
-	// the endpoint to create a key is gone
-	resp, err = makeAuthRequest(t, s, "POST", "/apis/web/v1/user/apikeys", strings.NewReader(`{"label":"testing"}`))
-	require.NoError(t, err)
-	assert.Equal(t, 405, resp.StatusCode)
+// What /apis/web used to offer besides health is gone: no reads, no writes, no
+// metadata editing. Every route under the prefix answers 404 now, with a session
+// and with a key, so the answer does not depend on the credential.
+func TestTheApiOnlyServesHealth(t *testing.T) {
+	truncateTestData(t)
+	t.Run("Submit Listens", doSubmitListens)
+	login(t)
+	getApiKey(t)
 
-	// and a protected write without a session is still 401
-	req, err = http.NewRequest("POST", host()+"/apis/web/v1/listens", strings.NewReader(`{"track_id":1,"unix":1700000000}`))
+	former := []struct{ method, path string }{
+		{"GET", "/apis/web/v1/artist/1"},
+		{"GET", "/apis/web/v1/artist/1/aliases"},
+		{"GET", "/apis/web/v1/artist/1/interest?buckets=6"},
+		{"GET", "/apis/web/v1/album/1"},
+		{"GET", "/apis/web/v1/album/1/artists"},
+		{"GET", "/apis/web/v1/listens"},
+		{"GET", "/apis/web/v1/listen-activity"},
+		{"GET", "/apis/web/v1/first-activity"},
+		{"GET", "/apis/web/v1/now-playing"},
+		{"GET", "/apis/web/v1/stats"},
+		{"GET", "/apis/web/v1/summary"},
+		{"GET", "/apis/web/v1/search?q=Sayuri"},
+		{"GET", "/apis/web/v1/top/artists"},
+		{"GET", "/apis/web/v1/user/apikeys"},
+		{"GET", "/apis/web/v1/export"},
+		{"POST", "/apis/web/v1/listens"},
+		{"PATCH", "/apis/web/v1/artist/1"},
+		{"DELETE", "/apis/web/v1/track/1"},
+		{"POST", "/apis/web/v1/artist/2/merge"},
+		{"PATCH", "/apis/web/v1/track/1/artists/1"},
+		{"POST", "/apis/web/v1/track/1/artists"},
+		{"POST", "/apis/web/v1/artist/1/aliases"},
+		{"PATCH", "/apis/web/v1/artist/1/aliases/primary"},
+		{"PATCH", "/apis/web/v1/artist/1/image"},
+		{"PATCH", "/apis/web/v1/user"},
+		{"POST", "/apis/web/v1/user/apikeys"},
+		{"DELETE", "/apis/web/v1/user/apikeys/1"},
+	}
+	for _, tc := range former {
+		req, err := http.NewRequest(tc.method, host()+tc.path, strings.NewReader(`{}`))
+		require.NoError(t, err)
+		req.AddCookie(&http.Cookie{Name: "raigeki_session", Value: session})
+		req.Header.Add("Authorization", "Token "+apikey)
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		resp.Body.Close()
+		assert.Equal(t, http.StatusNotFound, resp.StatusCode, "%s %s", tc.method, tc.path)
+	}
+
+	// the health check is the one route that stayed
+	resp, err := http.DefaultClient.Get(host() + "/apis/web/v1/health")
 	require.NoError(t, err)
-	resp, err = http.DefaultClient.Do(req)
-	require.NoError(t, err)
-	assert.Equal(t, 401, resp.StatusCode)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+	truncateTestData(t)
 }
 
 // Deleting a listen happens on the server; the track's count has to go to zero.
 func TestDeleteListen(t *testing.T) {
 	login(t)
-	getApiKey(t, session)
+	getApiKey(t)
 
 	truncateTestData(t)
 
@@ -962,12 +819,7 @@ func TestDeleteListen(t *testing.T) {
 		"has no listen at")
 
 	// listen is deleted
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/track/1")
-	require.NoError(t, err)
-	var track models.Track
-	err = json.NewDecoder(resp.Body).Decode(&track)
-	require.NoError(t, err)
-	assert.EqualValues(t, 0, track.ListenCount)
+	assert.EqualValues(t, 0, mustTrack(t, 1).ListenCount)
 }
 
 // The artwork upload lives in the web interface; the API has no endpoint for it.
@@ -1014,11 +866,6 @@ func TestReplaceImage(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEmpty(t, al.Image.Small, "the album has an artwork")
 
-	// the API endpoint is gone
-	resp, err = makeAuthRequest(t, session, "PATCH", "/apis/web/v1/artist/1/image", nil)
-	require.NoError(t, err)
-	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
-
 	truncateTestData(t)
 }
 
@@ -1029,11 +876,6 @@ func TestSetPrimaryArtist(t *testing.T) {
 	// set and unset track primary artist, a command on the server now
 
 	require.NoError(t, engine.SetPrimaryArtist(noEnv, io.Discard, "vTest", "testsha", "track", 1, 1, false))
-
-	// the route is gone
-	resp, err := makeAuthRequest(t, session, "PATCH", "/apis/web/v1/track/1/artists/1", strings.NewReader(`{"is_primary":false}`))
-	require.NoError(t, err)
-	assert.Equal(t, 404, resp.StatusCode)
 
 	exists, err := store.RowExists(`
     SELECT EXISTS (
@@ -1104,7 +946,7 @@ func TestSetPrimaryArtist(t *testing.T) {
 	require.NoError(t, err)
 	req.Header.Add("Authorization", fmt.Sprintf("Token %s", apikey))
 	req.Header.Add("Content-Type", "application/json")
-	resp, err = http.DefaultClient.Do(req)
+	resp, err := http.DefaultClient.Do(req)
 	require.NoError(t, err)
 	respBytes, err := io.ReadAll(resp.Body)
 	require.NoError(t, err)
@@ -1162,11 +1004,6 @@ func TestUpdateArtists_Track(t *testing.T) {
 		)`, 1, 2)
 	require.NoError(t, err)
 	assert.False(t, exists, "expected artist 2 to be removed from track 1")
-
-	// the route is gone, and with it the 500 it answered for ids it did not know
-	resp, err := makeAuthRequest(t, session, "POST", "/apis/web/v1/track/1/artists", strings.NewReader(`{"artist_ids":[2]}`))
-	require.NoError(t, err)
-	assert.Equal(t, 405, resp.StatusCode)
 
 	// unknown ids are refused before anything is written
 	require.ErrorContains(t, engine.AddTrackArtist(noEnv, io.Discard, "vTest", "testsha", 1, []int32{999999}), "no artist with id 999999")
@@ -1265,80 +1102,27 @@ func TestRemoveAlbumArtistRefusesTheLastArtist(t *testing.T) {
 	truncateTestData(t)
 }
 
-func TestManualListen(t *testing.T) {
+// One listen by track id is a command on the server now; the API route that
+// took it is gone with the rest of the write endpoints.
+func TestAddListen(t *testing.T) {
 	truncateTestData(t)
 	t.Run("Submit Listens", doSubmitListens)
 
-	// happy
-	unix := strconv.FormatInt(time.Now().Unix()-60, 10)
-	resp, err := makeAuthRequest(t, session, "POST", "/apis/web/v1/listens", strings.NewReader(`{"track_id":1,"unix":`+unix+`}`))
+	unix := time.Now().Unix() - 60
+	require.NoError(t, engine.AddListen(noEnv, io.Discard, "vTest", "testsha", 1, unix, "command line"))
+	count, err := store.Count(`SELECT COUNT(*) FROM listens WHERE track_id = $1`, 1)
 	require.NoError(t, err)
-	assert.Equal(t, http.StatusCreated, resp.StatusCode)
-	count, _ := store.Count(`SELECT COUNT(*) FROM listens WHERE track_id = $1`, 1)
-	assert.Equal(t, 2, count)
+	assert.EqualValues(t, 2, count, "the second listen was written")
 
-	// 400
-	unix = strconv.FormatInt(time.Now().Unix()+60, 10)
-	resp, err = makeAuthRequest(t, session, "POST", "/apis/web/v1/listens", strings.NewReader(`{"track_id":1,"unix":`+unix+`}`))
-	require.NoError(t, err)
-	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
-}
+	// a stamp in the future is refused instead of stored
+	require.ErrorContains(t, engine.AddListen(noEnv, io.Discard, "vTest", "testsha", 1, time.Now().Unix()+60, "command line"),
+		"is in the future")
 
-func TestNowPlaying(t *testing.T) {
+	// the track it names has to exist
+	require.ErrorContains(t, engine.AddListen(noEnv, io.Discard, "vTest", "testsha", 999999, unix, ""),
+		"no track with id 999999")
+
 	truncateTestData(t)
-	t.Run("Submit Listens", doSubmitListens)
-
-	// no playing
-	resp, err := http.DefaultClient.Get(host() + "/apis/web/v1/now-playing")
-	require.NoError(t, err)
-	assert.Equal(t, http.StatusOK, resp.StatusCode)
-	var result handlers.NowPlayingResponse
-	require.NoError(t, json.NewDecoder(resp.Body).Decode(&result))
-	require.False(t, result.CurrentlyPlaying)
-
-	body := `{
-		"listen_type": "playing_now",
-		"payload": [
-			{
-				"track_metadata": {
-					"additional_info": {
-						"artist_mbids": [
-							"efc787f0-046f-4a60-beff-77b398c8cdf4"
-						],
-						"artist_names": [
-							"さユり"
-						],
-						"duration_ms": 275960,
-						"recording_mbid": "21524d55-b1f8-45d1-b172-976cba447199",
-						"release_group_mbid": "3281e0d9-fa44-4337-a8ce-6f264beeae16",
-						"release_mbid": "eb790e90-0065-4852-b47d-bbeede4aa9fc",
-						"submission_client": "navidrome",
-						"submission_client_version": "0.56.1 (fa2cf362)"
-					},
-					"artist_name": "さユり",
-					"release_name": "酸欠少女",
-					"track_name": "花の塔"
-				}
-			}
-		]
-	}`
-
-	req, err := http.NewRequest("POST", host()+"/apis/listenbrainz/1/submit-listens", strings.NewReader(body))
-	require.NoError(t, err)
-	req.Header.Add("Authorization", fmt.Sprintf("Token %s", apikey))
-	resp, err = http.DefaultClient.Do(req)
-	require.NoError(t, err)
-	respBytes, err := io.ReadAll(resp.Body)
-	require.NoError(t, err)
-	assert.Equal(t, `{"status": "ok"}`, string(respBytes))
-
-	// yes playing
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/now-playing")
-	require.NoError(t, err)
-	assert.Equal(t, http.StatusOK, resp.StatusCode)
-	require.NoError(t, json.NewDecoder(resp.Body).Decode(&result))
-	require.True(t, result.CurrentlyPlaying)
-	require.Equal(t, "花の塔", result.Track.Title)
 }
 
 // MergeAlbums reads the artists through a second connection while its transaction

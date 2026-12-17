@@ -139,7 +139,6 @@ type TrackStore interface {
 type ListenStore interface {
 	GetListensPaginated(ctx context.Context, opts GetItemsOpts) (*PaginatedResponse[*models.Listen], error)
 	GetListenActivity(ctx context.Context, opts ListenActivityOpts) ([]ListenActivityItem, error)
-	GetInterest(ctx context.Context, opts GetInterestOpts) ([]InterestBucket, error)
 	SaveListen(ctx context.Context, opts SaveListenOpts) error
 	DeleteListen(ctx context.Context, trackId int32, listenedAt time.Time) error
 	// DeleteListensInRange deletes every listen of a track between the two

@@ -11,6 +11,7 @@ import (
 	"github.com/thenktor/raigeki/engine/middleware"
 	"github.com/thenktor/raigeki/internal/cfg"
 	"github.com/thenktor/raigeki/internal/db"
+	"github.com/thenktor/raigeki/internal/export"
 	"github.com/thenktor/raigeki/internal/logger"
 	"github.com/thenktor/raigeki/internal/models"
 	"github.com/thenktor/raigeki/internal/utils"
@@ -53,6 +54,19 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	page.Keys = keys
 
 	s.render(w, "settings", page)
+}
+
+// exportData hands out the library in the format the importer reads. It is an
+// action of the settings page, not an endpoint of the API: the browser has the
+// session, and nothing outside the account needs the file.
+func (s *Server) exportData(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	user := middleware.GetUserFromContext(ctx)
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Disposition", `attachment; filename="raigeki_export.json"`)
+	if err := export.ExportData(ctx, user, s.store, w); err != nil {
+		logger.FromContext(ctx).Err(err).Msg("web: export")
+	}
 }
 
 // ---------------------------------------------------------------------------

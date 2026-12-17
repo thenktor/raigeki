@@ -289,6 +289,38 @@ func TestSettingsRequiresLogin(t *testing.T) {
 	}
 }
 
+// The export is an action of the settings page. A browser gets the file, and
+// the API does not offer it at all — a key is a scrobbling credential.
+func TestExportIsAPageAction(t *testing.T) {
+	h := handlerFor(t)
+
+	rec := get(t, h, "/settings/export", nil)
+	if rec.Code != http.StatusSeeOther || !strings.HasPrefix(rec.Header().Get("Location"), "/login") {
+		t.Fatalf("without a session: %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+
+	form := url.Values{"username": {"admin"}, "password": {"hunter2hunter2"}}
+	req := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	cookies := rec.Result().Cookies()
+
+	req = httptest.NewRequest(http.MethodGet, "/settings/export", nil)
+	req.AddCookie(cookies[0])
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("with a session: status = %d", rec.Code)
+	}
+	if cd := rec.Header().Get("Content-Disposition"); !strings.Contains(cd, "raigeki_export.json") {
+		t.Fatalf("Content-Disposition = %q", cd)
+	}
+	if !strings.Contains(rec.Body.String(), `"listens"`) {
+		t.Fatalf("the export has no listens")
+	}
+}
+
 func TestLoginLogoutFlow(t *testing.T) {
 	h := handlerFor(t)
 

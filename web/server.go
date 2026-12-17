@@ -108,6 +108,7 @@ func New(store db.DB) http.Handler {
 	// authenticated actions
 	r.Group(func(r chi.Router) {
 		r.Use(s.requireUser)
+		r.Get("/settings/export", s.exportData)
 		r.Post("/settings/password", s.setPassword)
 		r.Post("/settings/apikeys", s.createAPIKey)
 		r.Post("/settings/apikeys/{id}/delete", s.deleteAPIKey)
