@@ -40,7 +40,7 @@ If the environment variable is defined without **and** with the suffix at the sa
 
 - Required: `no`
 - Default: `false`
-- Description: When `true`, the endpoints under `/private` are served to requests from private addresses only — the export, the account forms (password, API keys) and the artwork uploads. Everything else answers `403`, and the forms in the web interface are disabled with a note. Private means what it means for the login rate limit and the access log: a loopback, an RFC 1918 or an `fc00::/7` address (see [RAIGEKI_BIND_ADDR](#raigeki_bind_addr)). A client on mobile data or on a global IPv6 address in the local network is refused; the command line (`add-apikey`, `reset-password`) still works, because it does not go through HTTP. This is a second layer behind a reverse proxy, not a substitute for one.
+- Description: When `true`, the endpoints under `/private` are served to requests from private addresses only — the export, the account forms (password, API keys) and the artwork uploads. Everything else answers `403`, the forms in the web interface are disabled with a note, and the list on the settings page keeps only the first three characters of each key. Private means what it means for the login rate limit and the access log: a loopback, an RFC 1918 or an `fc00::/7` address (see [RAIGEKI_BIND_ADDR](#raigeki_bind_addr)). A client on mobile data or on a global IPv6 address in the local network is refused; the command line (`add-apikey`, `reset-password`) still works, because it does not go through HTTP. This is a second layer behind a reverse proxy, not a substitute for one.
 
 ### RAIGEKI_BIND_ADDR
 

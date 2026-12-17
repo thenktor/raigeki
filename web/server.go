@@ -574,6 +574,16 @@ func fmtShortID(id string) string {
 	return id[:7] + "…"
 }
 
+// shortenKey keeps the first three characters of an API key: enough to tell two
+// of them apart in a list, and useless to anyone who would try to scrobble with
+// it. It is only used when the request may not use the key anyway.
+func shortenKey(key string) string {
+	if len(key) <= 4 {
+		return key
+	}
+	return key[:3] + "…"
+}
+
 func fmtDate(t time.Time, loc *time.Location) string {
 	if t.IsZero() || t.Unix() < 0 {
 		return "—"

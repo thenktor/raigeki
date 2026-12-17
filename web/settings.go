@@ -29,6 +29,22 @@ type settingsPage struct {
 	ImportDir string
 }
 
+// keysForDisplay cuts the value of the keys down when the request may not use
+// them: a client outside the private networks cannot create, delete or use a
+// key, and it has no business reading one in full. The label, the id and the
+// date stay, because the list is still the honest picture of what exists.
+func keysForDisplay(r *http.Request, keys []models.ApiKey) []models.ApiKey {
+	if privateAllowed(r) {
+		return keys
+	}
+	out := make([]models.ApiKey, len(keys))
+	copy(out, keys)
+	for i := range out {
+		out[i].Key = shortenKey(out[i].Key)
+	}
+	return out
+}
+
 func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	l := logger.FromContext(ctx)
@@ -51,7 +67,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		l.Err(err).Msg("web: get api keys")
 	}
-	page.Keys = keys
+	page.Keys = keysForDisplay(r, keys)
 
 	s.render(w, "settings", page)
 }
@@ -231,7 +247,7 @@ func (s *Server) createAPIKey(w http.ResponseWriter, r *http.Request) {
 	keys, _ := s.store.GetApiKeysByUserID(ctx, user.ID)
 	s.renderFragment(w, "apiKeyList", settingsPage{
 		base:   s.newBase(r, "", "settings"),
-		Keys:   keys,
+		Keys:   keysForDisplay(r, keys),
 		NewKey: key,
 	})
 }
@@ -269,7 +285,7 @@ func (s *Server) deleteAPIKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	keys, _ = s.store.GetApiKeysByUserID(ctx, user.ID)
-	s.renderFragment(w, "apiKeyList", settingsPage{base: s.newBase(r, "", "settings"), Keys: keys})
+	s.renderFragment(w, "apiKeyList", settingsPage{base: s.newBase(r, "", "settings"), Keys: keysForDisplay(r, keys)})
 }
 
 // ---------------------------------------------------------------------------

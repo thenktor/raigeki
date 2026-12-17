@@ -387,6 +387,11 @@ func TestPrivateGate(t *testing.T) {
 		return rec
 	}
 
+	const probeKey = "ABCdefGHIjklMNOpqrSTUvwxYZ0123456789-abcdefghij"
+	if _, err := testStore.SaveApiKey(context.Background(), db.SaveApiKeyOpts{UserID: admin.ID, Key: probeKey, Label: "probe"}); err != nil {
+		t.Fatalf("SaveApiKey: %v", err)
+	}
+
 	// off by default: a public address may use the endpoints
 	if rec := serve(http.MethodGet, "/private/export", "203.0.113.5:4444", nil); rec.Code != http.StatusOK {
 		t.Fatalf("gate off, export: status = %d", rec.Code)
@@ -412,6 +417,13 @@ func TestPrivateGate(t *testing.T) {
 	if strings.Contains(body, `href="/private/export"`) {
 		t.Errorf("a public client still gets the export link")
 	}
+	// the key value is cut to three characters: it cannot be used from here
+	if !strings.Contains(body, "ABC…") {
+		t.Errorf("a public client does not get the shortened key")
+	}
+	if strings.Contains(body, probeKey) {
+		t.Errorf("a public client is sent the key in full")
+	}
 
 	// an htmx POST is redirected instead of swapped, since htmx ignores a 4xx body
 	rec := serve(http.MethodPost, "/private/apikeys", "203.0.113.5:4444", map[string]string{"HX-Request": "true"})
@@ -429,6 +441,9 @@ func TestPrivateGate(t *testing.T) {
 	}
 	if !strings.Contains(body, `href="/private/export"`) {
 		t.Errorf("a private client has no export link")
+	}
+	if !strings.Contains(body, probeKey) {
+		t.Errorf("a private client does not get the key in full")
 	}
 	if strings.Contains(body, "Only from your local network.") {
 		t.Errorf("a private client is told the forms are local only")
