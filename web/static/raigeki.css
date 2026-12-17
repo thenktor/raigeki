@@ -81,7 +81,6 @@ code {
 .mono { font-family: var(--mono); }
 
 .muted { color: var(--fg-2); }
-.small { font-size: .85rem; }
 .empty { color: var(--fg-3); margin: 0; padding: 1rem 1.15rem; }
 
 /* ---------------------------------------------------------------------------
@@ -215,6 +214,10 @@ code {
   padding: 1rem 1.15rem .6rem;
 }
 .card-head h2 { color: var(--fg-2); text-transform: uppercase; font-size: .78rem; letter-spacing: .08em; }
+/* A bare paragraph in a card shares its inner margin: the lists, forms and
+   .empty fillers around it carry their own padding, a sentence does not. */
+.card > p:not(.empty):not(.notice) { margin: 0; padding: .3rem 1.15rem; }
+.card > p:last-child:not(.empty) { padding-bottom: 1rem; }
 .more { font-size: .85rem; color: var(--fg-3); }
 .more:hover { color: var(--primary); }
 
