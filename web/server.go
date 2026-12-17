@@ -38,6 +38,13 @@ var staticFS embed.FS
 const (
 	themeCookie  = "raigeki_theme"
 	itemsPerPage = 20
+
+	// sessionLifetime is how far a session that is used is pushed ahead. The
+	// login form hands out a day; the first page load after it turns that into a
+	// sliding window, so a browser that comes back regularly never has to sign in
+	// again. Thirty days is what the old API middleware did, and what a reader of
+	// a personal scrobbler expects.
+	sessionLifetime = 30 * 24 * time.Hour
 )
 
 // themes must stay in sync with the [data-theme=...] blocks in static/raigeki.css
@@ -148,6 +155,9 @@ func (s *Server) withUser(next http.Handler) http.Handler {
 			http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
 			return
 		}
+		if u != nil {
+			s.keepSessionAlive(w, r)
+		}
 		ctx := context.WithValue(r.Context(), middleware.UserContextKey, u)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
@@ -169,13 +179,22 @@ func (s *Server) requireUser(next http.Handler) http.Handler {
 	})
 }
 
-func (s *Server) currentUser(r *http.Request) *models.User {
+// sessionID reads the session id out of the cookie, if the request carries one.
+func sessionID(r *http.Request) (uuid.UUID, bool) {
 	c, err := r.Cookie("raigeki_session")
 	if err != nil || c.Value == "" {
-		return nil
+		return uuid.UUID{}, false
 	}
 	sid, err := uuid.Parse(c.Value)
 	if err != nil {
+		return uuid.UUID{}, false
+	}
+	return sid, true
+}
+
+func (s *Server) currentUser(r *http.Request) *models.User {
+	sid, ok := sessionID(r)
+	if !ok {
 		return nil
 	}
 	u, err := s.store.GetUserBySession(r.Context(), sid)
@@ -183,6 +202,35 @@ func (s *Server) currentUser(r *http.Request) *models.User {
 		return nil
 	}
 	return u
+}
+
+// keepSessionAlive pushes a session that is in use back to its full lifetime,
+// in the database and in the cookie: a cookie with an Expires in it is dropped
+// by the browser on that date, so refreshing only the row would still log the
+// reader out. Only a page load does this. The htmx fragments are skipped on
+// purpose — the playing track asks every 20 seconds, and that would be a write
+// per tick for a session that was refreshed a moment ago anyway.
+func (s *Server) keepSessionAlive(w http.ResponseWriter, r *http.Request) {
+	if isHTMX(r) {
+		return
+	}
+	sid, ok := sessionID(r)
+	if !ok {
+		return
+	}
+	expiresAt := time.Now().Add(sessionLifetime)
+	if err := s.store.RefreshSession(r.Context(), sid, expiresAt); err != nil {
+		logger.FromContext(r.Context()).Err(err).Msg("web: refresh session")
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     "raigeki_session",
+		Value:    sid.String(),
+		Expires:  expiresAt,
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+	})
 }
 
 // safeNext only allows same-origin, absolute-path redirects. Anything that

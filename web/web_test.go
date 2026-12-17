@@ -359,6 +359,73 @@ func TestLoginLogoutFlow(t *testing.T) {
 	}
 }
 
+// A session that is in use slides to its full lifetime, in the row and in the
+// cookie — a cookie with an Expires is dropped by the browser on that date, so
+// refreshing only the row would still send the reader back to the form. A
+// fragment does not refresh: the playing track polls every 20 seconds.
+func TestPageLoadKeepsTheSessionAlive(t *testing.T) {
+	h := handlerFor(t)
+	ctx := context.Background()
+
+	admin, err := testStore.GetAdminUser(ctx)
+	if err != nil || admin == nil {
+		t.Fatalf("GetAdminUser: %v", err)
+	}
+	session, err := testStore.SaveSession(ctx, admin.ID, time.Now().Add(time.Hour), false)
+	if err != nil {
+		t.Fatalf("SaveSession: %v", err)
+	}
+	cookie := &http.Cookie{Name: "raigeki_session", Value: session.ID.String()}
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.AddCookie(cookie)
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("home: status = %d", rec.Code)
+	}
+
+	var refreshed *http.Cookie
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == "raigeki_session" {
+			refreshed = c
+		}
+	}
+	if refreshed == nil {
+		t.Fatal("the page did not send the session cookie again")
+	}
+	if want := time.Now().Add(29 * 24 * time.Hour); refreshed.Expires.Before(want) {
+		t.Fatalf("cookie expires %s, want about 30 days", refreshed.Expires)
+	}
+
+	expiresAt, err := testStore.Count(`SELECT expires_at FROM sessions WHERE id = ?`, session.ID.String())
+	if err != nil {
+		t.Fatalf("read the session: %v", err)
+	}
+	if until := time.Unix(int64(expiresAt), 0); until.Before(time.Now().Add(29 * 24 * time.Hour)) {
+		t.Fatalf("the row still expires at %s", until)
+	}
+
+	// a fragment leaves both alone
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/_/now-playing", nil)
+	req.AddCookie(cookie)
+	req.Header.Set("HX-Request", "true")
+	h.ServeHTTP(rec, req)
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == "raigeki_session" {
+			t.Fatalf("a fragment refreshed the cookie to %s", c.Expires)
+		}
+	}
+	again, err := testStore.Count(`SELECT expires_at FROM sessions WHERE id = ?`, session.ID.String())
+	if err != nil {
+		t.Fatalf("read the session: %v", err)
+	}
+	if again != expiresAt {
+		t.Fatalf("a fragment moved the expiry from %d to %d", expiresAt, again)
+	}
+}
+
 func TestThemeCookie(t *testing.T) {
 	h := handlerFor(t)
 

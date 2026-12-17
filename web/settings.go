@@ -114,8 +114,8 @@ func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The sliding session refresh in engine/middleware extends any session to 30
-	// days on use, so a "remember me" switch would not change anything.
+	// A day here, and the first page load pushes it to sessionLifetime (30 days)
+	// — a "remember me" switch would change nothing, the session slides anyway.
 	expiresAt := time.Now().Add(24 * time.Hour)
 	session, err := s.store.SaveSession(ctx, user.ID, expiresAt, false)
 	if err != nil {
