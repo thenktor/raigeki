@@ -51,9 +51,9 @@ func bindRoutes(
 			AllowedHeaders: []string{"Content-Type", "Authorization"},
 		}))
 
-		r.With(middleware.Authenticate(db, middleware.AuthModeAPIKey)).
+		r.With(middleware.AuthenticateAPIKey(db)).
 			Post("/submit-listens", handlers.LbzSubmitListenHandler(db, mbz))
-		r.With(middleware.Authenticate(db, middleware.AuthModeAPIKey)).
+		r.With(middleware.AuthenticateAPIKey(db)).
 			Get("/validate-token", handlers.LbzValidateTokenHandler())
 	})
 

@@ -18,7 +18,7 @@ import (
 	"github.com/thenktor/raigeki/internal/utils"
 )
 
-const requestIDKey MiddlwareContextKey = "requestID"
+const requestIDKey MiddlewareContextKey = "requestID"
 
 const base62Chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 
