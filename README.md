@@ -22,9 +22,9 @@ Raigeki is primarily made for myself, so it is built on the tools I use anyway (
 - Compatible with anything that scrobbles to ListenBrainz
 - Easy relay to your existing setup
 - Import support for Maloja, ListenBrainz, LastFM, and Spotify
-- No destructive API calls: deleting, merging, purging and setting MusicBrainz IDs
-  are commands on the server. Artwork is uploaded through the web interface, which
-  needs a session. Only write endpoint of the API is submitting a scrobble.
+- A small API on purpose: it takes scrobbles and answers a health check, nothing
+  else. Deleting, merging, purging and setting MusicBrainz IDs are commands on the
+  server; artwork is uploaded through the web interface, which needs a session.
 - Library cleanup & care via command line, e.g. automatic merging of duplicate
   artists, albums and tracks
 - Ignore artists: their scrobbles are dropped instead of stored, so an artist
@@ -130,8 +130,9 @@ the artists whose scrobbles it drops instead of storing them. `raigeki help` lis
 them, the [command reference](https://github.com/thenktor/raigeki/blob/main/docs-hugo/content/reference/commands.md)
 explains each one.
 
-The HTML routes are served from `/`, the JSON API stays under `/apis/`, and the
-UI talks to the server through small `/_/...` fragment endpoints (sidebar
-search, the playing track on the home page) and HTMX page reloads of `#content`.
+The HTML routes are served from `/`, and `/apis/` holds only the scrobble
+endpoint and the health check. The UI talks to the server through small `/_/...`
+fragment endpoints (sidebar search, the playing track on the home page) and HTMX
+page reloads of `#content`.
 
 The documentation site in `docs-hugo/` is a [Hugo](https://gohugo.io) project and needs no Node.js toolchain either: `hugo server --source docs-hugo` to preview it.

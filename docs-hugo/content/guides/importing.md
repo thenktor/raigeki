@@ -72,8 +72,9 @@ Raigeki relies on file names to find files to import. If the files aren't being 
 ## Raigeki
 
 Raigeki can export its own data as JSON: open the settings page and use
-**Export all data** under *Data* in the UI, or fetch `/apis/web/v1/export` with
-your API key. The resulting file contains all listens, artists, albums and
+**Export all data** under *Data*, or open `/settings/export` while signed in. The
+API does not offer the file — a trailing `/settings/export` needs the session
+cookie, not a key. The resulting file contains all listens, artists, albums and
 tracks.
 
 To import such a file, place it into the `import` folder in your database

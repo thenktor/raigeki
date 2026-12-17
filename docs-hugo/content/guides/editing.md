@@ -7,10 +7,9 @@ weight: 40
 Raigeki lets you correct what your music server got wrong: artwork, aliases,
 artist associations, MusicBrainz IDs, and duplicate items.
 
-This page covers the artwork. Alias spellings, MusicBrainz IDs, merging and
-deleting are commands on the server, see [Commands](/reference/commands). Which
-alias is the display name and which artist is the primary one are endpoints of
-the [HTTP API](/reference/api). See
+This page covers the artwork. Alias spellings, MusicBrainz IDs, merging,
+deleting, and which alias or artist is the primary one are commands on the
+server, see [Commands](/reference/commands). See
 [Setting up the Scrobbler](/guides/scrobbler) if you need an account.
 
 ## Artwork

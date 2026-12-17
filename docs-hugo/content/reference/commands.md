@@ -635,8 +635,9 @@ doas -u raigeki raigeki delete-alias -kind artist -id 42 -alias "Gamma Ray"
 ```
 
 `-kind` is `artist`, `album` or `track`, `-alias` the spelling exactly as it is
-stored — fetch it with `GET /apis/web/v1/{kind}/{id}/aliases` if you are unsure
-about the characters. The command asks for the word `DELETE`, `-force` skips it.
+stored — the aliases are listed on the page of the item (`/artist/{id}` and so
+on) if you are unsure about the characters. The command asks for the word
+`DELETE`, `-force` skips it.
 
 The display name is not an alias that can be removed; make another alias primary
 first with [Choosing the display name](#choosing-the-display-name), or the entry
@@ -947,9 +948,9 @@ of the listen, so the same track at the same second is not added twice — the
 command says that it already exists and changes nothing. `-client` records what
 reported it and defaults to `Command line`. The listen belongs to the admin user.
 
-The same is possible over HTTP with
-[`POST /apis/web/v1/listens`](/reference/api#writing), which needs an API key and
-takes `track_id`, `unix` and `client` in the body.
+This is the only way to write a listen by track id: a scrobbler reports through
+[`POST /apis/listenbrainz/1/submit-listens`](/reference/api), which knows the
+artist and the title but not the id.
 
 The track id is the one in the URL of the track page; there is no search here. A
 timestamp in the future is refused.
@@ -963,9 +964,10 @@ doas -u raigeki raigeki delete-listen -track-id 446 -timestamp 1135024438
 ```
 
 `-timestamp` is in seconds since the epoch, exactly as stored — no rounding, no time
-zone. `GET /apis/web/v1/listens` and the JSON export both show the timestamp of
-every listen. The command names the track and the time in UTC, asks for the word
-`DELETE`, and refuses when there is no such listen. `-force` skips the question.
+zone. The listen list (`/listens`) and the JSON export both show the timestamp
+of every listen. The command names the track and the time in UTC, asks for the
+word `DELETE`, and refuses when there is no such listen. `-force` skips the
+question.
 
 {{< danger >}}
 There is no undo. The track stays, even when its last listen goes.
