@@ -72,8 +72,8 @@ func (s *Server) artistPage(w http.ResponseWriter, r *http.Request) {
 	page := mediaPage{
 		base:         s.newBase(r, artist.Name+" - Raigeki", "home"),
 		CanEdit:      canEdit(r),
-		UploadURL:    "/artist/" + itoa(id) + "/image",
-		ResetURL:     "/artist/" + itoa(id) + "/image/reset",
+		UploadURL:    "/private/artist/" + itoa(id) + "/image",
+		ResetURL:     "/private/artist/" + itoa(id) + "/image/reset",
 		Message:      r.URL.Query().Get("msg"),
 		Error:        r.URL.Query().Get("err"),
 		Kind:         "artist",
@@ -140,8 +140,8 @@ func (s *Server) albumPage(w http.ResponseWriter, r *http.Request) {
 	page := mediaPage{
 		base:         s.newBase(r, album.Title+" - Raigeki", "home"),
 		CanEdit:      canEdit(r),
-		UploadURL:    "/album/" + itoa(id) + "/image",
-		ResetURL:     "/album/" + itoa(id) + "/image/reset",
+		UploadURL:    "/private/album/" + itoa(id) + "/image",
+		ResetURL:     "/private/album/" + itoa(id) + "/image/reset",
 		Message:      r.URL.Query().Get("msg"),
 		Error:        r.URL.Query().Get("err"),
 		Kind:         "album",

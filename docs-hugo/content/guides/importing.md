@@ -72,7 +72,7 @@ Raigeki relies on file names to find files to import. If the files aren't being 
 ## Raigeki
 
 Raigeki can export its own data as JSON: open the settings page and use
-**Export all data** under *Data*, or open `/settings/export` while signed in. It
+**Export all data** under *Data*, or open `/private/export` while signed in. It
 is an action of the page, not an endpoint of the API: the file needs the session
 cookie, and a scrobbler key cannot download the library. The resulting file
 contains all listens, artists, albums and tracks.

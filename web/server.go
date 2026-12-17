@@ -112,17 +112,21 @@ func New(store db.DB) http.Handler {
 	r.Get("/_/search", s.searchFragment)
 	r.Get("/_/now-playing", s.nowPlayingFragment)
 
-	// authenticated actions
+	// Everything private sits under one prefix, so a reverse proxy can restrict
+	// or log it with a single path rule: the export, the account forms and the
+	// artwork uploads. All of them need the session that requireUser checks.
 	r.Group(func(r chi.Router) {
 		r.Use(s.requireUser)
-		r.Get("/settings/export", s.exportData)
-		r.Post("/settings/password", s.setPassword)
-		r.Post("/settings/apikeys", s.createAPIKey)
-		r.Post("/settings/apikeys/{id}/delete", s.deleteAPIKey)
-		r.Post("/artist/{id}/image", s.uploadArtistImage)
-		r.Post("/artist/{id}/image/reset", s.resetArtistImage)
-		r.Post("/album/{id}/image", s.uploadAlbumImage)
-		r.Post("/album/{id}/image/reset", s.resetAlbumImage)
+		r.Route("/private", func(r chi.Router) {
+			r.Get("/export", s.exportData)
+			r.Post("/password", s.setPassword)
+			r.Post("/apikeys", s.createAPIKey)
+			r.Post("/apikeys/{id}/delete", s.deleteAPIKey)
+			r.Post("/artist/{id}/image", s.uploadArtistImage)
+			r.Post("/artist/{id}/image/reset", s.resetArtistImage)
+			r.Post("/album/{id}/image", s.uploadAlbumImage)
+			r.Post("/album/{id}/image/reset", s.resetAlbumImage)
+		})
 	})
 
 	return r

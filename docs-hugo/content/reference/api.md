@@ -80,7 +80,7 @@ parsed before the cache is asked.
 ## Exporting and importing
 
 The library leaves the instance as JSON from the settings page
-(`/settings/export`, signed in) and comes back through the `import` folder, see
+(`/private/export`, signed in) and comes back through the `import` folder, see
 [Importing](/guides/importing). Neither is an endpoint of this API: the file
 belongs to the account, and a scrobbler key must not be able to download
 everything.

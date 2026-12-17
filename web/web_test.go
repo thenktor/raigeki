@@ -294,7 +294,7 @@ func TestSettingsRequiresLogin(t *testing.T) {
 func TestExportIsAPageAction(t *testing.T) {
 	h := handlerFor(t)
 
-	rec := get(t, h, "/settings/export", nil)
+	rec := get(t, h, "/private/export", nil)
 	if rec.Code != http.StatusSeeOther || !strings.HasPrefix(rec.Header().Get("Location"), "/login") {
 		t.Fatalf("without a session: %d %q", rec.Code, rec.Header().Get("Location"))
 	}
@@ -306,7 +306,7 @@ func TestExportIsAPageAction(t *testing.T) {
 	h.ServeHTTP(rec, req)
 	cookies := rec.Result().Cookies()
 
-	req = httptest.NewRequest(http.MethodGet, "/settings/export", nil)
+	req = httptest.NewRequest(http.MethodGet, "/private/export", nil)
 	req.AddCookie(cookies[0])
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -522,7 +522,7 @@ func TestUploadArtistImage(t *testing.T) {
 	cookie := sessionCookie(t, h)
 
 	body, contentType := multipartImage(t, "image", "yuu.jpg")
-	req := httptest.NewRequest(http.MethodPost, "/artist/1/image", body)
+	req := httptest.NewRequest(http.MethodPost, "/private/artist/1/image", body)
 	req.Header.Set("Content-Type", contentType)
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
@@ -565,7 +565,7 @@ func TestUploadRejectsNonImage(t *testing.T) {
 	fw.Write([]byte("this is definitely not an image"))
 	mw.Close()
 
-	req := httptest.NewRequest(http.MethodPost, "/album/1/image", &buf)
+	req := httptest.NewRequest(http.MethodPost, "/private/album/1/image", &buf)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
@@ -589,7 +589,7 @@ func TestImageURLIsRejected(t *testing.T) {
 	mw.WriteField("image_url", "http://127.0.0.1:1/cover.jpg")
 	mw.Close()
 	contentType := mw.FormDataContentType()
-	req := httptest.NewRequest(http.MethodPost, "/artist/1/image", &buf)
+	req := httptest.NewRequest(http.MethodPost, "/private/artist/1/image", &buf)
 	req.Header.Set("Content-Type", contentType)
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
@@ -611,7 +611,7 @@ func TestResetArtistImage(t *testing.T) {
 
 	// make sure there is artwork to reset
 	body, contentType := multipartImage(t, "image", "yuu.jpg")
-	req := httptest.NewRequest(http.MethodPost, "/artist/1/image", body)
+	req := httptest.NewRequest(http.MethodPost, "/private/artist/1/image", body)
 	req.Header.Set("Content-Type", contentType)
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
@@ -620,7 +620,7 @@ func TestResetArtistImage(t *testing.T) {
 		t.Fatalf("upload: status = %d", rec.Code)
 	}
 
-	req = httptest.NewRequest(http.MethodPost, "/artist/1/image/reset", nil)
+	req = httptest.NewRequest(http.MethodPost, "/private/artist/1/image/reset", nil)
 	req.AddCookie(cookie)
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -685,7 +685,7 @@ func TestUploadTooLargeIsRejected(t *testing.T) {
 	fw.Write(huge)
 	mw.Close()
 
-	req := httptest.NewRequest(http.MethodPost, "/artist/1/image", &buf)
+	req := httptest.NewRequest(http.MethodPost, "/private/artist/1/image", &buf)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
@@ -726,7 +726,7 @@ func TestPasswordChangeInvalidatesOtherSessions(t *testing.T) {
 			"new_password":     {to},
 			"confirm_password": {to},
 		}
-		req := httptest.NewRequest(http.MethodPost, "/settings/password", strings.NewReader(form.Encode()))
+		req := httptest.NewRequest(http.MethodPost, "/private/password", strings.NewReader(form.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		req.AddCookie(cookie)
 		rec := httptest.NewRecorder()

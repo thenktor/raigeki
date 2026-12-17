@@ -152,7 +152,7 @@
     <li>
       <div><strong>{{.Label}}</strong><small class="mono">{{date .CreatedAt $.Loc}}</small></div>
       <code>{{.Key}}</code>
-      <button class="btn danger" hx-post="/settings/apikeys/{{.ID}}/delete" hx-target="#api-keys" hx-swap="outerHTML" hx-confirm="Delete this API key?">Delete</button>
+      <button class="btn danger" hx-post="/private/apikeys/{{.ID}}/delete" hx-target="#api-keys" hx-swap="outerHTML" hx-confirm="Delete this API key?">Delete</button>
     </li>
     {{end}}
   </ul>
