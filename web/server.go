@@ -13,6 +13,7 @@ import (
 	"html/template"
 	"io/fs"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -117,6 +118,7 @@ func New(store db.DB) http.Handler {
 	// artwork uploads. All of them need the session that requireUser checks.
 	r.Group(func(r chi.Router) {
 		r.Use(s.requireUser)
+		r.Use(s.withPrivateNetwork)
 		r.Route("/private", func(r chi.Router) {
 			r.Get("/export", s.exportData)
 			r.Post("/password", s.setPassword)
@@ -196,6 +198,42 @@ func sessionID(r *http.Request) (uuid.UUID, bool) {
 	return sid, true
 }
 
+// privateAllowed reports whether the request comes from a network the reader
+// controls. It asks utils.ClientIP, so "private" means the same here as it does
+// for the login rate limit and the access log: a loopback, an RFC 1918 or an
+// fc00::/7 address, taken from the forwarded header when the peer is a proxy.
+func privateAllowed(r *http.Request) bool {
+	if !cfg.PrivateGate() {
+		return true
+	}
+	addr, err := netip.ParseAddr(utils.ClientIP(r))
+	if err != nil {
+		return false
+	}
+	return addr.IsLoopback() || addr.IsPrivate()
+}
+
+// withPrivateNetwork keeps the /private endpoints off the open internet when
+// RAIGEKI_PRIVATE_GATE is on. It is the second layer: a reverse proxy can deny
+// the same prefix, and this one still holds when nobody put one in front.
+func (s *Server) withPrivateNetwork(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if privateAllowed(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		logger.FromContext(r.Context()).Info().
+			Msgf("web: refused %s %s from %s, RAIGEKI_PRIVATE_GATE is on",
+				r.Method, r.URL.Path, utils.ClientIP(r))
+		if isHTMX(r) {
+			w.Header().Set("HX-Redirect", "/settings?err="+url.QueryEscape("Only from your local network"))
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		s.errorPage(w, r, http.StatusForbidden, "Only from your local network")
+	})
+}
+
 func (s *Server) currentUser(r *http.Request) *models.User {
 	sid, ok := sessionID(r)
 	if !ok {
@@ -273,7 +311,11 @@ type base struct {
 	Theme     string
 	Themes    []themeOption
 	LoginGate bool
-	Loc       *time.Location
+	// PrivateAllowed says whether this request may use the /private endpoints,
+	// so the forms that post there render as disabled rather than as a button
+	// that answers 403.
+	PrivateAllowed bool
+	Loc            *time.Location
 }
 
 type themeOption struct {
@@ -294,13 +336,14 @@ func (s *Server) newBase(r *http.Request, title, active string) base {
 		opts = append(opts, themeOption{Value: t, Active: t == theme})
 	}
 	return base{
-		Title:     title,
-		Active:    active,
-		User:      middleware.GetUserFromContext(r.Context()),
-		Theme:     theme,
-		Themes:    opts,
-		LoginGate: cfg.LoginGate(),
-		Loc:       tz(r),
+		Title:          title,
+		Active:         active,
+		User:           middleware.GetUserFromContext(r.Context()),
+		Theme:          theme,
+		Themes:         opts,
+		LoginGate:      cfg.LoginGate(),
+		PrivateAllowed: privateAllowed(r),
+		Loc:            tz(r),
 	}
 }
 

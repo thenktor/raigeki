@@ -603,6 +603,12 @@ input[type=text], input[type=password], input[type=search], select {
 }
 input:focus, select:focus { outline: 2px solid var(--primary-dim); outline-offset: 1px; }
 
+/* A fieldset is only there to carry `disabled` for the forms that post to
+   /private while the request may not use them; the layout belongs to the form
+   around it, so the box itself disappears. */
+form fieldset { display: contents; border: 0; margin: 0; padding: 0; }
+:disabled { opacity: .45; cursor: not-allowed; }
+
 .form-row { display: flex; align-items: flex-end; gap: .75rem; flex-wrap: wrap; padding: .5rem 1.15rem 1rem; }
 .form-row label { flex-direction: row; align-items: center; gap: .4rem; }
 .form-col { display: flex; flex-direction: column; gap: .75rem; padding: .5rem 1.15rem 1.15rem; max-width: 340px; }

@@ -140,6 +140,8 @@
 {{end}}
 {{end}}
 
+{{define "localOnly"}}{{if not .PrivateAllowed}}<p class="muted small">Only from your local network.</p>{{end}}{{end}}
+
 {{define "apiKeyList"}}
 <div id="api-keys">
   {{if .NewKey}}
@@ -152,7 +154,7 @@
     <li>
       <div><strong>{{.Label}}</strong><small class="mono">{{date .CreatedAt $.Loc}}</small></div>
       <code>{{.Key}}</code>
-      <button class="btn danger" hx-post="/private/apikeys/{{.ID}}/delete" hx-target="#api-keys" hx-swap="outerHTML" hx-confirm="Delete this API key?">Delete</button>
+      <button class="btn danger"{{if $.PrivateAllowed}} hx-post="/private/apikeys/{{.ID}}/delete" hx-target="#api-keys" hx-swap="outerHTML" hx-confirm="Delete this API key?"{{else}} disabled title="Only from your local network"{{end}}>Delete</button>
     </li>
     {{end}}
   </ul>
@@ -168,17 +170,22 @@
   <summary>Edit</summary>
   <div class="upload">
     <form class="upload-form" method="post" action="{{.UploadURL}}" enctype="multipart/form-data">
-      <label class="drop" id="drop-zone">
-        <input type="file" name="image" id="image-input" accept="image/png,image/jpeg,image/webp,image/gif" required>
-        <span class="drop-title" id="drop-title">Drop an image or choose a file</span>
-        <span class="drop-hint" id="drop-hint">PNG, JPEG, WebP or GIF · max 8 MB</span>
-      </label>
-      <button class="btn primary" type="submit">Upload</button>
+      <fieldset{{if not .PrivateAllowed}} disabled{{end}}>
+        <label class="drop" id="drop-zone">
+          <input type="file" name="image" id="image-input" accept="image/png,image/jpeg,image/webp,image/gif" required>
+          <span class="drop-title" id="drop-title">Drop an image or choose a file</span>
+          <span class="drop-hint" id="drop-hint">PNG, JPEG, WebP or GIF · max 8 MB</span>
+        </label>
+        <button class="btn primary" type="submit">Upload</button>
+      </fieldset>
     </form>
     <form method="post" action="{{.ResetURL}}">
-      <button class="btn" type="submit" title="Remove the current artwork and fetch a new one from the image sources">Reset image</button>
+      <fieldset{{if not .PrivateAllowed}} disabled{{end}}>
+        <button class="btn" type="submit" title="Remove the current artwork and fetch a new one from the image sources">Reset image</button>
+      </fieldset>
     </form>
   </div>
+  {{template "localOnly" .}}
 </details>
 <script>
   // Progressive enhancement on top of the plain file input: dragging a file in

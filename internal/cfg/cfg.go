@@ -59,6 +59,7 @@ const (
 	FETCH_IMAGES_DURING_IMPORT_ENV = "RAIGEKI_FETCH_IMAGES_DURING_IMPORT"
 	ARTIST_SEPARATORS_ENV          = "RAIGEKI_ARTIST_SEPARATORS_REGEX"
 	LOGIN_GATE_ENV                 = "RAIGEKI_LOGIN_GATE"
+	PRIVATE_GATE_ENV               = "RAIGEKI_PRIVATE_GATE"
 	FORCE_TZ                       = "RAIGEKI_FORCE_TZ"
 )
 
@@ -95,6 +96,7 @@ type config struct {
 	importAfter            time.Time
 	artistSeparators       []*regexp.Regexp
 	loginGate              bool
+	privateGate            bool
 	forceTZ                *time.Location
 }
 
@@ -244,6 +246,10 @@ func loadConfig(getenv func(string) string, version string) (*config, error) {
 
 	if strings.ToLower(getenv(LOGIN_GATE_ENV)) == "true" {
 		cfg.loginGate = true
+	}
+
+	if strings.ToLower(getenv(PRIVATE_GATE_ENV)) == "true" {
+		cfg.privateGate = true
 	}
 
 	if getenv(FORCE_TZ) != "" {

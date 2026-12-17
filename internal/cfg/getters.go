@@ -183,6 +183,14 @@ func LoginGate() bool {
 	return globalConfig.loginGate
 }
 
+// PrivateGate reports whether the /private endpoints are served to requests
+// from private networks only.
+func PrivateGate() bool {
+	lock.RLock()
+	defer lock.RUnlock()
+	return globalConfig.privateGate
+}
+
 func ForceTZ() *time.Location {
 	lock.RLock()
 	defer lock.RUnlock()

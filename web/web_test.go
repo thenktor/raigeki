@@ -359,6 +359,82 @@ func TestLoginLogoutFlow(t *testing.T) {
 	}
 }
 
+// With RAIGEKI_PRIVATE_GATE on, the /private endpoints answer only to private
+// addresses: the forms are disabled for a request from elsewhere and the POST is
+// refused, while the pages themselves stay readable.
+func TestPrivateGate(t *testing.T) {
+	h := handlerFor(t)
+	admin, err := testStore.GetAdminUser(context.Background())
+	if err != nil || admin == nil {
+		t.Fatalf("GetAdminUser: %v", err)
+	}
+	session, err := testStore.SaveSession(context.Background(), admin.ID, time.Now().Add(time.Hour), false)
+	if err != nil {
+		t.Fatalf("SaveSession: %v", err)
+	}
+	cookie := &http.Cookie{Name: "raigeki_session", Value: session.ID.String()}
+
+	serve := func(method, path, remote string, headers map[string]string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(method, path, nil)
+		req.RemoteAddr = remote
+		req.AddCookie(cookie)
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+
+	// off by default: a public address may use the endpoints
+	if rec := serve(http.MethodGet, "/private/export", "203.0.113.5:4444", nil); rec.Code != http.StatusOK {
+		t.Fatalf("gate off, export: status = %d", rec.Code)
+	}
+
+	cfg.SetPrivateGate(true)
+	defer cfg.SetPrivateGate(false)
+
+	// a public client is refused, and the page says why
+	if rec := serve(http.MethodGet, "/private/export", "203.0.113.5:4444", nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("gate on, export: status = %d, want 403", rec.Code)
+	}
+	settings := serve(http.MethodGet, "/settings", "203.0.113.5:4444", nil)
+	body := settings.Body.String()
+	if settings.Code != http.StatusOK {
+		t.Fatalf("settings for a public client: status = %d", settings.Code)
+	}
+	for _, want := range []string{"<fieldset disabled>", "Only from your local network."} {
+		if !strings.Contains(body, want) {
+			t.Errorf("settings for a public client lack %q", want)
+		}
+	}
+	if strings.Contains(body, `href="/private/export"`) {
+		t.Errorf("a public client still gets the export link")
+	}
+
+	// an htmx POST is redirected instead of swapped, since htmx ignores a 4xx body
+	rec := serve(http.MethodPost, "/private/apikeys", "203.0.113.5:4444", map[string]string{"HX-Request": "true"})
+	if rec.Code != http.StatusForbidden || !strings.HasPrefix(rec.Header().Get("HX-Redirect"), "/settings") {
+		t.Fatalf("htmx post: %d %q", rec.Code, rec.Header().Get("HX-Redirect"))
+	}
+
+	// a private client keeps the endpoints and the enabled forms
+	if rec := serve(http.MethodGet, "/private/export", "10.1.2.3:4444", nil); rec.Code != http.StatusOK {
+		t.Fatalf("private client, export: status = %d", rec.Code)
+	}
+	body = serve(http.MethodGet, "/settings", "10.1.2.3:4444", nil).Body.String()
+	if strings.Contains(body, "<fieldset disabled>") {
+		t.Errorf("a private client still gets a disabled fieldset")
+	}
+	if !strings.Contains(body, `href="/private/export"`) {
+		t.Errorf("a private client has no export link")
+	}
+	if strings.Contains(body, "Only from your local network.") {
+		t.Errorf("a private client is told the forms are local only")
+	}
+}
+
 // A session that is in use slides to its full lifetime, in the row and in the
 // cookie — a cookie with an Expires is dropped by the browser on that date, so
 // refreshing only the row would still send the reader back to the form. A
