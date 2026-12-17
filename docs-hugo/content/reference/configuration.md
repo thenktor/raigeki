@@ -34,7 +34,7 @@ If the environment variable is defined without **and** with the suffix at the sa
 
 - Required: `no`
 - Default: `false`
-- Description: When `true`, Raigeki will not show any statistics unless the user is logged in.
+- Description: When `true`, no page of the web interface is served without a login; an unauthenticated request is sent to the login form. The scrobbling endpoint and the health check are not affected — a scrobbler has an API key, and a monitor has no cookie to send.
 
 ### RAIGEKI_BIND_ADDR
 
@@ -193,5 +193,5 @@ If the environment variable is defined without **and** with the suffix at the sa
 
 - Required: `no`
 - Default: No CORS policy
-- Description: A comma separated list of origins to allow CORS requests from. The special value `*` allows CORS requests from all origins. Surrounded whitespace and trailing slashes are stripped from each entry, since the `Origin` header never carries a trailing slash.
+- Description: A comma separated list of origins to allow CORS requests from, for the whole server — the images and the API alike. The special value `*` allows CORS requests from all origins. Surrounded whitespace and trailing slashes are stripped from each entry, since the `Origin` header never carries a trailing slash. The ListenBrainz endpoints always answer `*`, whatever this says, because a scrobbler is not a browser page.
 

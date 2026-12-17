@@ -1,20 +1,22 @@
 ---
 title: HTTP API
-description: The two things Raigeki serves over HTTP — scrobbles and a health check.
+description: The two API endpoints Raigeki serves — scrobbles and a health check.
 weight: 20
 ---
 
-Raigeki serves two things over HTTP, and nothing else:
+Raigeki has two API endpoints:
 
 - `POST /apis/listenbrainz/1/submit-listens` — the endpoint your scrobbler
   talks to, see the [scrobbler guide](/guides/scrobbler).
 - `GET /apis/web/v1/health` — `200` while the instance is up, `503` while it
   starts, for a monitor.
 
-Everything else is a page of the web interface or a command. There is no read
-API: the pages render the library on the server, and the command line owns
-everything that changes it — see [Commands](/reference/commands). That keeps a
-scrobbler key from doing anything but submitting listens.
+Everything else under `/apis/` is gone: no reads, no writes, no metadata
+editing. Artwork is served from `/image/…`, described below. What would be an
+API elsewhere is a page of the web interface or a command here — the pages
+render the library on the server, and the command line owns everything that
+changes it, see [Commands](/reference/commands). That keeps a scrobbler key from
+doing anything but submitting listens.
 
 In the examples below `$RAIGEKI` is the address of your instance
 (`http://localhost:4110` while developing) and `$KEY` is an API key from the
@@ -25,10 +27,11 @@ settings page.
 | Way | How |
 |---|---|
 | API key | `Authorization: Token $KEY` |
-| Session | sign in at `/login` in the web interface, the browser sends `raigeki_session` |
 
 Both endpoints under `/apis/listenbrainz/1` need the key; the health check
-answers without one, because a monitor has no credential to send.
+answers without one, because a monitor has no credential to send. The session
+cookie of the web interface (`raigeki_session`) is not a way into the API — it
+belongs to the pages, which resolve it themselves.
 
 Errors always look like this, with the status code that fits:
 
@@ -64,9 +67,9 @@ monitor sends.
 ## Images
 
 Stored pictures are served from `/image/{image_id}/{size}.webp`, where `image_id`
-is the UUID from the `image` object of an artist or album. The sizes are
-`64x64`, `128x128`, `300x300`, `640x640` and `1000x1000`; the page links them as
-`xs`, `small`, `medium`, `large` and `xl`.
+is the UUID of the artist or album. The sizes are `64x64`, `128x128`, `300x300`,
+`640x640` and `1000x1000`; the pages ask for them as `xs`, `small`, `medium`,
+`large` and `xl`.
 
 Answers carry `Cache-Control: public, max-age=2592000`. A missing picture is
 looked up again from the configured sources; if none delivers, a grey
