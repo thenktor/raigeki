@@ -31,6 +31,9 @@ commands:
   set-primary-alias     make an alias the name that is shown
   delete-alias          delete one alias of an artist, album or track
 
+  ignore-artist         drop the scrobbles of an artist instead of storing them
+  list-ignored-artists  list the artists whose scrobbles are dropped
+  unignore-artist       store the scrobbles of an artist again, needs -id
   add-track-artist      link artists to a track, and to its album
   set-primary-artist    credit an artist first on a track or an album
   move-to-artist        move a track or an album to one artist
@@ -49,10 +52,6 @@ commands:
   delete-artist         delete an artist, its albums and their listens, needs -id
   delete-album          delete an album with its tracks and their listens, needs -id
   delete-track          delete a track with its listens, needs -id
-
-  ignore-artist         drop the scrobbles of an artist instead of storing them
-  list-ignored-artists  list the artists whose scrobbles are dropped
-  unignore-artist       store the scrobbles of an artist again, needs -id
 
   merge-artist          merge the artist -from-id into -into-id and delete the former
   merge-album           merge the album -from-id into -into-id and delete the former

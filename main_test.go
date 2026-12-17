@@ -37,6 +37,32 @@ func TestRunHelp(t *testing.T) {
 	}
 }
 
+// The four api key commands belong in one block. A command that splits them
+// pushes rename-apikey and delete-apikey a section away from the key they
+// change, and the overview is where a reader looks for them.
+func TestApiKeyCommandsShareOneBlock(t *testing.T) {
+	var out bytes.Buffer
+	require.NoError(t, run([]string{"help"}, &out, "v0.4.0", "1b2c3d4"))
+
+	want := []string{"add-apikey", "list-apikeys", "rename-apikey", "delete-apikey"}
+	var lines []int
+	for i, line := range strings.Split(out.String(), "\n") {
+		name, _, _ := strings.Cut(strings.TrimSpace(line), " ")
+		for _, w := range want {
+			if name == w {
+				lines = append(lines, i)
+			}
+		}
+	}
+
+	require.Len(t, lines, len(want), "every api key command is in the overview")
+	for i := 1; i < len(lines); i++ {
+		if lines[i] != lines[i-1]+1 {
+			t.Fatalf("something sits between the api key commands (overview lines %v)", lines)
+		}
+	}
+}
+
 // Starting the server is a command of its own, not what a bare invocation does:
 // without a command the binary prints the overview and says what starts it.
 func TestRunWithoutACommandPrintsTheOverview(t *testing.T) {

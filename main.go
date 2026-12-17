@@ -500,36 +500,6 @@ func commands(version, commit string, out io.Writer) []command {
 			},
 		},
 		{
-			section:  "artists",
-			name:     "ignore-artist",
-			usage:    "drop the scrobbles of an artist instead of storing them",
-			nameFlag: "name",
-			nameHelp: "the artist as a client sends it, compared case-insensitively",
-			noteFlag: true,
-			run: func(f flags) error {
-				return engine.IgnoreArtist(readEnvOrFile, out, version, commit, f.name, f.note)
-			},
-		},
-		{
-			section: "artists",
-			name:    "list-ignored-artists",
-			usage:   "list the artists whose scrobbles are dropped",
-			run: func(flags) error {
-				return engine.ListIgnoredArtists(readEnvOrFile, out, version, commit)
-			},
-		},
-		{
-			section: "artists",
-			name:    "unignore-artist",
-			usage:   "store the scrobbles of an artist again, needs -id",
-			force:   true,
-			id:      "id",
-			idHelp:  "the id of the rule, see list-ignored-artists",
-			run: func(f flags) error {
-				return engine.UnignoreArtist(readEnvOrFile, out, os.Stdin, version, commit, f.id, f.force)
-			},
-		},
-		{
 			section:       "keys",
 			name:          "rename-apikey",
 			usage:         "change the label of an api key",
@@ -588,6 +558,36 @@ func commands(version, commit string, out io.Writer) []command {
 			alias:   true,
 			run: func(f flags) error {
 				return engine.DeleteAlias(readEnvOrFile, out, os.Stdin, version, commit, f.kind, f.id, f.alias, f.force)
+			},
+		},
+		{
+			section:  "artists",
+			name:     "ignore-artist",
+			usage:    "drop the scrobbles of an artist instead of storing them",
+			nameFlag: "name",
+			nameHelp: "the artist as a client sends it, compared case-insensitively",
+			noteFlag: true,
+			run: func(f flags) error {
+				return engine.IgnoreArtist(readEnvOrFile, out, version, commit, f.name, f.note)
+			},
+		},
+		{
+			section: "artists",
+			name:    "list-ignored-artists",
+			usage:   "list the artists whose scrobbles are dropped",
+			run: func(flags) error {
+				return engine.ListIgnoredArtists(readEnvOrFile, out, version, commit)
+			},
+		},
+		{
+			section: "artists",
+			name:    "unignore-artist",
+			usage:   "store the scrobbles of an artist again, needs -id",
+			force:   true,
+			id:      "id",
+			idHelp:  "the id of the rule, see list-ignored-artists",
+			run: func(f flags) error {
+				return engine.UnignoreArtist(readEnvOrFile, out, os.Stdin, version, commit, f.id, f.force)
 			},
 		},
 		{
