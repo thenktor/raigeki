@@ -56,9 +56,11 @@ ships the old assets without a word.
   overview pasted at the top of `docs-hugo/content/reference/commands.md` — it is the
   output of `raigeki help` and has to stay identical to it — and a section explaining
   it further down the same file. The `README.md` only points at both.
-* Commands are wired the same way: `engine.Thing(getenv, w, confirm, version, commit, …)`
-  opens the store through `initLogger`/`connectDB`, and the database work sits in a
-  `thingData(ctx, l, store, …)` function so a test can hand in its own store.
+* Commands are wired the same way: `engine.Thing(getenv, w, version, commit, …)` opens
+  the store through `initLogger`/`connectDB`. One that asks before it acts takes
+  `confirm io.Reader` before `version` and a `force bool` after its ids. The database
+  work sits in a `thingData(ctx, l, store, …)` function — the deletes and the merges
+  share one parameterised helper — so a test can hand in its own store.
 * Commits: `<area>: <imperative summary>` with `cli:`, `web:`, `api:`, `db:`, `make:`,
   `docs:`, `images:`, `catalog:`, `engine:`, `cfg:`, `system:`, `notices:`. Keep the
   message short: a subject and two or three sentences saying why this is the change
