@@ -40,7 +40,7 @@ If the environment variable is defined without **and** with the suffix at the sa
 
 - Required: `no`
 - Default: empty
-- Description: The address to bind to. When empty, Raigeki listens on all interfaces, IPv4 and IPv6 alike. When Raigeki is exposed to a public network, bind to `127.0.0.1` and put a reverse proxy in front — the proxy terminates TLS and passes the client address in `X-Forwarded-For`, which the login rate limit and the access log key on (see [installation](/guides/installation/#reverse-proxy)).
+- Description: The address to bind to. When empty, Raigeki listens on all interfaces, IPv4 and IPv6 alike. When Raigeki is exposed to a public network, bind to `127.0.0.1` and put a reverse proxy in front — the proxy terminates TLS and passes the client address in `X-Forwarded-For`, which the login rate limit and the access log key on (see [installation](/guides/installation/#reverse-proxy)). That header is only believed when the direct peer is a loopback, a private address (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`) or an IPv6 unique local address (`fc00::/7`); a client can set it itself, so a public peer is never trusted with it. A proxy on a link-local (`169.254.0.0/16`, `fe80::/10`) or a CGNAT/Tailscale address (`100.64.0.0/10`) is not recognised as one: the rate limit and the access log then see the proxy's address for every client.
 
 ### RAIGEKI_LISTEN_PORT
 
