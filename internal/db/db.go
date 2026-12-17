@@ -112,7 +112,6 @@ type AlbumNamedAfterTrack struct {
 
 type TrackStore interface {
 	GetTrack(ctx context.Context, opts GetTrackOpts) (*models.Track, error)
-	GetTracksWithNoDurationButHaveMbzID(ctx context.Context, from int32) ([]*models.Track, error)
 	// GetTracksWithNoDuration lists every track without a duration, the input of
 	// the music server lookup.
 	GetTracksWithNoDuration(ctx context.Context, from int32) ([]*models.Track, error)

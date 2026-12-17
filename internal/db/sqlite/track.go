@@ -484,30 +484,6 @@ func (s *Sqlite) CountTracksWithoutDuration(ctx context.Context) (int64, error) 
 	return count, nil
 }
 
-func (s *Sqlite) GetTracksWithNoDurationButHaveMbzID(ctx context.Context, from int32) ([]*models.Track, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, musicbrainz_id, duration, release_id, title
-		FROM tracks_with_title
-		WHERE duration = 0 AND musicbrainz_id IS NOT NULL AND id > ?
-		ORDER BY id ASC LIMIT 20`,
-		from)
-	if err != nil {
-		return nil, fmt.Errorf("GetTracksWithNoDurationButHaveMbzID: %w", err)
-	}
-	defer rows.Close()
-	var tracks []*models.Track
-	for rows.Next() {
-		var t models.Track
-		var mbzID sql.NullString
-		if err := rows.Scan(&t.ID, &mbzID, &t.Duration, &t.AlbumID, &t.Title); err != nil {
-			return nil, err
-		}
-		t.MbzID = parseNullableUUID(mbzID)
-		tracks = append(tracks, &t)
-	}
-	return tracks, rows.Err()
-}
-
 func (s *Sqlite) GetTopTracksPaginated(ctx context.Context, opts db.GetItemsOpts) (*db.PaginatedResponse[db.RankedItem[*models.Track]], error) {
 	if opts.Limit == 0 {
 		opts.Limit = defaultItemsPerPage
