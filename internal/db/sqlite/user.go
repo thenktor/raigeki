@@ -161,6 +161,9 @@ func (s *Sqlite) UpdateUser(ctx context.Context, opts db.UpdateUserOpts) error {
 }
 
 func (s *Sqlite) SaveApiKey(ctx context.Context, opts db.SaveApiKeyOpts) (*models.ApiKey, error) {
+	if utf8.RuneCountInString(opts.Key) < db.MinAPIKeyLength {
+		return nil, fmt.Errorf("SaveApiKey: api key must be at least %d characters long", db.MinAPIKeyLength)
+	}
 	now := time.Now().Unix()
 	res, err := s.db.ExecContext(ctx,
 		`INSERT INTO api_keys (key, user_id, created_at, label) VALUES (?,?,?,?)`,

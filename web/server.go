@@ -574,14 +574,18 @@ func fmtShortID(id string) string {
 	return id[:7] + "…"
 }
 
-// shortenKey keeps the first three characters of an API key: enough to tell two
-// of them apart in a list, and useless to anyone who would try to scrobble with
-// it. It is only used when the request may not use the key anyway.
+// shortenKey keeps the first three characters of a valid API key. Legacy keys
+// below the store minimum are hidden completely: a short prefix can disclose a
+// large part of a short secret, and the old fallback returned the key unchanged.
 func shortenKey(key string) string {
-	if len(key) <= 4 {
-		return key
+	if key == "" {
+		return ""
 	}
-	return key[:3] + "…"
+	runes := []rune(key)
+	if len(runes) < db.MinAPIKeyLength {
+		return "…"
+	}
+	return string(runes[:3]) + "…"
 }
 
 func fmtDate(t time.Time, loc *time.Location) string {

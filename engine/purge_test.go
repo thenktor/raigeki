@@ -583,6 +583,8 @@ func TestDeleteListensInRangeData(t *testing.T) {
 
 // The api keys can be listed and deleted by id; an unknown id is an error.
 func TestApiKeys(t *testing.T) {
+	firstKey := "key-one" + strings.Repeat("x", db.MinAPIKeyLength-len("key-one"))
+	secondKey := "key-two" + strings.Repeat("x", db.MinAPIKeyLength-len("key-two"))
 	newStore := func(t *testing.T) db.DB {
 		t.Helper()
 		ctx := context.Background()
@@ -590,9 +592,9 @@ func TestApiKeys(t *testing.T) {
 		require.NoError(t, err)
 		user, err := store.SaveUser(ctx, db.SaveUserOpts{Username: "test", Password: "hunter2hunter2"})
 		require.NoError(t, err)
-		_, err = store.SaveApiKey(ctx, db.SaveApiKeyOpts{UserID: user.ID, Key: "key-one", Label: "scrobbler"})
+		_, err = store.SaveApiKey(ctx, db.SaveApiKeyOpts{UserID: user.ID, Key: firstKey, Label: "scrobbler"})
 		require.NoError(t, err)
-		_, err = store.SaveApiKey(ctx, db.SaveApiKeyOpts{UserID: user.ID, Key: "key-two", Label: "script"})
+		_, err = store.SaveApiKey(ctx, db.SaveApiKeyOpts{UserID: user.ID, Key: secondKey, Label: "script"})
 		require.NoError(t, err)
 		return store
 	}
@@ -606,8 +608,8 @@ func TestApiKeys(t *testing.T) {
 		assert.Contains(t, out.String(), "ID")
 		assert.Contains(t, out.String(), "scrobbler")
 		assert.Contains(t, out.String(), "script")
-		assert.Contains(t, out.String(), "key-one")
-		assert.Contains(t, out.String(), "key-two")
+		assert.Contains(t, out.String(), firstKey)
+		assert.Contains(t, out.String(), secondKey)
 	})
 
 	t.Run("deleted", func(t *testing.T) {
@@ -1135,6 +1137,7 @@ func TestSetPrimaryAliasData(t *testing.T) {
 // Relabelling a key: the store scopes the update to a user id, which the command
 // takes from the key itself since there is no session.
 func TestRenameApiKeyData(t *testing.T) {
+	key := "secret123" + strings.Repeat("x", db.MinAPIKeyLength-len("secret123"))
 	newStore := func(t *testing.T) (*sqlite.Sqlite, int32) {
 		t.Helper()
 		ctx := context.Background()
@@ -1142,7 +1145,7 @@ func TestRenameApiKeyData(t *testing.T) {
 		require.NoError(t, err)
 		user, err := store.SaveUser(ctx, db.SaveUserOpts{Username: "admin", Password: "hunter2hunter2", Role: models.UserRoleAdmin})
 		require.NoError(t, err)
-		_, err = store.SaveApiKey(ctx, db.SaveApiKeyOpts{UserID: user.ID, Key: "secret123", Label: "Navidrome"})
+		_, err = store.SaveApiKey(ctx, db.SaveApiKeyOpts{UserID: user.ID, Key: key, Label: "Navidrome"})
 		require.NoError(t, err)
 		return store, user.ID
 	}
@@ -1157,7 +1160,7 @@ func TestRenameApiKeyData(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, keys, 1)
 		assert.Equal(t, "Navidrome Küche", keys[0].Label)
-		assert.Equal(t, "secret123", keys[0].Key, "the secret does not change with the label")
+		assert.Equal(t, key, keys[0].Key, "the secret does not change with the label")
 	})
 
 	t.Run("same label", func(t *testing.T) {

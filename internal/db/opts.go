@@ -75,6 +75,9 @@ type SaveUserOpts struct {
 	Role     models.UserRole
 }
 
+// MinAPIKeyLength is the minimum number of characters in a newly stored API key.
+const MinAPIKeyLength = 32
+
 type SaveApiKeyOpts struct {
 	Key    string
 	UserID int32
