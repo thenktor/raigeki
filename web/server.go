@@ -74,15 +74,20 @@ func New(store db.DB) http.Handler {
 
 	r.Handle("/static/*", http.StripPrefix("/static/", http.FileServer(http.FS(static))))
 
-	r.Get("/", s.home)
-	r.Get("/artist/{id}", s.artistPage)
-	r.Get("/album/{id}", s.albumPage)
-	r.Get("/track/{id}", s.trackPage)
-	r.Get("/chart/top/{kind}", s.chartsPage)
-	r.Get("/listens", s.listensPage)
-	r.Get("/statistics", s.statisticsPage)
-	r.Get("/rewind", s.rewindPage)
-	r.Get("/settings", s.settingsPage)
+	// Page loads slide the session. HTMX navigation uses these same routes;
+	// polling, search and actions are registered separately and do not slide it.
+	r.Group(func(r chi.Router) {
+		r.Use(s.withSlidingSession)
+		r.Get("/", s.home)
+		r.Get("/artist/{id}", s.artistPage)
+		r.Get("/album/{id}", s.albumPage)
+		r.Get("/track/{id}", s.trackPage)
+		r.Get("/chart/top/{kind}", s.chartsPage)
+		r.Get("/listens", s.listensPage)
+		r.Get("/statistics", s.statisticsPage)
+		r.Get("/rewind", s.rewindPage)
+		r.Get("/settings", s.settingsPage)
+	})
 
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
 		s.errorPage(w, r, http.StatusNotFound, "Page not found")
@@ -161,11 +166,24 @@ func (s *Server) withUser(next http.Handler) http.Handler {
 			http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
 			return
 		}
-		if u != nil {
-			s.keepSessionAlive(w, r)
-		}
 		ctx := context.WithValue(r.Context(), middleware.UserContextKey, u)
 		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+// withSlidingSession refreshes a session on page loads only. HTMX navigation
+// uses the same GET routes as a full page load; fragments and actions are
+// registered outside this middleware.
+func (s *Server) withSlidingSession(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if middleware.GetUserFromContext(r.Context()) != nil {
+			s.keepSessionAlive(w, r)
+		}
+		next.ServeHTTP(w, r)
 	})
 }
 
@@ -249,13 +267,9 @@ func (s *Server) currentUser(r *http.Request) *models.User {
 // keepSessionAlive pushes a session that is in use back to its full lifetime,
 // in the database and in the cookie: a cookie with an Expires in it is dropped
 // by the browser on that date, so refreshing only the row would still log the
-// reader out. Only a page load does this. The htmx fragments are skipped on
-// purpose — the playing track asks every 20 seconds, and that would be a write
-// per tick for a session that was refreshed a moment ago anyway.
+// reader out. withSlidingSession calls it only on page routes, so polling
+// fragments and actions never cause a write.
 func (s *Server) keepSessionAlive(w http.ResponseWriter, r *http.Request) {
-	if isHTMX(r) {
-		return
-	}
 	sid, ok := sessionID(r)
 	if !ok {
 		return

@@ -452,8 +452,8 @@ func TestPrivateGate(t *testing.T) {
 
 // A session that is in use slides to its full lifetime, in the row and in the
 // cookie — a cookie with an Expires is dropped by the browser on that date, so
-// refreshing only the row would still send the reader back to the form. A
-// fragment does not refresh: the playing track polls every 20 seconds.
+// refreshing only the row would still send the reader back to the form. The
+// polling fragment does not refresh: the playing track polls every 20 seconds.
 func TestPageLoadKeepsTheSessionAlive(t *testing.T) {
 	h := handlerFor(t)
 	ctx := context.Background()
@@ -497,7 +497,7 @@ func TestPageLoadKeepsTheSessionAlive(t *testing.T) {
 		t.Fatalf("the row still expires at %s", until)
 	}
 
-	// a fragment leaves both alone
+	// the polling fragment leaves both alone
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/_/now-playing", nil)
 	req.AddCookie(cookie)
