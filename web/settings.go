@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"net/http"
 	"net/url"
 	"path"
@@ -78,10 +79,20 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 func (s *Server) exportData(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	user := middleware.GetUserFromContext(ctx)
+
+	// ExportData writes as it reads. Buffer it so a failed export cannot leave a
+	// partial download with an implicit 200 response behind.
+	var buf bytes.Buffer
+	if err := export.ExportData(ctx, user, s.store, &buf); err != nil {
+		logger.FromContext(ctx).Err(err).Msg("web: export")
+		http.Error(w, "failed to create export file", http.StatusInternalServerError)
+		return
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Content-Disposition", `attachment; filename="raigeki_export.json"`)
-	if err := export.ExportData(ctx, user, s.store, w); err != nil {
-		logger.FromContext(ctx).Err(err).Msg("web: export")
+	if _, err := buf.WriteTo(w); err != nil {
+		logger.FromContext(ctx).Err(err).Msg("web: write export")
 	}
 }
 
