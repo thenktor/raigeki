@@ -41,8 +41,9 @@ ships the old assets without a word.
 
 ## Project conventions
 
-* The API writes exactly one thing: `POST /apis/listenbrainz/1/submit-listens`, and
-  reads nothing but `GET /apis/web/v1/health`. Everything else that changes the
+* The API writes exactly one thing: `POST /apis/listenbrainz/1/submit-listens`.
+  Its only read endpoints are `GET /apis/listenbrainz/1/validate-token` and
+  `GET /apis/web/v1/health`. Everything else that changes the
   library — deleting, merging, aliases, MBIDs, keys, accounts — is a CLI command, so
   a scrobble key can never rewrite the library.
 * Destructive commands ask for a word before they act (`DELETE`, `MERGE`, `PURGE`,

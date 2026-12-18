@@ -1,22 +1,24 @@
 ---
 title: HTTP API
-description: The two API endpoints Raigeki serves — scrobbles and a health check.
+description: The three API endpoints Raigeki serves — scrobbles, token validation and a health check.
 weight: 20
 ---
 
-Raigeki has two API endpoints:
+Raigeki has three API endpoints:
 
 - `POST /apis/listenbrainz/1/submit-listens` — the endpoint your scrobbler
   talks to, see the [scrobbler guide](/guides/scrobbler).
+- `GET /apis/listenbrainz/1/validate-token` — validates a scrobbler key and
+  returns the associated user name.
 - `GET /apis/web/v1/health` — `200` while the instance is up, `503` while it
   starts, for a monitor.
 
-Everything else under `/apis/` is gone: no reads, no writes, no metadata
-editing. Artwork is served from `/image/…`, described below. What would be an
+Apart from these endpoints, `/apis/` offers no library reads, metadata editing or
+other writes. Artwork is served from `/image/…`, described below. What would be an
 API elsewhere is a page of the web interface or a command here — the pages
 render the library on the server, and the command line owns everything that
-changes it, see [Commands](/reference/commands). That keeps a scrobbler key from
-doing anything but submitting listens.
+changes it, see [Commands](/reference/commands). A scrobbler key can only be used
+to submit listens and validate the token, but cannot read or change the library.
 
 In the examples below `$RAIGEKI` is the address of your instance
 (`http://localhost:4110` while developing) and `$KEY` is an API key from the
@@ -50,9 +52,10 @@ Raigeki reads `artist_name`, `track_name`, `release_name` and the MBIDs from
 `additional_info` and `mbid_mapping`. See the [scrobbler guide](/guides/scrobbler)
 for how to point a client at it.
 
-A listen without a `listened_at` is a `playing_now` and shows up on the home
-page for as long as the track lasts; it is not stored. A `playing_now` of an
-artist on the ignore list is dropped like any other listen.
+A `playing_now` listen shows up on the home page for as long as the track lasts;
+it is not stored. For `single` and `import`, a missing `listened_at` defaults to
+the current time and is stored. A `playing_now` of an artist on the ignore list
+is dropped like any other listen.
 
 ## Health
 

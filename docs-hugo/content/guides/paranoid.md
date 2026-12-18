@@ -5,10 +5,10 @@ weight: 50
 ---
 
 Everything on this page is an extra layer — a normal installation needs none of it.
-The private endpoints already require a session, and a scrobbler key can only submit
-listens. What follows is for those who want the export, the account forms and the
-artwork uploads to be reachable from their own network only, and who are willing to
-configure a proxy and a router for it.
+The private endpoints already require a session, and a scrobbler key can only be
+used to submit listens and validate the token. What follows is for those who want
+the export, the account forms and the artwork uploads to be reachable from their
+own network only, and who are willing to configure a proxy and a router for it.
 
 Raigeki's private endpoints — the export, the password form, the API keys and the
 artwork uploads, all under `/private` — are the ones a reverse proxy should not
