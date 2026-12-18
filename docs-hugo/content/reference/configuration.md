@@ -42,6 +42,14 @@ If the environment variable is defined without **and** with the suffix at the sa
 - Default: `false`
 - Description: When `true`, the endpoints under `/private` are served to requests from private addresses only — the export, the account forms (password, API keys) and the artwork uploads. Everything else answers `403`, the forms in the web interface are disabled with a note, and the list on the settings page keeps only the first three characters of each key. Private means what it means for the login rate limit and the access log: a loopback, an RFC 1918 or an `fc00::/7` address (see [RAIGEKI_BIND_ADDR](#raigeki_bind_addr)). A client on mobile data or on a global IPv6 address in the local network is refused; the command line (`add-apikey`, `reset-password`) still works, because it does not go through HTTP. This is a second layer behind a reverse proxy, not a substitute for one.
 
+{{< caution >}}
+If the direct peer is loopback or private and the proxy sends neither
+`X-Forwarded-For` nor `X-Real-IP`, Raigeki uses the peer address itself.
+`RAIGEKI_PRIVATE_GATE` then treats proxied internet requests as local.
+The proxy must pass the real client address; check that the access log
+shows the client's address, not the proxy's.
+{{< /caution >}}
+
 ### RAIGEKI_BIND_ADDR
 
 - Required: `no`

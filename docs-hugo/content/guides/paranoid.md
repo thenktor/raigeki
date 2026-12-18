@@ -202,6 +202,10 @@ client's own local address, the gate lets it through; if it names the router, th
 proxy or a public address, that is what to compare with the private ranges above —
 and the reason a signed-in request to `/private` answers `403`.
 
+If an external request logs `127.0.0.1` or the proxy's private address, the
+proxy did not pass the client address. With the private gate enabled, that
+request is accepted as local; fix the proxy before relying on the gate.
+
 Signed in, the same state shows in the interface: with the gate on and a request
 from outside the private ranges, the password form, the key form and the export link
 are disabled and say *Only from your local network*.

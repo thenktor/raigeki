@@ -69,6 +69,10 @@ no safe way to expose the plain HTTP port directly:
   }
   ```
 
+  Without that header, `RAIGEKI_PRIVATE_GATE` can fail open: Raigeki sees the
+  loopback or private proxy address and accepts the request as local. See
+  [RAIGEKI_PRIVATE_GATE](/reference/configuration/#raigeki_private_gate).
+
   Raigeki's IP-based protections (login rate limit, access-log source IP) key
   on the client address. Behind a proxy that is the forwarded address. Raigeki
   trusts `X-Forwarded-For`/`X-Real-IP` only when the direct TCP peer is
