@@ -319,8 +319,6 @@ table inet filter {
 }
 ```
 
-The ruleset is `inet`, so it covers IPv4 and IPv6 with one table.
-
 ```sh
 apk add nftables
 rc-update add nftables default
@@ -330,4 +328,3 @@ rc-service nftables start
 A ruleset mistake on a remote box locks you out of it — test with
 `nft -c -f /etc/nftables.nft` before the first start, and keep a console open while
 reloading.
-
