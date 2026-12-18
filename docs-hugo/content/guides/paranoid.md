@@ -212,3 +212,118 @@ refused by design. If you need the export or the password form from there, use t
 command line on the server (`add-apikey`, `reset-password`) or a VPN that puts the
 client into your private range.
 {{< /note >}}
+
+## Firewall
+
+Once everything works, the firewall is the last layer: it decides who may even
+reach Raigeki's port, before any check above is asked. The examples below show the
+simple case: only allow access to Raigeki from the reverse proxy.
+
+{{< note >}}
+Any other service, e.g. ssh, is cut off with the rest, so add a pass rule if you need
+it before enabling the ruleset. When running in a FreeBSD jail or an LXC container
+you can also access the container from the host (hypervisor) without the need for
+ssh.
+{{< /note >}}
+
+The allow list is one macro in both examples, `raigeki_pass_list`, and widening it
+is the whole change: a second address, another subnet —
+`{ 192.168.1.100/32, 192.168.7.0/24 }` — and every host in that range can reach the
+port. The rules grow with it, no second rule is needed.
+
+### FreeBSD
+
+`/etc/pf.conf`:
+
+```conf
+# Rules must be in order: options, ethernet, normalization, queueing, translation, filtering
+
+##########
+# macros #
+##########
+
+raigeki_port = 4110
+raigeki_pass_list = "{ 192.168.1.100/32 }"
+
+###########
+# options #
+###########
+
+set skip on lo0
+
+#################
+# normalization #
+#################
+
+match in all scrub (reassemble tcp)
+
+#############
+# filtering #
+#############
+
+block in
+pass out
+
+# allow tcp connections to raigeki
+pass in proto tcp from $raigeki_pass_list to port $raigeki_port keep state
+```
+
+Check the file before enabling it — `pfctl -nf` parses the rules without applying
+them, and a mistake in a remote ruleset locks the box out:
+
+```sh
+pfctl -nf /etc/pf.conf
+service pf enable
+service pf start
+```
+
+### Alpine Linux
+
+The firewall of an Alpine Linux installation is nftables through its `nftables` package,
+and `/etc/nftables.nft` is the file `rc-service nftables start` reads.
+
+```conf
+#!/usr/sbin/nft -f
+# flush the ruleset, so the file is the whole truth
+
+flush ruleset
+
+define raigeki_port = 4110
+define raigeki_pass_list = { 192.168.1.100 }
+
+table inet filter {
+    chain input {
+        type filter hook input priority 0; policy drop;
+
+        # loopback first: local traffic must not answer to the firewall
+        iifname "lo" accept
+
+        # keep established connections alive across rule reloads
+        ct state established,related accept
+
+        # allow tcp connections to raigeki
+        ip saddr $raigeki_pass_list tcp dport $raigeki_port accept
+    }
+
+    chain forward {
+        type filter hook forward priority 0; policy drop;
+    }
+
+    chain output {
+        type filter hook output priority 0; policy accept;
+    }
+}
+```
+
+The ruleset is `inet`, so it covers IPv4 and IPv6 with one table.
+
+```sh
+apk add nftables
+rc-update add nftables default
+rc-service nftables start
+```
+
+A ruleset mistake on a remote box locks you out of it — test with
+`nft -c -f /etc/nftables.nft` before the first start, and keep a console open while
+reloading.
+
